@@ -2196,9 +2196,15 @@ func _far_shadows(on: bool) -> void:
 # and body, the helmet's crown and band, the vest, boots, hands and the body of the rifle).
 var detail_list = null
 var detail_hidden = false
+# and a long way off (past 65 m: two or three pixels tall), the hands, the face, the side's colour bands,
+# the boots and all of the rifle go too: what is left is the shape of a man in a helmet
+var detail2_list = null
+var detail2_hidden = false
+const VFAR = 65.0
 
 func _detail_scan() -> void:
 	detail_list = []
+	detail2_list = []
 	for pi2 in range(parts.size()):
 		var kids: Array = parts[pi2].find_children("*", "GeometryInstance3D", true, false)
 		var best = null
@@ -2220,6 +2226,7 @@ func _detail_scan() -> void:
 				# hands and faces, and anything in the side's own colour (the band round the helmet and arm)
 				keep = c.is_equal_approx(skin) or c.is_equal_approx(G.TEAM_BAND[team])
 			if keep:
+				detail2_list.append(g)
 				continue
 			if vol > best_v:
 				if best != null:
@@ -2231,6 +2238,8 @@ func _detail_scan() -> void:
 		# (the biggest thing on each part stays: the helmet, the vest, the boot)
 		if best != null and best_v < 0.0025:
 			extra.append(best)
+		elif best != null and best_v < 0.012:
+			detail2_list.append(best)
 		detail_list.append_array(extra)
 	if gun_node != null:
 		var gk: Array = gun_node.find_children("*", "GeometryInstance3D", true, false)
@@ -2238,14 +2247,29 @@ func _detail_scan() -> void:
 		for k in range(2, gk.size()):
 			if gk[k].visibility_range_end <= 0.0:
 				detail_list.append(gk[k])
+		for k in range(mini(2, gk.size())):
+			if gk[k].visibility_range_end <= 0.0:
+				detail2_list.append(gk[k])
 
 func _far_detail(hide: bool) -> void:
+	if not hide:
+		_far_detail2(false)
 	if hide == detail_hidden or parts.is_empty():
 		return
 	if detail_list == null:
 		_detail_scan()
 	detail_hidden = hide
 	for g in detail_list:
+		if is_instance_valid(g):
+			g.visible = not hide
+
+func _far_detail2(hide: bool) -> void:
+	if hide == detail2_hidden or parts.is_empty():
+		return
+	if detail2_list == null:
+		_detail_scan()
+	detail2_hidden = hide
+	for g in detail2_list:
 		if is_instance_valid(g):
 			g.visible = not hide
 
@@ -2310,6 +2334,10 @@ func drive() -> void:
 				b.freeze = true
 			_far_shadows(false)
 			_far_detail(true)
+		# (checked a few times a second, not every tick)
+		if (Engine.get_physics_frames() + id) % 15 == 0:
+			var vc = get_viewport().get_camera_3d()
+			_far_detail2(vc != null and vc.global_position.distance_squared_to(pos) > VFAR * VFAR)
 		for i in range(parts.size()):
 			parts[i].global_transform = targets[i]
 		return

@@ -101,6 +101,10 @@ static func reset() -> void:
 	rocks = []
 	clear_drops()
 	keep_b = -1
+	bar_wait = {}
+	bars = {}
+	bars_n = 0
+	bars_torn = 0
 	garrison = []
 	check_t = 0.0
 	generals = []
@@ -752,6 +756,18 @@ static func house_places(k: int) -> Array:
 				res.append({"p": p, "face": null})
 	return res
 
+# The windows upstairs, in a house that has an upstairs: the posts men take at them by its stairs.
+static func house_ups(k: int) -> Array:
+	var b = G.world.buildings[k]
+	var T = AI.tower_at(Vector3(b["x"], 0, b["z"]))
+	if T == null or T.get("ladder", false) or not G.world.tower_ok(T):
+		return []
+	var res = []
+	for cp in T.get("cps", []):
+		if cp.ban < G.sim_time and G.world.cp_ok(cp) and (cp.owner_s == null or not is_instance_valid(cp.owner_s) or cp.owner_s.state != "alive"):
+			res.append(cp)
+	return res
+
 # how many men a house holds: one to seven square metres of floor, and never more than it has places for
 static func house_room(k: int, places: int) -> int:
 	var b = G.world.buildings[k]
@@ -795,15 +811,19 @@ static func fall_back() -> String:
 		if pl.size() < 2 and i != k:
 			continue
 		var r = house_room(i, pl.size())
-		houses.append({"b": i, "places": pl, "room": r, "n": 0})
-		room += r
+		# (and one more at each window upstairs, if it has an upstairs: those were never used, so a house
+		# of two storeys held no more men than a shed)
+		var ups = house_ups(i)
+		houses.append({"b": i, "places": pl, "room": r + ups.size(), "groom": r, "ups": ups, "n": 0, "gn": 0})
+		room += r + ups.size()
 	# (not room enough in all of them: every house takes its share over, up to as many as it has places)
 	var over = 0
 	while room < men.size() and over < 40:
 		over += 1
 		var grew = false
 		for h in houses:
-			if room < men.size() and h["room"] < h["places"].size():
+			if room < men.size() and h["groom"] < h["places"].size():
+				h["groom"] += 1
 				h["room"] += 1
 				room += 1
 				grew = true
@@ -839,12 +859,38 @@ static func fall_back() -> String:
 		var ord = {"mode": "move", "tag": "fallback"}
 		if house_of.has(s):
 			var h = house_of[s]
-			# the nearest place in it nobody has taken
+			# A window or a door of his own downstairs first; then a window upstairs, if it has one; then
+			# a bit of floor. (The upstairs windows came after every bit of floor downstairs, so a man
+			# stood in the middle of a room with no view while the windows above it had nobody at them.)
+			var bi = -1
+			var bd = 1e9
+			for pass_ in [0, 1]:
+				for i in range(h["places"].size()):
+					var e = h["places"][i]
+					if e.get("taken", false) or (pass_ == 0 and e["face"] == null) or (pass_ == 1 and e["face"] != null):
+						continue
+					if G.dist2d(e["p"], s.pos) < bd:
+						bd = G.dist2d(e["p"], s.pos)
+						bi = i
+				if bi >= 0 or (pass_ == 0 and not h["ups"].is_empty()):
+					break
+			if bi < 0 and not h["ups"].is_empty():
+				var cp = h["ups"].pop_back()
+				_drop_job(s)
+				AI.release_cover(s)
+				s.order = {"mode": "hold", "point": cp.p, "tag": "garrison", "in": h["b"]}
+				AI.take_post(s, cp)
+				s.decide_t = 0.0
+				continue
+			if bi < 0:
+				house_of.erase(s)
+		if house_of.has(s):
+			var h = house_of[s]
 			var bi = -1
 			var bd = 1e9
 			for i in range(h["places"].size()):
 				var e = h["places"][i]
-				if not e.get("taken", false) and G.dist2d(e["p"], s.pos) < bd:
+				if not e.get("taken", false) and G.dist2d(e["p"], s.pos) < bd and (e["face"] != null or h["places"].filter(func(x): return x["face"] != null and not x.get("taken", false)).is_empty()):
 					bd = G.dist2d(e["p"], s.pos)
 					bi = i
 			var e2 = h["places"][bi]
@@ -893,6 +939,9 @@ static func _fall_back_floor(to_k: int = -1) -> String:
 	if to_k < 0 and low != 99 and low >= top:
 		return "Everyone is on the %s already: there is nowhere left to go" % Levels.names[top].to_lower()
 	var k = to_k if to_k >= 0 else (0 if low == 99 else low + 1)
+	if "--dbg2" in OS.get_cmdline_user_args():
+		print("FALLBACK to floor %d at %.1f s, from:" % [k, G.sim_time])
+		print_stack()
 	var mid = Vector3(Levels.rect.position.x + Levels.rect.size.x * 0.5, Levels.floor_y(k), Levels.rect.position.y + Levels.rect.size.y * 0.5)
 	var n = 0
 	for s in G.soldiers:
@@ -942,6 +991,10 @@ static func _fall_back_floor(to_k: int = -1) -> String:
 		_drop_job(s)
 		n += 1
 	G.audio.radio_click()
+	if k > 0 and not ("--nobar" in OS.get_cmdline_user_args()):
+		for i in range(Levels.stairs.size()):
+			if int(Levels.stairs[i]["k"]) == k - 1 and not bars.has(i):
+				bar_wait[i] = G.sim_time
 	if n == 0:
 		return "Everyone is on the %s or above already" % Levels.names[k].to_lower()
 	return "%d men falling back to the %s" % [n, Levels.names[k].to_lower()]
@@ -1264,6 +1317,7 @@ static func _horde(dt: float) -> void:
 	if Hive.on != "defend":
 		_fortify(dt)
 		_auto_up(dt)
+		_stair_bars(dt)
 		_upstairs_duty(dt)
 		_lobby(dt)
 	_rise_tick(dt)
@@ -2420,6 +2474,176 @@ static func _quartermaster(dt: float) -> void:
 	elif free >= 40 and hurt >= 1:
 		_buy("heal", mid, "points to spare: %d of us hurt" % hurt)
 
+# ---------------------------------------------------------------- barring the stairs behind them
+# The Ministry: once everyone has gone up a floor, they drag desks and cabinets across the top of every
+# flight that comes up to it. The dead have to tear their way through, one or two at a time on the top
+# step, while the men a few metres back shoot down into them through the gaps. (Without it the dead came
+# up the stairs on the men's heels: in ten battles on Hard left to themselves, every one was lost in the
+# minute or two after the men went up, all of them on the floors above the ground.)
+# The barricade goes up only when nobody is left below and none of the dead is on the top of the flight;
+# if the dead are already on the stairs, there's no time, and it doesn't.
+static var bar_wait = {}       # stair index -> when the men were sent up past it
+static var bars = {}           # stair index -> the barricade's collider
+static var bars_n = 0          # barricades put up this battle
+static var bars_torn = 0       # and torn down by the dead
+
+static func _bar_spot(st: Dictionary) -> Dictionary:
+	# the top step of the flight: walk down from the head until the floor drops away
+	var W = G.world
+	var k1 = int(st["k"]) + 1
+	var fy = Levels.floor_y(k1)
+	var d: Vector3 = G.flat(st["b"] - st["a"]).normalized()
+	var p: Vector3 = st["b"]
+	for i in range(40):
+		var q = st["b"] - d * (0.1 * i)
+		if W.surface_y(q.x, q.z, fy + 0.3) < fy - 0.15:
+			p = q
+			break
+	p.y = W.surface_y(p.x, p.z, fy + 0.3)
+	return {"p": p, "d": d}
+
+static func bar_up(i: int) -> void:
+	if bars.has(i):
+		return
+	var W = G.world
+	var st: Dictionary = Levels.stairs[i]
+	var sp = _bar_spot(st)
+	var p: Vector3 = sp["p"]
+	var d: Vector3 = sp["d"]
+	var along_x = absf(d.z) > absf(d.x)          # the flight runs along z: the barricade lies across x
+	var w = 2.45
+	var y0 = p.y - 0.1
+	var top = Levels.floor_y(int(st["k"]) + 1) + 1.5
+	var made = []
+	W.build_now(func():
+		var vis = []
+		var n = 6
+		for k in range(n):
+			var y = y0 + (top - y0) * (k + 0.5) / n
+			var sz = Vector3(w, 0.2, 0.12) if along_x else Vector3(0.12, 0.2, w)
+			var c = Color(0.42, 0.32, 0.22).darkened(randf_range(0.0, 0.25)) if k % 2 == 0 else Color(0.5, 0.5, 0.52).darkened(randf_range(0.0, 0.2))
+			vis.append(W.add_box(p.x + randf_range(-0.05, 0.05), y - 0.1, p.z + randf_range(-0.05, 0.05), sz.x, sz.y, sz.z, c, {"abs": true, "collide": false, "ry": randf_range(-0.05, 0.05)}))
+		var sheet = W.add_col(p.x, y0, p.z, w if along_x else 0.3, top - y0, 0.3 if along_x else w)
+		sheet.vis = vis
+		sheet.dest = true
+		sheet.color = Color(0.42, 0.32, 0.22)
+		# (desks, cabinets and doors off their hinges: it takes a pack of them most of a minute)
+		sheet.set_meta("per", 500.0)
+		sheet.hp = 500.0 * n
+		sheet.set_meta("board", true)
+		sheet.set_meta("stairbar", i)
+		made.append(sheet))
+	for c in made:
+		if is_instance_valid(c.body):
+			c.body.set_meta("thru", true)
+		bars[i] = c
+	bars_n += 1
+	G.audio.hammer(p)
+	_bar_guards(i)
+
+# Two men a pace or two behind it, on the landing, where they can see the top step over it and shoot down
+# into whatever is tearing at it. (Anywhere else on the floor the stairwell walls hide the top of the
+# flight: tried from four hundred spots within fourteen metres of each staircase, only ones on the landing
+# itself could see it.)
+static func _bar_guards(i: int) -> void:
+	var st: Dictionary = Levels.stairs[i]
+	var k1 = int(st["k"]) + 1
+	var sp = _bar_spot(st)
+	var p: Vector3 = sp["p"]
+	var d: Vector3 = sp["d"]
+	var front = p - d * 0.9 + Vector3(0, 1.2, 0)
+	var spots = []
+	for t in range(80):
+		if spots.size() >= 2:
+			break
+		var q = Levels.spot_on(k1, p + d * 2.0, 1.6)
+		var dq = G.dist2d(q, p)
+		if dq < 1.4 or dq > 3.2 or G.flat(q - p).dot(d) < 0.8:
+			continue
+		if G.blocked(q + Vector3(0, 1.45, 0), front):
+			continue
+		var clash = false
+		for o in spots:
+			if G.dist2d(o, q) < 0.9:
+				clash = true
+		if not clash:
+			spots.append(q)
+	if spots.is_empty():
+		return
+	var men = []
+	for s2 in G.soldiers:
+		if s2.team != 0 or s2.zombie or s2.is_player or s2.state != "alive" or s2.vehicle != null:
+			continue
+		if Levels.storey_of(s2.pos) != k1 or (s2.order != null and s2.order.has("guard")):
+			continue
+		men.append(s2)
+	men.sort_custom(func(a, b): return G.dist2d(a.pos, p) < G.dist2d(b.pos, p))
+	for j in range(mini(spots.size(), men.size())):
+		var m = men[j]
+		var tf = G.flat(p - spots[j])
+		m.order = {"mode": "move", "point": spots[j], "tag": "fallback", "guard": i, "face": atan2(tf.x, tf.z)}
+		m.decide_t = 0.0
+		_drop_job(m)
+
+static func _behind_bar(z) -> bool:
+	for i in bars:
+		var c = bars[i]
+		if not c.alive:
+			continue
+		var st: Dictionary = Levels.stairs[i]
+		var mid = (c.lo + c.hi) * 0.5
+		var d: Vector3 = G.flat(st["b"] - st["a"]).normalized()
+		var rel = G.flat(z.pos - mid)
+		if rel.length() < 3.5 and rel.dot(d) < 0.1 and z.pos.y < c.hi.y and z.pos.y > c.lo.y - 3.0:
+			return true
+	return false
+
+static func bars_down() -> int:
+	var n = 0
+	for i in bars.keys():
+		var c = bars[i]
+		if c != null and c.alive:
+			G.world.destroy_col(c)
+			n += 1
+	bars = {}
+	bar_wait = {}
+	return n
+
+static func _stair_bars(dt: float) -> void:
+	if not Levels.on or G.over or bar_wait.is_empty():
+		return
+	for i in bar_wait.keys():
+		if bars.has(i) and bars[i].alive:
+			bar_wait.erase(i)
+			continue
+		var st: Dictionary = Levels.stairs[i]
+		var k1 = int(st["k"]) + 1
+		if G.sim_time - float(bar_wait[i]) > 90.0:
+			bar_wait.erase(i)
+			continue
+		var below = 0
+		var up = 0
+		var zclose = false
+		var sp = _bar_spot(st)
+		for s in G.soldiers:
+			if s.state == "dead" or not Levels.inside(s.pos, 0.0):
+				continue
+			if s.zombie:
+				if G.dist2d(s.pos, sp["p"]) < 2.2 and absf(s.pos.y - sp["p"].y) < 2.0:
+					zclose = true
+			elif s.team == 0 and s.state == "alive":
+				if Levels.storey_of(s.pos) < k1 or (G.dist2d(s.pos, sp["p"]) < 1.6 and absf(s.pos.y - sp["p"].y) < 2.0):
+					below += 1
+				else:
+					up += 1
+		if below == 0 and up > 0 and not zclose:
+			bar_up(i)
+			bar_wait.erase(i)
+			G.ui.radio(0, "Stairs barred on the %s! Shoot them as they come at it." % Levels.names[k1].to_lower())
+		elif zclose and G.sim_time - float(bar_wait[i]) > 8.0:
+			# the dead are on the top step already: too late for this flight
+			bar_wait.erase(i)
+
 # ---------------------------------------------------------------- back down when the wave is beaten
 # The Ministry: the floors given up during a wave are taken back when it's over. Everyone upstairs
 # comes down to the ground floor, by the foot of the nearest stairs, and the boarding starts again.
@@ -2429,6 +2653,7 @@ static var downs = 0
 static func _back_down() -> int:
 	if not Levels.on:
 		return 0
+	bars_down()
 	var n = 0
 	for s in G.soldiers:
 		if s.team != 0 or s.state != "alive" or s.is_player or s.zombie or s.vehicle != null:
@@ -2473,6 +2698,9 @@ static func _auto_up(dt: float) -> void:
 				continue
 			var k2 = Levels.level_of(s.pos)
 			if s.zombie:
+				# (the ones heaped on the top step behind a barricade that's still standing aren't in yet)
+				if _behind_bar(s):
+					continue
 				dead[k2] += 1
 			elif s.team == 0 and s.state == "alive":
 				men[k2] += 1
@@ -2676,6 +2904,18 @@ static func zombie_tick(s) -> void:
 	if absf(t.pos.y - s.pos.y) > 1.7:
 		d = maxf(d, 8.0) + absf(t.pos.y - s.pos.y) * 3.0
 	var level = d == to.length()
+	# (a barricade across the top of the stairs between it and what it's after: whichever way it was
+	# going about getting there, the one up against it tears at it, a blow a second)
+	if not bars.is_empty() and G.sim_time > float(s.get_meta("bar_t", 0.0)):
+		s.set_meta("bar_t", G.sim_time + (0.9 if s.ztype != "brute" else 1.2))
+		for bc in bars.values():
+			if bc.alive and G.dist2d(s.pos, (bc.lo + bc.hi) * 0.5) < 1.7 and s.pos.y > bc.lo.y - 1.6 and s.pos.y < bc.hi.y:
+				# (the top step has room for two or three of them across it: a blow every half second
+				# between them all, however many are heaped up behind)
+				if G.sim_time >= float(bc.get_meta("next_blow", 0.0)) and _tear(s, 1.7):
+					bc.set_meta("next_blow", G.sim_time + 0.45)
+					return
+				break
 	var yaw = atan2(to.x, to.z)
 	s.aim_yaw = G.turn_to(s.aim_yaw, yaw, 3.0 * G.DT)
 	s.aim_pitch = 0.0
@@ -2917,6 +3157,9 @@ static func _tear(s, reach: float) -> bool:
 		torn_n += 1
 	if bc.hp <= 0.0:
 		G.world.destroy_col(bc)
+		if bc.has_meta("stairbar"):
+			bars_torn += 1
+			G.ui.radio(0, "They're through the barricade on the stairs!")
 	return true
 
 # is there something between it and him that it can't climb over?
@@ -2977,7 +3220,7 @@ static func _upstairs_duty(dt: float) -> void:
 		if not Levels.inside(s.pos, 0.0):
 			continue
 		var k = Levels.level_of(s.pos)
-		if k <= 0 or s.order == null or str(s.order.get("tag", "")) != "fallback" or AI._falling_back(s):
+		if k <= 0 or s.order == null or str(s.order.get("tag", "")) != "fallback" or AI._falling_back(s) or s.order.has("guard"):
 			continue
 		if s.task in ["medic", "stretcher", "drag", "fortify"] or s.dragging != null or G.sim_time < float(s.get_meta("duty_t", 0.0)):
 			continue

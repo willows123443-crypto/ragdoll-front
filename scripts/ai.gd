@@ -1325,7 +1325,8 @@ static func _falling_back(s) -> bool:
 	if s.order == null or str(s.order.get("tag", "")) != "fallback" or s.order.get("point") == null:
 		return false
 	var fp: Vector3 = s.order["point"]
-	return G.dist2d(s.pos, fp) > (1.3 if s.order.has("in") else 5.0) or absf(fp.y - s.pos.y) > 1.6
+	# (a place of his own in a house, or behind a barricade on the stairs: right on it, not five metres off)
+	return G.dist2d(s.pos, fp) > (1.6 if s.order.has("guard") else (1.3 if s.order.has("in") else 5.0)) or absf(fp.y - s.pos.y) > 1.6
 
 static func decide(s) -> void:
 	s.decide_t = randf_range(1.6, 2.6)
@@ -3179,9 +3180,19 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float):
 			return o
 		# (against the dead the men stand all round, shooting inwards and across: a round that misses goes
 		# on into whoever is beyond, so the look goes a good way past the target there)
-		if t < 0.0 or t > (17.5 if flame else L + (25.0 if G.mode == "horde" else 4.0)):
+		# (45 m past it against the dead: one man was killed by a round fired at one of them that went on
+		# 88 m into him)
+		if t < 0.0 or t > (17.5 if flame else L + (45.0 if G.mode == "horde" else 4.0)):
 			continue
 		var perp = (v - dir * t).length()
+		# (his whole height, not just his chest: a man lying wounded at the feet of the one being shot
+		# at, or crouched under the line, was over a metre from it at the chest and was hit in the legs
+		# or the head. The last three men killed by their own side in the city were all shot.)
+		for q in [o.pos + Vector3(0, 0.3, 0), o.pos + Vector3(0, 1.65 if o.state == "alive" else 0.5, 0)]:
+			var v3 = q - from
+			var t3 = v3.dot(dir)
+			if t3 > 0.0:
+				perp = minf(perp, (v3 - dir * t3).length())
 		# (a shotgun's pattern is wider than a bullet's path: two men were killed by the man beside them
 		# firing one at something that had hold of them)
 		if perp < ((1.1 + t * 0.2) if flame else ((1.0 + t * 0.14) if s.wid == "shotgun" else (0.75 + t * 0.03))):

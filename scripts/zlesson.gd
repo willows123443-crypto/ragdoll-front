@@ -18,8 +18,20 @@ static var kind = "town"
 const STEPS_OFFICE = [
 	["The foot of the stairs", "In the Ministry the men don't string themselves out along the windows. Each takes a place round the foot of one staircase, facing out down the corridors, and comes back to it when he has finished boarding. Watch them take their places."],
 	["Up a floor", "Twelve of the dead are coming in. In Supplies press Up a floor: every man goes up the nearest stairs and takes a place a few metres back from the head of them, facing it. (Left alone, the men go up by themselves when a floor is overrun.)"],
-	["The head of the stairs", "They can only come up the stairs, one or two at a time, into the guns. When the floor below is clear again the men go back down by themselves."],
+	["The head of the stairs", "They can only come up the stairs, one or two at a time, into the guns. Once everyone is up, the men drag desks across the top of every flight, and two of them stand behind each barricade and shoot down into whatever is tearing at it. When the floor below is clear again they take the barricades down and go back down by themselves."],
 	["That's the Ministry", "Three floors: there are two more retreats like that one before there is nowhere left to go. Press Start the waves when you are ready."],
+]
+
+# The horde's own: the town's house, and the six things you do as the horde. The relief column doesn't
+# set out until it's over.
+const STEPS_HIVE = [
+	["Buy the dead", "You are the horde, out at the edge of the town. A dozen or more soldiers hold the houses in the middle, boarded up. At the bottom of the screen open Spawn and buy a pack of Walkers: five of them climb out of the hive."],
+	["Gather them", "Sent in a few at a time they are shot a few at a time. Open The horde, press Gather and click a place out of the soldiers' sight, behind a house: the dead go there and wait. Anything that sees one of the living goes for him, and the rest go with it."],
+	["Let them go", "Buy more and wait until there are twenty or so at the gathering place, then press Hunt: every one of them goes for the nearest man. Or press Go there and click a door of the house."],
+	["Grow the hive", "Every man brought down is biomass. Open Grow and buy Feeding: more biomass for each man and more all the time. Thicker hide and Longer legs make the dead that come up after them tougher and faster."],
+	["Dig a pit", "The hive is a long walk from the house. In The horde press Dig a pit and click open ground, no nearer than 28 m to a living man: from now on the dead come up from whichever pit is nearest where you send them."],
+	["Be one of them", "In The horde press Be one and click one of the dead: now you are it. W A S D to move, Shift to run, the mouse to claw, hold F to tear at boards, X to let go of it."],
+	["That's the horde", "Kill every soldier before the relief column arrives. It sets out when you press Start the battle."],
 ]
 
 const STEPS = [
@@ -32,11 +44,21 @@ const STEPS = [
 ]
 
 static func steps() -> Array:
-	return STEPS_OFFICE if kind == "office" else STEPS
+	return STEPS_OFFICE if kind == "office" else (STEPS_HIVE if kind == "hive" else STEPS)
 
 static func start(which: String = "town") -> void:
 	stop(false)
 	kind = which
+	if kind == "hive":
+		starting = true
+		Hive.start("attack", "town")
+		starting = false
+		on = true
+		step_i = -1
+		d = {}
+		_build_panel()
+		_next()
+		return
 	starting = true
 	G.main.start_game({"map": kind, "mode": "horde", "size": 10 if kind == "office" else 8, "limit": 999, "reinforce": true, "armor": "none", "teams": 2})
 	starting = false
@@ -75,6 +97,10 @@ static func stop(go: bool = true) -> void:
 		if G.ui != null and G.ui.msg != null and is_instance_valid(G.ui.msg):
 			G.ui._place(G.ui.msg, Control.PRESET_CENTER_TOP, -260, 200, 520, 40)
 	panel = null
+	if was and kind == "hive":
+		if go and G.started and not G.over and Hive.on != "":
+			G.ui.message("The lesson is over. The relief column is %d minutes off" % int(Hive.relief_t / 60.0))
+		return
 	if was and go and G.started and not G.over and G.mode == "horde":
 		Modes.horde_t = 15.0
 		# (nothing of the lesson's is left walking about to hold the first wave up)
@@ -100,7 +126,7 @@ static func _build_panel() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var skip = G.ui._button("Skip this step", func(): ZLesson._next())
 	skip.custom_minimum_size = Vector2(120, 26)
-	var quit = G.ui._button("Start the waves", func(): ZLesson.stop())
+	var quit = G.ui._button("Start the battle" if kind == "hive" else "Start the waves", func(): ZLesson.stop())
 	quit.custom_minimum_size = Vector2(120, 26)
 	row.add_child(sp)
 	row.add_child(quit)
@@ -119,9 +145,16 @@ static func _next() -> void:
 		return
 	step_i += 1
 	t_step = 0.0
-	head.text = "%s  ·  %d of %d  ·  %s" % ["THE MINISTRY" if kind == "office" else "ZOMBIE LESSON", step_i + 1, steps().size(), steps()[step_i][0].to_upper()]
+	head.text = "%s  ·  %d of %d  ·  %s" % ["THE MINISTRY" if kind == "office" else ("THE HORDE" if kind == "hive" else "ZOMBIE LESSON"), step_i + 1, steps().size(), steps()[step_i][0].to_upper()]
 	body.text = steps()[step_i][1]
 	G.audio.order_tick(true)
+	if kind == "hive":
+		d["b0"] = Hive.bought_n
+		d["g0"] = Hive.grown.duplicate()
+		d["p0"] = Hive.pits.size()
+		if step_i == 2:
+			d["hunted"] = false
+		return
 	if kind == "office":
 		match step_i:
 			1:
@@ -180,6 +213,38 @@ static func _step_office(_dt: float) -> void:
 			if t_step > 4.0 and Modes.horde_left <= 0 and _dead_up() == 0:
 				_next()
 
+static func _step_hive(_dt: float) -> void:
+	if Hive.on == "":
+		stop(false)
+		return
+	# (the relief column waits, and there's always enough biomass for what the step asks)
+	Hive.relief_t = maxf(Hive.relief_t, [15.0, 13.0, 11.0][Hive.diff()] * 60.0)
+	match step_i:
+		0:
+			Hive.bio = maxf(Hive.bio, 10.0)
+			if Hive.bought_n > int(d["b0"]):
+				_next()
+		1:
+			if Hive.order != null and Hive.order["hold"] and t_step > 0.5:
+				_next()
+		2:
+			Hive.bio = maxf(Hive.bio, 10.0)
+			if Hive.order == null or (Hive.order != null and not Hive.order["hold"]):
+				d["hunted"] = true
+			if d["hunted"] and t_step > 2.0:
+				_next()
+		3:
+			Hive.bio = maxf(Hive.bio, 40.0)
+			if Hive.grown.size() > (d["g0"] as Dictionary).size() or Hive.grown != d["g0"]:
+				_next()
+		4:
+			Hive.bio = maxf(Hive.bio, float(Hive.PIT_COST))
+			if Hive.pits.size() > int(d["p0"]):
+				_next()
+		5:
+			if G.player != null and is_instance_valid(G.player) and G.player.zombie and t_step > 0.5:
+				_next()
+
 static func _dead_up() -> int:
 	return G.soldiers.filter(func(z): return z.zombie and z.state != "dead").size()
 
@@ -190,6 +255,9 @@ static func step(dt: float) -> void:
 		stop(false)
 		return
 	t_step += dt
+	if kind == "hive":
+		_step_hive(dt)
+		return
 	# no wave of its own while the lesson is on
 	Modes.horde_t = maxf(Modes.horde_t, 30.0)
 	if kind == "office":

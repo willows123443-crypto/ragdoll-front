@@ -129,6 +129,7 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = _theme()
 	add_child(root)
+	get_tree().node_added.connect(_on_node_added)
 	_build_top()
 	_build_side()
 	_build_tools()
@@ -154,6 +155,23 @@ func _place(c: Control, preset: int, x: float, y: float, w: float, h: float) -> 
 	c.offset_top = y
 	c.offset_right = x + w
 	c.offset_bottom = y + h
+
+# Lettering on a panel or a button doesn't need the dark edge round it: the panel behind it is dark
+# already. Each edge was a second draw call for every label on the screen, about a hundred and fifty a
+# picture in a battle, and a browser pays for each one. Lettering over the battle itself keeps its edge.
+func _on_node_added(n: Node) -> void:
+	if n is Label and root != null and root.is_ancestor_of(n):
+		_plain_label.call_deferred(n)
+
+func _plain_label(l: Label) -> void:
+	if not is_instance_valid(l) or l.get_theme_constant("outline_size") == 0:
+		return
+	var p = l.get_parent()
+	while p != null and p != root:
+		if p is PanelContainer or p is Button or p is Panel:
+			l.add_theme_constant_override("outline_size", 0)
+			return
+		p = p.get_parent()
 
 func _label(text: String, size: int, color: Color = Color.WHITE) -> Label:
 	var l = Label.new()
@@ -458,7 +476,7 @@ func _tabs() -> Array:
 	# Against the dead: the orders that matter, what the points buy, and what can be built. (It was five
 	# tabs: Command, Soldiers, Call-ins, Build and Armoury.)
 	if G.mode == "horde" and Hive.on != "":
-		return [["zhorde", "The horde"], ["zspawn", "Spawn"]]
+		return [["zhorde", "The horde"], ["zspawn", "Spawn"], ["zgrow", "Grow"]]
 	if G.mode == "horde":
 		var ho = [["command", "Orders"], ["armoury", "Supplies"]]
 		if not Rules.build(0).is_empty():
@@ -485,6 +503,15 @@ func _cards(t: String) -> Array:
 			for k in Hive.PACKS:
 				var pk = Hive.PACKS[k]
 				out.append(["zs:" + k, "%s%s" % [pk["name"], (" ×%d" % pk["n"]) if int(pk["n"]) > 1 else ""], "%d biomass" % pk["cost"]])
+			return out
+		"zgrow":
+			for g in Hive.GROWTHS:
+				var gc = Hive.grow_cost(g)
+				var gn = Hive.grown_n(g)
+				var steps = Hive.GROWTHS[g]["costs"].size()
+				if g == "heart" and Hive.on != "defend":
+					continue
+				out.append(["zg:" + g, "%s%s" % [Hive.GROWTHS[g]["name"], (" %d/%d" % [gn, steps]) if steps > 1 else ""], ("%d biomass" % gc) if gc >= 0 else "grown"])
 			return out
 		"units":
 			out = [["s1", "Soldier", "click the ground"], ["s5", "Squad of five", "click the ground"], ["ctl", "Take control", "click a soldier · F"],
@@ -727,6 +754,10 @@ func _card_desc(id: String) -> String:
 	if id.begins_with("zs:"):
 		var pk = Hive.PACKS[id.substr(3)]
 		return "%s: %s. %d biomass" % [pk["name"], Hive.PACK_TIPS[id.substr(3)], pk["cost"]]
+	if id.begins_with("zg:"):
+		var g = id.substr(3)
+		var gc = Hive.grow_cost(g)
+		return "%s: %s. %s" % [Hive.GROWTHS[g]["name"], Hive.GROWTHS[g]["tip"], ("%d biomass for step %d of %d" % [gc, Hive.grown_n(g) + 1, Hive.GROWTHS[g]["costs"].size()]) if gc >= 0 else "Grown as far as it goes"]
 	if id == "z:hunt":
 		return "Hunt: every one of the dead goes for the nearest of the living"
 	if id == "z:rally":
@@ -789,12 +820,14 @@ func _cost(id: String) -> int:
 		return Modes.SHOP[id.substr(2)]["cost"]
 	if id.begins_with("zs:"):
 		return int(Hive.PACKS[id.substr(3)]["cost"])
+	if id.begins_with("zg:"):
+		return maxi(0, Hive.grow_cost(id.substr(3)))
 	if id == "z:pit":
 		return Hive.PIT_COST
 	return 0
 
 func _is_action(id: String) -> bool:
-	return id.begins_with("zs:") or id == "z:hunt" or id.begins_with("u:") or (id.begins_with("r:") and G.mode != "commander") or id.begins_with("o:") or id.begins_with("f:") or (id.begins_with("sup:") and id.substr(4) in INSTANT)
+	return id.begins_with("zs:") or id.begins_with("zg:") or id == "z:hunt" or id.begins_with("u:") or (id.begins_with("r:") and G.mode != "commander") or id.begins_with("o:") or id.begins_with("f:") or (id.begins_with("sup:") and id.substr(4) in INSTANT)
 
 # a card was clicked: actions happen now, everything else becomes the tool for the next map click
 func _card_clicked(id: String) -> void:
@@ -802,6 +835,12 @@ func _card_clicked(id: String) -> void:
 		message(Hive.buy(id.substr(3)))
 		dock_pts_shown = -1
 		_dock_points()
+		return
+	if id.begins_with("zg:"):
+		message(Hive.grow(id.substr(3)))
+		dock_pts_shown = -1
+		_dock_points()
+		_render_tools()
 		return
 	if id == "z:hunt":
 		message(Hive.hunt())
@@ -2588,7 +2627,15 @@ func _show_horde() -> void:
 		ZLesson.start("office"))
 	lm.tooltip_text = "What is different in the Ministry: the men hold the foot of the stairs, and go up a floor when it is lost"
 	hb.add_child(lm)
-	hb.add_child(_label("a couple of minutes each, then the waves start", 13, Color(0.7, 0.72, 0.7)))
+	var lh = _button("  Horde lesson  ", func():
+		G.main.stop_attract()
+		horde_panel.visible = false
+		title.visible = false
+		menu.visible = false
+		ZLesson.start("hive"))
+	lh.tooltip_text = "Playing the horde: buying the dead, gathering them out of sight, letting them go, growing the hive, digging a pit, and being one of them"
+	hb.add_child(lh)
+	hb.add_child(_label("a couple of minutes each", 13, Color(0.7, 0.72, 0.7)))
 	# the other side of it: you are the horde
 	var hv = HBoxContainer.new()
 	hv.add_theme_constant_override("separation", 10)
@@ -2599,16 +2646,21 @@ func _show_horde() -> void:
 		title.visible = false
 		menu.visible = false
 		Hive.start(kind, map)
-	var h1 = _button("  Take the house  ", func(): go_hive.call("attack", "town"))
-	h1.tooltip_text = "Soldiers hold the house in the middle of the town. Kill every one of them before the relief column arrives. The easier of the two attacks"
-	var h2 = _button("  Take the Ministry  ", func(): go_hive.call("attack", "office"))
-	h2.tooltip_text = "Soldiers hold the Ministry: three floors, boarded up, and they fall back up the stairs. Kill every one of them before the relief column arrives"
+	# (which place to take is a list: five buttons in two rows pushed the lessons off the bottom of a
+	# 720-line screen)
+	var places = [["town", "The house in the town"], ["office", "The Ministry"], ["city", "The city block"], ["factory", "The factory"]]
+	var pick = OptionButton.new()
+	for pl in places:
+		pick.add_item(pl[1])
+	pick.custom_minimum_size = Vector2(210, 0)
+	pick.tooltip_text = "Where the soldiers are holding out: the town and the city, the houses in the middle (upstairs windows and all); the Ministry, three floors and barricaded stairs; the factory, sheds with long open ground round them"
+	var h1 = _button("  Take it  ", func(): go_hive.call("attack", places[maxi(0, pick.selected)][0]))
+	h1.tooltip_text = "Kill every one of them before the relief column arrives"
 	var h3 = _button("  Defend the hive  ", func(): go_hive.call("defend", "office"))
 	h3.tooltip_text = "The hive is in the Ministry and the army comes in after its heart, a bigger party each time. Outlast them all"
+	hv.add_child(pick)
 	hv.add_child(h1)
-	hv.add_child(h2)
 	hv.add_child(h3)
-	hv.add_child(_label("you buy the dead with biomass and send them", 13, Color(0.7, 0.72, 0.7)))
 	v.add_child(hv)
 	v.add_child(hb)
 	horde_panel.add_child(v)
@@ -2838,6 +2890,10 @@ func _perf(dt: float) -> void:
 var attract_hud = false
 
 func update_hud(dt: float) -> void:
+	radio_t -= dt
+	if radio_t <= 0.0:
+		radio_t = 0.5
+		_radio_place()
 	# while the title-screen battle plays, only the title (and any menu opened from it) is shown: the rest
 	# of the HUD is made see-through (not hidden, so nothing that toggles its own visibility fights this)
 	if G.attract:
@@ -3755,6 +3811,7 @@ func _select_map(i: int) -> void:
 
 # ---------------------------------------------------------------- radio chatter
 var radio_box: VBoxContainer = null
+var radio_t = 0.0
 
 # The radio's lines sit just above the dock's hint line, however many rows of cards the dock has (with two
 # rows the newest line used to be half under the dock, and the hint line was printed across it), and they
@@ -3766,6 +3823,17 @@ func _radio_place() -> void:
 	var base = (dock.offset_top - 30.0) if (dock != null and dock.visible) else -150.0
 	radio_box.offset_bottom = base
 	radio_box.offset_top = base - 180.0
+	# (the squad cards come down the left side: with eight or nine squads the last of them reached the
+	# radio's lines on a 720-line screen. The lines go to the right of the cards when that happens.)
+	var left = 12.0
+	if squad_cards != null and is_instance_valid(squad_cards) and squad_cards.is_visible_in_tree():
+		var cr: Rect2 = squad_cards.get_global_rect()
+		var top_y = get_viewport().get_visible_rect().size.y + radio_box.offset_top
+		if cr.end.y + 8.0 > top_y:
+			left = cr.end.x + 10.0
+	if radio_box.offset_left != left:
+		radio_box.offset_left = left
+		radio_box.offset_right = left + 420.0
 
 func radio(team: int, text: String) -> void:
 	# you only hear your own side's radio (the enemy's orders would be cheating)

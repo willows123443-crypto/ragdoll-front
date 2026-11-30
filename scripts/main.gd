@@ -95,6 +95,8 @@ func _ready() -> void:
 			_fort_test()
 		if a == "--keeptest":
 			_keep_test()
+		if a == "--bartest":
+			_bar_test()
 		if a == "--navtest":
 			_nav_test()
 		if a == "--hordeplay":
@@ -4752,7 +4754,7 @@ func _horde_play() -> void:
 					int(Stats.teams[0]["kills"]), int(Stats.teams[0]["kills"]) - kills0, Modes.boarded_n, Modes.doors_n, Modes.torn_n, Modes.ups, Modes.downs, str(Modes.bought), Modes.stragglers,
 					(" | floors: ground %d, first %d, second %d, outside %d" % st) if Levels.on else "",
 					(" | slams %d, rocks %d, brood %d" % [Modes.slams, Modes.throws, Modes.brood_n]) if last_wave % 10 == 0 else ""])
-				print("%s:   so far: over the top %d, through the boards %d | grabbed %d: threw it off %d, hauled clear %d, borne down %d | legs shot off %d | over a low wall when stuck %d | sent to an upstairs window %d | sent to a place by the stairs %d | fed on a man %d, men who got up again %d, bodies shot through the head first %d (%d by a man making sure) | shoves %d | friendly fire %s" % [tag, Modes.piled, Modes.reached, Modes.grabs, Modes.shoved, Modes.pulled, Modes.dragged, Modes.legs_off, Modes.walls_over, Modes.duties, Modes.lobby_sent, Modes.feeds, Modes.turned_n, Modes.put_down, Modes.made_sure, Combat.shove_n, str(Stats.tk_log)])
+				print("%s:   so far: over the top %d, through the boards %d | grabbed %d: threw it off %d, hauled clear %d, borne down %d | legs shot off %d | over a low wall when stuck %d | sent to an upstairs window %d | sent to a place by the stairs %d | fed on a man %d, men who got up again %d, bodies shot through the head first %d (%d by a man making sure) | shoves %d | stairs barred %d times, %d barricades torn down | friendly fire %s" % [tag, Modes.piled, Modes.reached, Modes.grabs, Modes.shoved, Modes.pulled, Modes.dragged, Modes.legs_off, Modes.walls_over, Modes.duties, Modes.lobby_sent, Modes.feeds, Modes.turned_n, Modes.put_down, Modes.made_sure, Combat.shove_n, Modes.bars_n, Modes.bars_torn, str(Stats.tk_log)])
 				kills0 = int(Stats.teams[0]["kills"])
 				lowest = men
 			last_wave = Modes.horde_wave
@@ -5527,7 +5529,21 @@ func _hive_test() -> void:
 			want = "runner"
 		elif r < 0.65:
 			want = "spitter"
-		if Hive.can(want) and not Hive.buy(want).begins_with("Not") and not Hive.buy("").begins_with("x"):
+		# (with --grow: one growth in three purchases, the cheapest step going, when there's the biomass)
+		var grew = false
+		if "--grow" in OS.get_cmdline_user_args() and randf() < 0.33:
+			var gbest = ""
+			var gc = 99999
+			for g in Hive.GROWTHS:
+				var c1 = Hive.grow_cost(g)
+				if c1 >= 0 and c1 < gc:
+					gc = c1
+					gbest = g
+			if gbest != "" and Hive.bio >= gc:
+				Hive.grow(gbest)
+				bought["grow:" + gbest] = int(bought.get("grow:" + gbest, 0)) + 1
+				grew = true
+		if not grew and Hive.can(want) and not Hive.buy(want).begins_with("Not") and not Hive.buy("").begins_with("x"):
 			bought[want] = int(bought.get(want, 0)) + 1
 		if kind == "attack":
 			if massing and Hive.up() >= 24:
@@ -5621,6 +5637,35 @@ func _zlesson_test() -> void:
 			if pic != "" and last in [0, 3, 4]:
 				await _wait(1.2 if last != 3 else 9.0)
 				await _snap(pic, "zlesson_%d" % (last + 1))
+		if ZLesson.kind == "hive":
+			# (the horde's: each card's one thing, done the way the cards would do it)
+			if acted < ZLesson.step_i and ZLesson.t_step > 2.0:
+				acted = ZLesson.step_i
+				var c0: Vector3 = G.world.capture
+				var away: Vector3 = Hive.hive_p + (c0 - Hive.hive_p).normalized() * 25.0
+				match ZLesson.step_i:
+					0:
+						G.ui._card_clicked("zs:walker")
+					1:
+						G.ui.message(Hive.rally(away, true))
+					2:
+						G.ui._card_clicked("z:hunt")
+					3:
+						G.ui._card_clicked("zg:feed")
+					4:
+						G.ui.message(Hive.dig(Hive.hive_p + (c0 - Hive.hive_p).normalized() * 40.0))
+					5:
+						var zz = G.soldiers.filter(func(z): return z.zombie and z.state == "alive" and not z.has_meta("hive"))
+						if not zz.is_empty():
+							G.pc.possess(zz[0])
+					6:
+						if pic != "":
+							await _snap(pic, "hlesson_end")
+						ZLesson.stop()
+			if pic != "" and ZLesson.step_i == 0 and ZLesson.t_step < 1.0 and acted < 0:
+				await _wait(1.0)
+				await _snap(pic, "hlesson_1")
+			continue
 		if ZLesson.kind == "office":
 			# (the Ministry's: the one thing it asks for is Up a floor, on its second card)
 			if ZLesson.step_i == 1 and acted < 1 and ZLesson.t_step > 6.0:
@@ -5659,6 +5704,12 @@ func _zlesson_test() -> void:
 					if pic != "":
 						await _snap(pic, "zlesson_6")
 					ZLesson.stop()
+	if ZLesson.kind == "hive":
+		var r0 = Hive.relief_t
+		await _wait(4.0)
+		print("ZLESSONTEST horde: steps reached %s | packs bought %d, grown %s, pits %d, playing one of the dead %s | relief column %.0f s off, %.0f s later %.0f s off (moving: %s) | %s" % [str(times), Hive.bought_n, str(Hive.grown), Hive.pits.size(), str(G.player != null and is_instance_valid(G.player) and G.player.zombie), r0, 4.0, Hive.relief_t, str(Hive.relief_t < r0), Hive.status()])
+		get_tree().quit()
+		return
 	var ht = Modes.horde_t
 	var w0 = Modes.horde_wave
 	for i in range(11):
@@ -6290,6 +6341,128 @@ func _camp_save_test() -> void:
 # are in), the dead tear the boards down to get in, men who join a shut house are found inside it, a
 # rebuilt house gets its roof back, the giant of the tenth wave, the three difficulties, a bloater's
 # burst, and what a save keeps of all that.
+# --bartest [--n=14] [--kind=walker] [--nobar] [--pic=DIR] [--diff=2]: the Ministry, ten men sent up to the first
+# floor; once they're up, a pack of the dead is put at the foot of the stairs. Do the stairs get barred,
+# how long does it hold, and how many men are left a minute and a half later?
+func _bar_test() -> void:
+	await _wait(0.5)
+	stop_attract()
+	G.ui.title.visible = false
+	seed(int(_arg("seed", "3")))
+	G.settings["horde_diff"] = int(_arg("diff", "2"))
+	start_game({"map": "office", "mode": "horde", "size": 10, "limit": 999, "reinforce": false, "armor": "none", "teams": 2})
+	await _wait(1.5)
+	Modes.horde_t = 99999.0
+	Modes.auto_board = false
+	Modes.auto_buy = false
+	if "--probe" in OS.get_cmdline_user_args():
+		for i in range(Levels.stairs.size()):
+			var st = Levels.stairs[i]
+			var sp = Modes._bar_spot(st)
+			var front: Vector3 = sp["p"] - sp["d"] * 0.9 + Vector3(0, 1.2, 0)
+			var seen = 0
+			var tried = 0
+			var best = []
+			for t in range(400):
+				var q = Levels.spot_on(int(st["k"]) + 1, st["b"], 14.0)
+				tried += 1
+				if not G.blocked(q + Vector3(0, 1.45, 0), front):
+					seen += 1
+					if best.size() < 4:
+						best.append("(%.1f,%.1f) %.1f m" % [q.x, q.z, G.dist2d(q, sp["p"])])
+			print("PROBE flight %d (k %d) head %s top step %s dir %s: spots within 14 m that see the top step %d of %d %s" % [i, st["k"], str(st["b"]), str(sp["p"]), str(sp["d"]), seen, tried, str(best)])
+		get_tree().quit()
+		return
+	var men = G.soldiers.filter(func(m): return m.team == 0 and not m.zombie and m.state == "alive")
+	print("BARTEST %d men | %s" % [men.size(), Modes._fall_back_floor(1)])
+	var t_up = -1.0
+	for i in range(120):
+		await _wait(0.5)
+		if not Modes.bars.is_empty() and t_up < 0.0:
+			t_up = (i + 1) * 0.5
+		var all_up = men.filter(func(m): return is_instance_valid(m) and m.state == "alive" and Levels.storey_of(m.pos) < 1).is_empty()
+		if Modes.bar_wait.is_empty() and all_up and i > 10:
+			break
+	var on1 = men.filter(func(m): return is_instance_valid(m) and m.state == "alive" and Levels.storey_of(m.pos) >= 1).size()
+	print("BARTEST barricades up: %d of %d flights after %s | men on the first floor %d" % [Modes.bars.size(), Levels.stairs.filter(func(st): return int(st["k"]) == 0).size(), ("%.1f s" % t_up) if t_up >= 0.0 else "never", on1])
+	var pic = _arg("pic", "")
+	var n = int(_arg("n", "14"))
+	var made = []
+	for st in Levels.stairs:
+		if int(st["k"]) != 0:
+			continue
+		for j in range(n / 2):
+			var p = Levels.spot_on(0, st["a"], 4.0)
+			var z = Modes.spawn_zombie(_arg("kind", "walker"), p.x, p.z)
+			if z != null:
+				made.append(z)
+	var hp0 = {}
+	for c in Modes.bars.values():
+		hp0[c] = c.hp
+	var first_through = -1.0
+	for i in range(180):
+		await _wait(0.5)
+		if first_through < 0.0:
+			for z in made:
+				if is_instance_valid(z) and z.state != "dead" and Levels.storey_of(z.pos) >= 1:
+					first_through = (i + 1) * 0.5
+					break
+		if i == 20 and pic != "":
+			var bc = Modes.bars.values()[0] if not Modes.bars.is_empty() else null
+			var at: Vector3 = ((bc.lo + bc.hi) * 0.5) if bc != null else Levels.stairs[0]["b"]
+			Levels.view = 1
+			var eye = at + Vector3(4.0, 7.0, 5.0)
+			G.pc.free_pos = eye
+			await _look(eye, at)
+			await _wait(0.6)
+			await _snap(pic, "stairbar")
+		if i % 20 == 19:
+			var alive = men.filter(func(m): return is_instance_valid(m) and m.state == "alive").size()
+			var dead_up = made.filter(func(z): return is_instance_valid(z) and z.state != "dead").size()
+			var bh = []
+			for c in Modes.bars.values():
+				bh.append("%d%%" % int(100.0 * maxf(c.hp, 0.0) / float(hp0.get(c, 3000.0))) if c.alive else "down")
+			var near_bar = 0
+			for z in made:
+				if is_instance_valid(z) and z.state != "dead":
+					for c in Modes.bars.values():
+						if G.dist2d(z.pos, (c.lo + c.hi) * 0.5) < 2.5 and absf(z.pos.y - c.lo.y) < 2.5:
+							near_bar += 1
+							break
+			if "--dbg" in OS.get_cmdline_user_args():
+				for z in made:
+					if is_instance_valid(z) and z.state != "dead":
+						for c in Modes.bars.values():
+							var cc = (c.lo + c.hi) * 0.5
+							if G.dist2d(z.pos, cc) < 2.5 and absf(z.pos.y - c.lo.y) < 2.5:
+								print("   BARTEST z%d at %.1f m from bar (y %.2f, bar %.2f-%.2f) | route %s | target y %.2f d %.1f | tear_t %.1f now %.1f | move_target %s | vault %s" % [z.id, G.dist2d(z.pos, cc), z.pos.y, c.lo.y, c.hi.y, ("i=%d/%d nav=%s" % [z.route["i"], z.route["pts"].size(), str(z.route["nav"])]) if z.route != null else "none", z.target.pos.y if z.target != null and is_instance_valid(z.target) else -1.0, G.dist2d(z.pos, z.target.pos) if z.target != null and is_instance_valid(z.target) else -1.0, float(z.get_meta("tear_t", 0.0)), G.sim_time, str(z.move_target), str(z.vault != null)])
+								break
+			if "--dbg2" in OS.get_cmdline_user_args():
+				for m in men:
+					if not is_instance_valid(m) or m.state != "alive":
+						continue
+					var nz = null
+					var nd = 1e9
+					for z in made:
+						if is_instance_valid(z) and z.state != "dead" and m.pos.distance_to(z.pos) < nd:
+							nd = m.pos.distance_to(z.pos)
+							nz = z
+					if nz == null:
+						continue
+					var gtxt = "none"
+					if m.order != null:
+						gtxt = str(m.order.get("tag", ""))
+						if m.order.has("guard"):
+							var gsp = Modes._bar_spot(Levels.stairs[int(m.order["guard"])])
+							var gfr: Vector3 = gsp["p"] - gsp["d"] * 0.9 + Vector3(0, 1.2, 0)
+							gtxt += " guard %d, %.1f m from his spot, sees the top step %s" % [int(m.order["guard"]), G.dist2d(m.pos, m.order["point"]), str(not G.blocked(m.pos + Vector3(0, 1.45, 0), gfr))]
+							gtxt += " | fired %.1f s ago, ammo %d/%d, state %s task %s ready %s" % [G.sim_time - m.fired_t, m.mag, m.reserve, str(m.state), str(m.task), str(m.ready_)]
+						print("   BARTEST man %d y %.2f at %.1f m from the nearest of the dead (y %.2f): clear line %s | his target %s | order %s" % [m.id, m.pos.y, nd, nz.pos.y, str(not G.blocked(m.pos + Vector3(0, 1.45, 0), nz.chest())), str(m.target.id) if m.target != null and is_instance_valid(m.target) else "none", gtxt])
+			print("BARTEST       %d of the dead at a barricade, %d on the ground floor, %d upstairs" % [near_bar, made.filter(func(z): return is_instance_valid(z) and z.state != "dead" and Levels.storey_of(z.pos) == 0).size(), made.filter(func(z): return is_instance_valid(z) and z.state != "dead" and Levels.storey_of(z.pos) >= 1).size()])
+			print("BARTEST %3.0f s: men on their feet %d | the dead still up %d of %d | barricades %s | first one through %s" % [(i + 1) * 0.5, alive, dead_up, made.size(), str(bh), ("%.0f s" % first_through) if first_through >= 0.0 else "none yet"])
+	print("BARTEST done")
+	get_tree().quit()
+
 # --keeptest [--map=town] [--size=16] [--seed=11] [--pic=DIR]: call everyone to the keep and see where they
 # end up: how many in each house, how close together, how many at a window looking out.
 func _keep_test() -> void:
@@ -6340,7 +6513,9 @@ func _keep_test() -> void:
 				rows.append("outside %d" % by[h])
 			else:
 				var hb = G.world.buildings[h]
-				rows.append("%s %.0f x %.0f m: %d men (room %d, places %d)" % ["the keep" if h == kb else "house %.0f m off" % G.dist2d(Vector3(hb["x"], 0, hb["z"]), kp), hb["w"], hb["d"], by[h], Modes.house_room(h, Modes.house_places(h).size()), Modes.house_places(h).size()])
+				var upn = G.soldiers.filter(func(m2): return m2.team == 0 and not m2.zombie and m2.state == "alive" and Doors.building_at(m2.pos) == h and m2.pos.y - G.world.ground_y(m2.pos.x, m2.pos.z) > 1.5).size()
+				rows.append("(%d of them upstairs, %d posts up there) " % [upn, Modes.house_ups(h).size() + upn])
+				rows[rows.size() - 1] = rows[rows.size() - 1] + "%s %.0f x %.0f m: %d men (room %d, places %d)" % ["the keep" if h == kb else "house %.0f m off" % G.dist2d(Vector3(hb["x"], 0, hb["z"]), kp), hb["w"], hb["d"], by[h], Modes.house_room(h, Modes.house_places(h).size()), Modes.house_places(h).size()]
 		print("KEEPTEST %s, %d men: \"%s\" | everyone indoors after %s | %s | at his place %d of %d | within a metre of another man %d, closest pair %.1f m" % [_arg("map", "town"), men.size(), said, ("%.1f s" % t_in) if t_in >= 0.0 else "more than 40 s", " | ".join(rows), at_place, men.size(), tight, closest])
 		for m in men:
 			if m.order != null and m.order.get("point") != null and (G.dist2d(m.pos, m.order["point"]) >= 1.5 or Doors.building_at(m.pos) < 0):

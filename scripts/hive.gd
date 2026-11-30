@@ -22,6 +22,7 @@ static var order = null            # for every one of the free dead: {"p": Vecto
 static var pits: Array = []        # [{"p": Vector3, "node": Node3D}]
 static var hive_p = Vector3.ZERO
 static var hive_k = 0              # the floor it is on, where the building has floors
+static var hive_b = -1             # defending off the Ministry: the house the hive is in
 static var alarm_t = 0.0
 static var mound: Node3D = null
 static var heart = null            # defend: the one that must not die
@@ -39,6 +40,7 @@ static var free_t = 0.0
 static var said = {}
 static var t0 = 0.0
 static var starting = false
+static var bought_n = 0            # packs bought (for the lesson)
 
 const CAP = 90                     # the most of the dead up at once
 # a pack: how many, what it costs
@@ -61,6 +63,16 @@ const PACK_TIPS = {
 	"mother": "a giant: drops runners as she comes",
 }
 const PIT_COST = 25
+# What the hive can grow into, bought with biomass: each has a few steps, dearer each time. They apply to
+# the dead that come up after they're bought (the hide and the legs), or to the hive itself.
+const GROWTHS = {
+	"hide": {"name": "Thicker hide", "costs": [40, 70, 110], "tip": "the dead that come up from now on take a quarter more to put down"},
+	"legs": {"name": "Longer legs", "costs": [45, 80], "tip": "the dead that come up from now on are a tenth faster"},
+	"feed": {"name": "Feeding", "costs": [35, 65], "tip": "half as much biomass again for every man brought down, and more of it all the time"},
+	"brood": {"name": "Bigger brood", "costs": [60], "tip": "the hive can keep thirty more of the dead on their feet at once"},
+	"heart": {"name": "Thick heart", "costs": [50, 90], "tip": "defending: the heart takes a third more to kill, and heals slowly"},
+}
+static var grown = {}              # growth -> steps bought
 
 static func diff() -> int:
 	return clampi(int(G.settings.get("horde_diff", 1)), 0, 2)
@@ -69,6 +81,7 @@ static func stop() -> void:
 	on = ""
 	order = null
 	queue = []
+	grown = {}
 	for p in pits:
 		if is_instance_valid(p["node"]):
 			p["node"].queue_free()
@@ -143,7 +156,7 @@ static func start(kind: String, map: String) -> void:
 		free_t = 40.0
 		for i in range(10):
 			queue.append("walker")
-		G.ui.message("You are the horde. %d soldiers hold the %s: kill every one of them before the relief column gets here, in %d minutes" % [G.alive_count(0), "Ministry" if Levels.on else "house in the middle of the town", int(relief_t / 60.0)])
+		G.ui.message("You are the horde. %d soldiers hold the %s: kill every one of them before the relief column gets here, in %d minutes" % [G.alive_count(0), "Ministry" if Levels.on else ("houses in the middle of the %s" % {"town": "town", "city": "city", "factory": "factory"}.get(G.map_id, "map")), int(relief_t / 60.0)])
 	else:
 		Modes.auto_board = false
 		Modes.auto_buy = false
@@ -156,11 +169,31 @@ static func start(kind: String, map: String) -> void:
 		# dead in two minutes. Indoors they have to come in after it, round corners, at arm's length.
 		# And on the top floor of it: on the ground floor they shot the dead round the heart through the
 		# windows from outside, 144 of them for two soldiers. Up there the only way to it is the stairs.
+		hive_b = -1
 		if Levels.on:
 			hive_k = Levels.n - 1
 			hive_p = Levels.spot_on(hive_k, Vector3(Levels.rect.position.x + Levels.rect.size.x * 0.5, Levels.floor_y(hive_k), Levels.rect.position.y + Levels.rect.size.y * 0.5), 6.0)
 		else:
-			hive_p = G.main._free_spot(c)
+			# Anywhere else, inside the biggest building near the middle: they come in at its doors and
+			# windows after it, the way they have to come up the Ministry's stairs. (In the open, or the
+			# open floor of the factory's hall, 145 of the dead were shot for one soldier in five minutes.)
+			var bba = 0.0
+			for i in range(W.buildings.size()):
+				var bb = W.buildings[i]
+				if G.dist2d(Vector3(bb["x"], 0, bb["z"]), c) < 70.0 and bb["w"] * bb["d"] > bba and bb["w"] > 7.0 and bb["d"] > 7.0:
+					bba = bb["w"] * bb["d"]
+					hive_b = i
+			if hive_b >= 0:
+				var hb = W.buildings[hive_b]
+				hive_p = Vector3(hb["x"], W.ground_y(hb["x"], hb["z"]), hb["z"])
+				if W.solid_at(hive_p.x, hive_p.z, 0.8, hive_p.y):
+					for t2 in range(30):
+						var q2 = hive_p + Vector3(randf_range(-0.35, 0.35) * hb["w"], 0, randf_range(-0.35, 0.35) * hb["d"])
+						if not W.solid_at(q2.x, q2.z, 0.8, hive_p.y):
+							hive_p = q2
+							break
+			else:
+				hive_p = G.main._free_spot(c)
 		# the first men on the field are the first party: they start at the edge like the rest
 		var first = G.soldiers.filter(func(m): return m.team == 0 and not m.zombie)
 		_send_party(first, randi() % 4)
@@ -229,7 +262,7 @@ static func _make_mound(p: Vector3, big: bool) -> Node3D:
 	return n
 
 static func _build_mound() -> void:
-	mound = _make_mound(hive_p, not (on == "defend" and Levels.on))
+	mound = _make_mound(hive_p, not (on == "defend" and (Levels.on or hive_b >= 0)))
 
 # ---- the economy
 static func can(kind: String) -> bool:
@@ -241,8 +274,8 @@ static func buy(kind: String) -> String:
 	var pk = PACKS[kind]
 	if bio < float(pk["cost"]):
 		return "Not enough biomass: %s costs %d and the hive has %d" % [str(pk["name"]).to_lower(), pk["cost"], int(bio)]
-	if up() + queue.size() + int(pk["n"]) > CAP:
-		return "The hive can keep no more than %d on their feet at once" % CAP
+	if up() + queue.size() + int(pk["n"]) > cap():
+		return "The hive can keep no more than %d on their feet at once" % cap()
 	if kind in ["boss", "hurler", "mother"]:
 		for z in G.soldiers:
 			if z.zombie and z.state != "dead" and z.has_meta("boss") and not z.has_meta("hive"):
@@ -250,9 +283,39 @@ static func buy(kind: String) -> String:
 		if kind in queue or "boss" in queue or "hurler" in queue or "mother" in queue:
 			return "One giant at a time"
 	bio -= float(pk["cost"])
+	bought_n += 1
 	for i in range(int(pk["n"])):
 		queue.append(kind)
 	return "%s coming up%s" % [pk["name"], "" if pits.is_empty() else " from the nearest pit"]
+
+static func grown_n(g: String) -> int:
+	return int(grown.get(g, 0))
+
+# what the next step of a growth costs (-1: it can't grow any more, or not in this battle)
+static func grow_cost(g: String) -> int:
+	if not GROWTHS.has(g) or (g == "heart" and on != "defend"):
+		return -1
+	var cs: Array = GROWTHS[g]["costs"]
+	var n = grown_n(g)
+	return -1 if n >= cs.size() else int(cs[n])
+
+static func grow(g: String) -> String:
+	var c = grow_cost(g)
+	if c < 0:
+		return "%s: %s" % [GROWTHS[g]["name"], "only when defending the hive" if g == "heart" and on != "defend" else "grown as far as it goes"]
+	if bio < float(c):
+		return "Not enough biomass: %s costs %d and the hive has %d" % [str(GROWTHS[g]["name"]).to_lower(), c, int(bio)]
+	bio -= float(c)
+	grown[g] = grown_n(g) + 1
+	if g == "heart" and heart != null and is_instance_valid(heart):
+		var h0 = float(heart.get_meta("hp0", heart.hp))
+		heart.set_meta("hp0", h0 * 4.0 / 3.0)
+		heart.hp *= 4.0 / 3.0
+	G.audio.slam(hive_p, 0.0)
+	return "The hive grows: %s (%d of %d)" % [str(GROWTHS[g]["name"]).to_lower(), grown_n(g), GROWTHS[g]["costs"].size()]
+
+static func cap() -> int:
+	return CAP + 30 * grown_n("brood")
 
 static func up() -> int:
 	var n = 0
@@ -305,7 +368,7 @@ static func man_lost(_s) -> void:
 	if on == "":
 		return
 	men_killed += 1
-	bio += 8.0 if on == "attack" else 10.0
+	bio += (8.0 if on == "attack" else 10.0) * (1.0 + 0.5 * grown_n("feed"))
 
 static func dead_lost(_z) -> void:
 	if on != "":
@@ -341,7 +404,12 @@ static func obey(s, t) -> bool:
 		if absf(t.pos.y - s.pos.y) < 1.7:
 			if dt2 < 5.0 or (not order["hold"] and dt2 < 10.0) or s.zhit_t > 0.0:
 				return false
-			if dt2 < 40.0 and not G.blocked(s.head_pos(), t.chest()):
+			# (in a house: the ones they see coming in, or at the walls, not the ones out in the street.
+			# Every man they saw through a window they went out after, into the rifles.)
+			var seen_ok = dt2 < 40.0
+			if on == "defend" and hive_b >= 0 and order["hold"]:
+				seen_ok = Doors.building_at(t.pos) == hive_b or dt2 < 9.0
+			if seen_ok and not G.blocked(s.head_pos(), t.chest()):
 				alarm_t = G.sim_time + 6.0
 				return false
 	# (one of them has seen one of the living: for the next six seconds they all go, not just the ones
@@ -535,10 +603,12 @@ static func step(dt: float) -> void:
 	# biomass: a little all the time
 	# (Attacking: enough for a dozen walkers a minute. At twice that, fifty of the dead were at the
 	# Ministry's doors in the first minute and all sixteen men in it were dead in the second.)
-	bio += dt * (0.3 if on == "attack" else 0.5)
+	bio += dt * (0.3 if on == "attack" else 0.5) * (1.0 + 0.25 * grown_n("feed"))
+	if grown_n("heart") > 0 and heart != null and is_instance_valid(heart) and heart.state != "dead":
+		heart.hp = minf(float(heart.get_meta("hp0", heart.hp)), heart.hp + dt * 4.0 * grown_n("heart"))
 	# the dead come up one at a time
 	q_t -= dt
-	if q_t <= 0.0 and not queue.is_empty() and up() < CAP:
+	if q_t <= 0.0 and not queue.is_empty() and up() < cap():
 		q_t = 0.45
 		var kind: String = queue.pop_front()
 		var mp = _mouth()
@@ -550,6 +620,9 @@ static func step(dt: float) -> void:
 		if z != null:
 			if Levels.on and mp == hive_p and hive_k > 0:
 				z.move_to(q)
+			# (what the hive has grown into)
+			z.hp *= 1.0 + 0.25 * grown_n("hide")
+			z.zspeed *= 1.0 + 0.1 * grown_n("legs")
 			spawned += 1
 			z.fall(0.7)                # (it comes up out of the ground and gets to its feet)
 			if Modes.BOSS_SIZE.has(kind):

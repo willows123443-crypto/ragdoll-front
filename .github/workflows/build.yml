@@ -30,7 +30,7 @@ jobs:
           path: |
             ~/godot-bin
             ~/.local/share/godot/export_templates
-          key: godot-${{ env.GODOT_VERSION }}
+          key: godot-${{ env.GODOT_VERSION }}-web-win
 
       - name: Download Godot and web templates
         if: steps.cache.outputs.cache-hit != 'true'
@@ -46,6 +46,7 @@ jobs:
           mkdir -p tpl ~/.local/share/godot/export_templates/${V}.stable
           unzip -q tpl.tpz -d tpl
           mv tpl/templates/web_* ~/.local/share/godot/export_templates/${V}.stable/
+          mv tpl/templates/windows_release_x86_64.exe ~/.local/share/godot/export_templates/${V}.stable/
           echo "${V}.stable" > ~/.local/share/godot/export_templates/${V}.stable/version.txt
           rm -rf tpl tpl.tpz godot.zip
 
@@ -79,6 +80,34 @@ jobs:
           grep -c 'URLSearchParams' build/web/index.html
           touch build/web/.nojekyll
           ls -la build/web
+
+      # The Windows download: one .exe with the game inside it, zipped, put on the "windows-latest" release
+      # (the same link every time: .../releases/download/windows-latest/TinHatTactics-windows.zip)
+      - name: Export Windows build
+        run: |
+          mkdir -p build/windows
+          ~/godot-bin/godot --headless --path . --export-release "Windows Desktop" build/windows/TinHatTactics.exe > export-win.log 2>&1 || true
+          tail -5 export-win.log
+          ls -la build/windows
+          if [ -f build/windows/TinHatTactics.exe ]; then
+            (cd build/windows && zip -q -9 ../TinHatTactics-windows.zip TinHatTactics.exe)
+            ls -la build/TinHatTactics-windows.zip
+          fi
+
+      - name: Publish the Windows download
+        if: hashFiles('build/TinHatTactics-windows.zip') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHORT=${GITHUB_SHA::7}
+          NOTES="Tin Hat Tactics for Windows (64-bit), built from ${SHORT} on $(date -u '+%Y-%m-%d %H:%M UTC'). Unzip and run TinHatTactics.exe. Windows may say it protected your PC because the file isn't signed: More info, then Run anyway."
+          if ! gh release view windows-latest > /dev/null 2>&1; then
+            gh release create windows-latest --target "$GITHUB_SHA" --title "Windows download (latest build)" --notes "$NOTES" --latest=false
+          else
+            gh release edit windows-latest --notes "$NOTES"
+          fi
+          gh release upload windows-latest build/TinHatTactics-windows.zip --clobber
+          echo "https://github.com/${GITHUB_REPOSITORY}/releases/download/windows-latest/TinHatTactics-windows.zip"
 
       - name: Post report
         env:

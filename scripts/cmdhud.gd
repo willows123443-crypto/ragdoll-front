@@ -274,10 +274,27 @@ func _man_dots() -> void:
 		Hud.dot(self, p, 2.5, Color(col.r, col.g, col.b, 0.95 * a))
 
 func _on_panel(p: Vector2) -> bool:
-	for c in [G.ui.dock, G.ui.squad_cards, G.ui.order_card]:
-		if c != null and is_instance_valid(c) and c.is_visible_in_tree() and c.get_global_rect().grow(6.0).has_point(p):
+	return _over_panel(Rect2(p, Vector2.ZERO))
+
+# (the whole tag, not just its middle: a long one whose middle was just clear of the dock still lay
+# across the supply count; and the top bar, the radio lines and the alerts are panels too)
+func _over_panel(r: Rect2) -> bool:
+	for c in [G.ui.dock, G.ui.squad_cards, G.ui.order_card, G.ui.top_bar, G.ui.radio_box, G.ui.feed_box]:
+		if c == null or not is_instance_valid(c) or not c.is_visible_in_tree():
+			continue
+		var cr: Rect2 = c.get_global_rect()
+		# (the radio and the alerts only where they have lines in them)
+		if (c == G.ui.radio_box or c == G.ui.feed_box) and c.get_child_count() == 0:
+			continue
+		if c == G.ui.radio_box:
+			cr = Rect2(cr.position.x, cr.end.y - c.get_combined_minimum_size().y, cr.size.x, c.get_combined_minimum_size().y)
+		elif c == G.ui.feed_box:
+			cr = Rect2(cr.position, Vector2(cr.size.x, c.get_combined_minimum_size().y))
+		if cr.grow(6.0).intersects(r):
 			return true
-	return mm_rect.grow(6.0).has_point(p)
+	if income_rect.size.x > 0.0 and income_rect.grow(4.0).intersects(r):
+		return true
+	return mm_rect.grow(6.0).intersects(r) or mm_rect.grow(6.0).has_point(r.position)
 
 func _status_pills() -> void:
 	var cam: Camera3D = G.pc.cam
@@ -335,6 +352,12 @@ func _status_pills() -> void:
 		if _on_panel(p):
 			continue
 		var col: Color = st[1]
+		if not high:
+			var num0 = card_order.find(q) + 1
+			var txt0: String = ("%d  %s" % [num0, st[0]]) if num0 >= 1 and num0 <= 9 else str(st[0])
+			var w0 = font.get_string_size(txt0, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 16.0
+			if _over_panel(Rect2(p.x - w0 * 0.5, p.y - 9.0, w0, 18.0).merge(Rect2(head_p, Vector2(1, 1)))):
+				continue
 		if high:
 			Hud.dot(self, p, 5.0, Color(0, 0, 0, 0.6))
 			Hud.dot(self, p, 3.5, col)
@@ -619,6 +642,7 @@ func _hover_bar() -> void:
 	draw_string(font, sp + Vector2(-tw / 2.0, -4), name_, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.9))
 
 # supply in hand and coming in, under the score
+var income_rect = Rect2()
 func _income() -> void:
 	if Support.points.is_empty() or earn_hist.size() < 2:
 		return
@@ -639,7 +663,8 @@ func _income() -> void:
 	var t = "Supply %d   ·   +%.0f / min %s" % [Support.points[0], maxf(0.0, per_min), trend]
 	var tw = font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	var at = Vector2(vs.x * 0.5 - tw * 0.5, 90.0)
-	draw_rect(Rect2(at + Vector2(-10, -16), Vector2(tw + 20, 22)), Color(0, 0, 0, 0.5))
+	income_rect = Rect2(at + Vector2(-10, -16), Vector2(tw + 20, 22))
+	draw_rect(income_rect, Color(0, 0, 0, 0.5))
 	draw_string(font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.88, 0.5))
 	if trend == "(falling)":
 		var fw = font.get_string_size(trend, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x

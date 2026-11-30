@@ -47,6 +47,14 @@ static func _start_construct(s, st) -> void:
 	if not s.is_player and threatened(s):
 		s.job_cd = maxf(s.job_cd, 8.0)       # not now: there's a fight on
 		return
+	# Called in to hold a house, or put behind a barricade on the stairs: he stays there. Anything to build
+	# inside the house he's holding he still builds. (An engineer told to the keep with sandbags waiting
+	# to be filled in the street walked straight back out to fill them.)
+	if not s.is_player and s.order != null and str(s.order.get("tag", "")) == "fallback" and (s.order.has("in") or s.order.has("guard")):
+		var held = s.order.get("in", -1)
+		if s.order.has("guard") or held == null or int(held) < 0 or Doors.building_at(st["p"]) != int(held):
+			s.job_cd = maxf(s.job_cd, 10.0)
+			return
 	AI.release_cover(s)
 	s.task = "construct"
 	s.build_site = st

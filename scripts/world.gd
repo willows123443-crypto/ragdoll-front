@@ -291,10 +291,15 @@ func trench_ter(pts: Array, w: float, depth: float) -> void:
 		var d = 1e9
 		for k in range(pts.size() - 1):
 			d = minf(d, _seg_dist(vx, vz, pts[k].x, pts[k].y, pts[k + 1].x, pts[k + 1].y))
+		# (dug down from the ground where it is: it was dug to a fixed height, so a trench across a ridge -
+		# the valley's at D - was a slot six metres deep with sheer sides, and men walking along it ended up
+		# metres under the ground the game thought was there)
+		# (on low ground the same as before; higher up it's raised with the ground)
+		var lift = maxf(0.0, th[i] - 0.6)
 		if d < w / 2.0:
-			th[i] = minf(th[i], -depth)
+			th[i] = minf(th[i], lift - depth)
 		elif d < w / 2.0 + 0.8:
-			th[i] = minf(th[i], -depth * (1.0 - (d - w / 2.0) / 0.8))
+			th[i] = minf(th[i], lift - depth * (1.0 - (d - w / 2.0) / 0.8))
 		elif d < w / 2.0 + 2.4:
 			th[i] += 0.28 * sin((d - w / 2.0 - 0.8) / 1.6 * PI))
 
@@ -3975,6 +3980,9 @@ func build_valley() -> void:
 	# shell holes in no-man's land between the objectives
 	for i in range(60):
 		crater_at(rnd(-W2 + 90.0, W2 - 90.0), rnd(-D2 + 15.0, D2 - 15.0), rnd(2, 3.4), rnd(0.8, 1.3))
+	# the ridge at D gets a trench line (dug before the ground is built, so it's in the ground you see and
+	# walk on)
+	trench_ter([Vector2(92.0, 8.0), Vector2(90.0, 30.0), Vector2(93.0, 52.0)], 2.4, 1.1)
 	_flatten_roads()
 	build_terrain(MAPS["valley"]["ground"])
 	for rd in roads:
@@ -3987,8 +3995,6 @@ func build_valley() -> void:
 		for k in range(4):
 			crate(X[i] + rnd(-6, 6), Z[i] + rnd(-6, 6), rnd(0.9, 1.2))
 		ammo_crate(X[i] + 3.0, Z[i] + 5.5, -1)
-	# the ridge at D gets a trench line
-	trench_ter([Vector2(92.0, 8.0), Vector2(90.0, 30.0), Vector2(93.0, 52.0)], 2.4, 1.1)
 	# farmland: hedge rows and tree lines across the valley
 	var x = -W2 + 110.0
 	while x < W2 - 110.0:

@@ -1,0 +1,86 @@
+name: Nightly long test
+
+# Every night: long battles on every map and mode with the watchdogs on, then twenty minutes of the
+# monkey, and a short list of what they found posted on the "Nightly test findings" issue. It doesn't
+# build or publish anything.
+on:
+  schedule:
+    - cron: "17 9 * * *"     # 09:17 UTC, about 1 am in Las Vegas
+  workflow_dispatch:
+    inputs:
+      secs:
+        description: "Seconds of each soak battle"
+        default: "660"
+      mins:
+        description: "Minutes of the monkey"
+        default: "20"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: "4.6.3"
+
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot-bin
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-web-win
+
+      - name: Download Godot and web templates
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          V="$GODOT_VERSION"
+          BASE="https://github.com/godotengine/godot/releases/download/${V}-stable"
+          mkdir -p ~/godot-bin
+          curl -fsSL --retry 5 -o godot.zip "$BASE/Godot_v${V}-stable_linux.x86_64.zip"
+          unzip -q godot.zip -d ~/godot-bin
+          mv ~/godot-bin/Godot_v${V}-stable_linux.x86_64 ~/godot-bin/godot
+          curl -fsSL --retry 5 -o tpl.tpz "$BASE/Godot_v${V}-stable_export_templates.tpz"
+          mkdir -p tpl ~/.local/share/godot/export_templates/${V}.stable
+          unzip -q tpl.tpz -d tpl
+          mv tpl/templates/web_* ~/.local/share/godot/export_templates/${V}.stable/
+          mv tpl/templates/windows_release_x86_64.exe ~/.local/share/godot/export_templates/${V}.stable/
+          echo "${V}.stable" > ~/.local/share/godot/export_templates/${V}.stable/version.txt
+          rm -rf tpl tpl.tpz godot.zip
+
+      - name: Import project
+        run: |
+          chmod +x ~/godot-bin/godot
+          ~/godot-bin/godot --headless --path . --import > import.log 2>&1 || true
+          cat import.log
+
+      - name: Long soak
+        run: |
+          SECS="${{ github.event.inputs.secs || '660' }}"
+          timeout 14400 ~/godot-bin/godot --headless --path . --fixed-fps 60 -- --soak --secs=$SECS > soak.log 2>&1 || echo "EXIT CODE $?" >> soak.log
+          grep -E "^SOAK|^     " soak.log || tail -40 soak.log
+
+      - name: Long monkey
+        run: |
+          MINS="${{ github.event.inputs.mins || '20' }}"
+          SEED=$(date -u +%j)
+          timeout 3600 ~/godot-bin/godot --headless --path . --fixed-fps 60 -- --monkey --mins=$MINS --seed=$SEED --quiet > monkey.log 2>&1 || echo "EXIT CODE $?" >> monkey.log
+          grep -E "^MONKEY" monkey.log || tail -40 monkey.log
+
+      - name: Post the findings
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/nightly.py

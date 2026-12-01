@@ -25,8 +25,13 @@ class Catcher extends Logger:
 			return
 		var where = "%s:%d" % [file.get_file(), line]
 		var bt = ""
-		if not script_backtraces.is_empty() and script_backtraces[0] != null:
-			bt = script_backtraces[0].format(0, 2).strip_edges().replace("\n", " | ")
+		# (an error inside the engine, met while one of the game's scripts was running: where in the
+		# script it was. Without it a report says only "a rectangle had a negative size")
+		var bts = script_backtraces
+		if bts.is_empty():
+			bts = Engine.capture_script_backtraces(false)
+		if not bts.is_empty() and bts[0] != null:
+			bt = bts[0].format(0, 2).strip_edges().replace("\n", " | ")
 		var text = "%s%s in %s (%s)%s" % ["SCRIPT ERROR: " if error_type == ERROR_TYPE_SCRIPT else "ERROR: ", code if rationale == "" else rationale + " (" + code + ")", function, where, ("  <- " + bt) if bt != "" else ""]
 		BugBox._caught(text, error_type == ERROR_TYPE_SCRIPT)
 

@@ -3896,6 +3896,18 @@ func _tick_alive() -> void:
 		if sy0 - pos.y > 0.9:
 			pos.y = sy0
 			vy = 0.0
+	# (more than a metre under the ground itself, where the line down from his feet found something lower
+	# to stand on - the underside of a floor, the bottom of a foundation - so the check above left him
+	# there, or halfway through a vault or a climb that took him into the hillside: the soak test found men
+	# 2-3 m down in the town, the city and the valley. Back on the surface, whatever he was doing.)
+	if bury_t % 30 == 15 and vehicle == null and not swim and G.world != null:
+		var g0: float = G.world.ground_y(pos.x, pos.z)
+		if pos.y < g0 - 1.0 and not Watch.on_block(pos):
+			Watch.lifted(self, g0 - pos.y)
+			vault = null
+			climb = null
+			pos.y = G.world.surface_y(pos.x, pos.z, g0 + 0.6)
+			vy = 0.0
 	supp = maxf(0.0, supp - 0.3 * G.DT)
 	radio_cd = maxf(0.0, radio_cd - G.DT) if is_player else radio_cd
 	stun = maxf(0.0, stun - G.DT)

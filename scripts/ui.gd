@@ -80,7 +80,7 @@ var size_lbl: Label
 # commander and capture; they live on in the campaign but aren't offered on their own)
 # (only the sandbox, the commander RTS and the zombie horde are offered on their own, with the campaign
 # on the title screen; the other battle types live on as campaign missions)
-const MODE_IDS = ["sandbox", "commander", "horde"]
+const MODE_IDS = ["sandbox", "commander", "horde", "hive"]
 var opt_size: OptionButton
 var opt_limit: OptionButton
 var opt_reinf: OptionButton
@@ -1225,7 +1225,7 @@ func _build_menu() -> void:
 			_select_map(i))
 	refresh_maps()
 	_row(v, "Map", opt_map)
-	opt_mode = _option(["Sandbox — endless", "Commander — top-down RTS", "Horde — the dead walk"], 0)
+	opt_mode = _option(["Sandbox — endless", "Commander — top-down RTS", "Horde — the dead walk", "Play the horde — you are the dead"], 0)
 	_row(v, "Mode", opt_mode)
 	mode_info = _label("", 13, Color(0.8, 0.82, 0.78))
 	mode_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2132,6 +2132,14 @@ func _deploy() -> void:
 		var t = seed_edit.text.strip_edges()
 		G.random_seed = int(t) if t.is_valid_int() else t.hash()
 	var mid = _map_id(opt_map.selected)
+	if MODE_IDS[opt_mode.selected] == "hive":
+		# (the soldiers hold the buildings in the middle of whichever map, and you're the horde)
+		G.save_prefs()
+		menu.visible = false
+		title.visible = false
+		help.visible = false
+		Hive.start("attack", mid)
+		return
 	G.main.start_game({"map": mid, "mode": MODE_IDS[opt_mode.selected],
 		"size": int(opt_size.get_item_text(opt_size.selected)), "limit": _limit_value(),
 		"reinforce": opt_reinf.selected != 4 or opt_reinf.disabled, "reinf_mode": ["truck", "para", "heli", "instant", "truck"][opt_reinf.selected],
@@ -2180,12 +2188,12 @@ func _show_mode_info() -> void:
 	if mode_info != null:
 		var id = MODE_IDS[clampi(opt_mode.selected, 0, MODE_IDS.size() - 1)]
 		var extra = ""
-		if id in ["frontline", "assault", "laststand", "breakthrough", "sabotage", "siege", "escort", "rescue", "koth", "commander", "horde", "general"]:
+		if id in ["frontline", "assault", "laststand", "breakthrough", "sabotage", "siege", "escort", "rescue", "koth", "commander", "horde", "general", "hive"]:
 			extra = "  (two sides only)"
 		mode_info.text = Obj.MODE_INFO.get(id, "")
 		if mode_title != null:
 			mode_title.text = opt_mode.get_item_text(opt_mode.selected)
-			mode_rules.text = ("" if id == "sandbox" else Rules.mode_text(id)) + (" · two sides only" if extra != "" else "")
+			mode_rules.text = ("" if id == "sandbox" or id == "hive" else Rules.mode_text(id)) + (" · two sides only" if extra != "" else "")
 		_mode_settings(id)
 
 # settings that mean nothing in a mode are greyed out (and the mode's own value shown)
@@ -2197,7 +2205,7 @@ func _mode_settings(id: String) -> void:
 	if not multi:
 		opt_teams.select(0)
 	# waves, raids and bought troops: the mode decides who turns up
-	var own_reinf = id in ["laststand", "horde", "sabotage", "commander"]
+	var own_reinf = id in ["laststand", "horde", "sabotage", "commander", "hive"]
 	opt_reinf.disabled = own_reinf
 	opt_reinf.tooltip_text = "This mode brings in its own troops" if own_reinf else ""
 	# no starting vehicles in the raid, the last stand or against the dead
@@ -2447,6 +2455,7 @@ func _fill_title() -> void:
 		_title_button("Campaign", "three wars to choose from, one battle at a time", func(): _show_campaign())
 		var hb = maxi(Modes.horde_best("town"), Modes.horde_best("office"))
 		_title_button("Zombie horde", "hold the town or the Ministry against the waves" + ((" · best: wave %d" % hb) if hb > 0 else ""), func(): _show_horde())
+		_title_button("Play the horde", "you are the dead: take a town held by soldiers, or defend the hive", func(): _show_hive())
 		_title_button("Battle builder", "set out both armies yourself, then press Start and watch", func():
 			builder_next = true
 			_quick("sandbox"))
@@ -2543,6 +2552,86 @@ func _show_slots(saving: bool) -> void:
 
 # Zombie horde: which map to hold, with the furthest wave beaten on each
 var horde_panel: PanelContainer = null
+# Play the horde: the places to take, defending the hive, the lesson, and how hard
+var hive_panel: PanelContainer = null
+func _show_hive() -> void:
+	if hive_panel != null:
+		hive_panel.queue_free()
+	hive_panel = _panel(Color(0.1, 0.12, 0.14, 0.98))
+	_place(hive_panel, Control.PRESET_CENTER, -330, -300, 660, 600)
+	var v = VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	v.add_child(_label("Play the horde", 26, Color(0.75, 0.9, 0.55)))
+	var intro = _label("You are the dead. Buy them with biomass, gather them out of sight, send them in, grow the hive and dig pits nearer the fight, or take control of any one of them. Every man brought down is more biomass.", 13, Color(0.8, 0.8, 0.78))
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.custom_minimum_size = Vector2(620, 0)
+	v.add_child(intro)
+	var dr = HBoxContainer.new()
+	dr.add_theme_constant_override("separation", 8)
+	dr.add_child(_label("Difficulty", 14, Color(0.9, 0.91, 0.88)))
+	for di in range(3):
+		var on = Modes.diff() == di
+		var db = _button(("  ● %s  " if on else "  %s  ") % Modes.DIFF_NAMES[di], func():
+			G.settings["horde_diff"] = di
+			G.save_prefs()
+			_show_hive())
+		db.tooltip_text = ["12 soldiers, the relief column 15 minutes off", "16 soldiers, the relief column 13 minutes off", "22 soldiers, the relief column 11 minutes off"][di]
+		if on:
+			db.add_theme_color_override("font_color", Color(1.0, 0.86, 0.4))
+		dr.add_child(db)
+	v.add_child(dr)
+	var go = func(kind: String, map: String):
+		G.main.stop_attract()
+		hive_panel.visible = false
+		title.visible = false
+		menu.visible = false
+		Hive.start(kind, map)
+	v.add_child(_label("TAKE IT", 13, Color(0.75, 0.9, 0.55)))
+	for e in [["town", "The house in the town", "the soldiers hold the houses in the middle of the town, boarded up. The one to start with"],
+			["city", "The city block", "the buildings in the middle of the city, upstairs windows and all"],
+			["office", "The Ministry", "three floors: they hold the ground floor, then go up and bar the stairs behind them"],
+			["factory", "The factory", "the sheds in the middle of the tank factory, with long open ground round them. The hardest"]]:
+		var b = _button("  %s  " % e[1], go.bind("attack", e[0]))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(220, 32)
+		var row = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		row.add_child(b)
+		var l = _label(e[2], 13, Color(0.72, 0.74, 0.72))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(380, 0)
+		row.add_child(l)
+		v.add_child(row)
+	v.add_child(_label("DEFEND IT", 13, Color(0.75, 0.9, 0.55)))
+	var drow = HBoxContainer.new()
+	drow.add_theme_constant_override("separation", 10)
+	var dbtn = _button("  Defend the hive  ", go.bind("defend", "office"))
+	dbtn.custom_minimum_size = Vector2(220, 32)
+	drow.add_child(dbtn)
+	var dl = _label("the hive is on the Ministry's top floor; the army comes in after its heart, a bigger party each time. Outlast them all", 13, Color(0.72, 0.74, 0.72))
+	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dl.custom_minimum_size = Vector2(380, 0)
+	drow.add_child(dl)
+	v.add_child(drow)
+	var gap = Control.new()
+	gap.custom_minimum_size = Vector2(0, 6)
+	v.add_child(gap)
+	var hb = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	hb.add_child(_button("  Back  ", func(): hive_panel.visible = false))
+	var lh = _button("  Horde lesson  ", func():
+		G.main.stop_attract()
+		hive_panel.visible = false
+		title.visible = false
+		menu.visible = false
+		ZLesson.start("hive"))
+	lh.tooltip_text = "Two minutes: buying the dead, gathering them, letting them go, growing the hive, digging a pit, being one of them"
+	hb.add_child(lh)
+	hb.add_child(_label("new to it? start here", 13, Color(0.7, 0.72, 0.7)))
+	v.add_child(hb)
+	hive_panel.add_child(v)
+	root.add_child(hive_panel)
+
 func _show_horde() -> void:
 	if horde_panel != null:
 		horde_panel.queue_free()

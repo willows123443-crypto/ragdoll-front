@@ -155,6 +155,16 @@ static func fire_ray(shooter, o: Vector3, d: Vector3, W: Dictionary, vis: bool, 
 		from = o + d * (t_out + 0.02)
 		events.append({"t": t_out, "p": o + d * t_out, "n": d, "col": null, "dmg": 0.0, "exit": true})
 		t_end = 240.0
+	# (a man firing into the wall in front of his own muzzle: the watchdog counts it)
+	# (and he notices: four in a few seconds and his own next shots count as blocked, so he moves - see
+	# AI's barrel check. The line from his muzzle to the target can be clear while the spread of his
+	# rounds clips the window frame or the edge of the wall right in front of him.)
+	if not events.is_empty() and events[0].has("col") and not events[0].has("exit") and float(events[0]["t"]) < 3.0:
+		if G.sim_time - float(shooter.get_meta("mw_t", -99.0)) > 4.0:
+			shooter.set_meta("mw_n", 0)
+		shooter.set_meta("mw_n", int(shooter.get_meta("mw_n", 0)) + 1)
+		shooter.set_meta("mw_t", G.sim_time)
+		Watch.wall_shot(shooter, o)
 	# suppression: bullets passing close make people keep their heads down
 	for s in G.soldiers:
 		if s == shooter or s.state == "dead":

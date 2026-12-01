@@ -100,6 +100,8 @@ func _ready() -> void:
 			_bar_test()
 		if a == "--soak":
 			_soak_test()
+		if a == "--monkey":
+			_monkey_test()
 		if a == "--bugtest":
 			_bug_test()
 		if a == "--navtest":
@@ -5422,6 +5424,14 @@ func _menu_shot(dir: String) -> void:
 	await _wait(0.4)
 	await _snap(dir, "chooser")
 	G.ui.horde_panel.visible = false
+	G.ui.opt_mode.select(G.ui.MODE_IDS.find("hive"))
+	G.ui._show_mode_info()
+	await _wait(0.3)
+	await _snap(dir, "setup_hive")
+	G.ui._show_hive()
+	await _wait(0.4)
+	await _snap(dir, "play_the_horde")
+	G.ui.hive_panel.visible = false
 	G.ui._show_sounds()
 	await _wait(0.4)
 	await _snap(dir, "sounds")
@@ -6399,6 +6409,224 @@ func _bug_test_error() -> void:
 	var a = []
 	var b = a[3]
 	print(b)
+
+# --monkey [--mins=4] [--seed=1] [--quiet]: a monkey at the controls. It starts battles of every kind (and
+# the lessons, the hive, the map editor, the menus), and for a minute or so in each it does whatever comes
+# to hand, two to five things a second: clicks a random button it can see, presses a random key the game
+# uses, clicks or right-clicks or drags somewhere on the screen, rolls the mouse wheel, picks from a list.
+# Every action goes in the black box, so each error it finds comes with the last things it did before it.
+# The last line is "MONKEY RESULT: PASS" or "FAIL" (any script error, 50 or more engine errors, or anyone
+# with no proper position or under the ground), and the game quits with code 1 on a fail.
+const MONKEY_STARTS = [
+	["battle", "town", "capture"], ["battle", "city", "destroy"], ["battle", "field", "sandbox"],
+	["battle", "valley", "commander"], ["battle", "forest", "capture"], ["battle", "river", "capture"],
+	["horde", "town", ""], ["horde", "office", ""], ["horde", "factory", ""], ["horde", "city", ""],
+	["hive", "town", "attack"], ["hive", "office", "attack"], ["hive", "office", "defend"], ["hive", "city", "attack"],
+	["lesson", "town", ""], ["lesson", "office", ""], ["lesson", "hive", ""],
+	["menus", "", ""], ["editor", "", ""],
+]
+var monkey_n = 0
+
+func _monkey_test() -> void:
+	await _wait(0.5)
+	var rng = RandomNumberGenerator.new()
+	rng.seed = int(_arg("seed", "1"))
+	seed(rng.seed)
+	var mins = float(_arg("mins", "4"))
+	var quiet = "--quiet" in OS.get_cmdline_user_args()
+	var t_end = Time.get_ticks_msec() + int(mins * 60000.0)
+	var e_start = BugBox.script_err_n
+	var ee_start = BugBox.err_n
+	var fatal = {}
+	var found = {}
+	var err_where = []
+	var err_keys = {}
+	var starts = 0
+	while Time.get_ticks_msec() < t_end:
+		var st = MONKEY_STARTS[rng.randi() % MONKEY_STARTS.size()]
+		starts += 1
+		var e0 = BugBox.err_n
+		BugBox.note("monkey", "-- start: %s" % str(st))
+		_monkey_start(st, rng)
+		await _wait(1.0)
+		Watch.reset()
+		var secs = rng.randf_range(30.0, 75.0)
+		var t = 0.0
+		while t < secs and Time.get_ticks_msec() < t_end:
+			var dt = rng.randf_range(0.2, 0.5)
+			await _wait(dt)
+			t += dt
+			_monkey_act(rng)
+			# (only the first time each different error turns up)
+			var new_err = BugBox.err_n > e0 and not BugBox.errors.is_empty() and not err_keys.has(str(BugBox.errors[mini(BugBox.errors.size() - 1, e0)][1]).get_slice(" <- ", 0))
+			if BugBox.err_n > e0 and not new_err:
+				e0 = BugBox.err_n
+			if new_err and err_where.size() < 12:
+				err_keys[str(BugBox.errors[mini(BugBox.errors.size() - 1, e0)][1]).get_slice(" <- ", 0)] = true
+				# (an error: what it was, and the last few things the monkey did before it)
+				var last = []
+				for l in BugBox.lines:
+					if str(l[1]) == "monkey" or str(l[1]) == "card" or str(l[1]) == "order":
+						last.append(str(l[2]))
+				err_where.append([str(st), BugBox.errors[mini(BugBox.errors.size() - 1, e0)][1] if not BugBox.errors.is_empty() else "?", last.slice(maxi(0, last.size() - 6))])
+				e0 = BugBox.err_n
+		for k in Watch.counts:
+			found[k] = int(found.get(k, 0)) + int(Watch.counts[k])
+			if k in Watch.FATAL:
+				fatal[k] = int(fatal.get(k, 0)) + int(Watch.counts[k])
+		if not quiet:
+			print("MONKEY %-30s %3.0f s, %d actions so far | errors %d | watchdogs: %s" % [str(st), t, monkey_n, BugBox.script_err_n - e_start, Watch.summary()])
+		# out to the title screen again, sometimes by the menu and sometimes straight
+		if G.started:
+			if Hive.on != "":
+				Hive.stop()
+			if ZLesson.on:
+				ZLesson.stop(false)
+			quit_to_title()
+		await _wait(0.5)
+	var errs = BugBox.script_err_n - e_start
+	# the errors, each different one once
+	var seen = {}
+	for e in BugBox.errors:
+		var key = str(e[1]).get_slice(" <- ", 0)
+		if not seen.has(key):
+			seen[key] = 0
+		seen[key] += 1
+	for k in seen:
+		print("MONKEY error x%d: %s" % [seen[k], k.substr(0, 300)])
+	for w in err_where:
+		print("MONKEY   in %s: %s" % [w[0], str(w[1]).substr(0, 600)])
+		print("MONKEY      after: %s" % " ; ".join(w[2]))
+	var fl = []
+	for k in found:
+		fl.append("%s %d" % [k, found[k]])
+	print("MONKEY totals: %d starts, %d actions, %d script errors, %d errors in all (%d different) | watchdogs: %s" % [starts, monkey_n, errs, BugBox.err_n - ee_start, seen.size(), ", ".join(fl) if not fl.is_empty() else "nothing"])
+	var bad = []
+	if errs > 0:
+		bad.append("%d script errors" % errs)
+	# (an engine error repeated every frame is a bug as much as a script error; one or two odd ones aren't
+	# counted, as the engine has a few of its own on a headless machine)
+	if BugBox.err_n - ee_start - errs >= 50:
+		bad.append("%d engine errors" % (BugBox.err_n - ee_start - errs))
+	for k in fatal:
+		bad.append("%s %d" % [k, fatal[k]])
+	print("MONKEY RESULT: %s" % ("PASS" if bad.is_empty() else "FAIL: " + ", ".join(bad)))
+	get_tree().quit(0 if bad.is_empty() else 1)
+
+func _monkey_start(st: Array, rng: RandomNumberGenerator) -> void:
+	stop_attract()
+	G.ui.title.visible = false
+	match st[0]:
+		"battle":
+			start_game({"map": st[1], "mode": st[2], "size": rng.randi_range(8, 30), "limit": 99999, "reinforce": rng.randf() < 0.5, "armor": ["none", "light", "heavy"][rng.randi() % 3], "teams": 2})
+		"horde":
+			G.settings["horde_diff"] = rng.randi() % 3
+			start_game({"map": st[1], "mode": "horde", "size": rng.randi_range(6, 14), "limit": 999, "reinforce": true, "armor": "none", "teams": 2})
+		"hive":
+			Hive.start(st[2], st[1])
+		"lesson":
+			ZLesson.start(st[1])
+		"menus":
+			G.ui.title.visible = true
+			start_attract()
+		"editor":
+			G.ui.title.visible = true
+			for b in G.ui.title.find_children("*", "Button", true, false):
+				if b.is_visible_in_tree() and str(b.text).contains("Map editor"):
+					b.pressed.emit()
+					break
+
+func _monkey_act(rng: RandomNumberGenerator) -> void:
+	monkey_n += 1
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	var r = rng.randf()
+	if r < 0.35:
+		# a button it can see
+		var bs = []
+		for b in get_tree().root.find_children("*", "BaseButton", true, false):
+			if not b.is_visible_in_tree() or b.disabled:
+				continue
+			var tx = str(b.get("text")) if b.get("text") != null else ""
+			# (not the ones that end the game or leave the computer, and not the bug report)
+			if tx.contains("Quit game") or tx.contains("Exit") or tx.contains("Save the report") or tx.contains("bug report") or tx.contains("http") or tx.contains("Website"):
+				continue
+			var gr: Rect2 = b.get_global_rect()
+			if gr.size.x < 2 or not Rect2(Vector2.ZERO, vs).encloses(gr.grow(-1.0)):
+				continue
+			bs.append(b)
+		if bs.is_empty():
+			return
+		var b2 = bs[rng.randi() % bs.size()]
+		var at = b2.get_global_rect().get_center()
+		BugBox.note("monkey", "clicked the button '%s' (%s) at (%.0f, %.0f)" % [str(b2.get("text")).replace("\n", " ").substr(0, 40) if b2.get("text") != null else "", b2.name, at.x, at.y])
+		if b2 is OptionButton and b2.item_count > 0:
+			b2.select(rng.randi() % b2.item_count)
+			b2.item_selected.emit(b2.selected)
+		else:
+			_monkey_click(at, MOUSE_BUTTON_LEFT)
+	elif r < 0.6:
+		# a key the game uses
+		var a = Keys.ACTIONS[rng.randi() % Keys.ACTIONS.size()]
+		var kc: int = a[2]
+		if kc == KEY_F8 or kc == KEY_ESCAPE and rng.randf() < 0.7:
+			return
+		BugBox.note("monkey", "pressed %s (%s)" % [OS.get_keycode_string(kc), a[1]])
+		var ev = InputEventKey.new()
+		ev.keycode = kc
+		ev.physical_keycode = kc
+		ev.pressed = true
+		Input.parse_input_event(ev)
+		var ev2 = ev.duplicate()
+		ev2.pressed = false
+		Input.parse_input_event(ev2)
+	elif r < 0.85:
+		var p = Vector2(rng.randf_range(0.02, 0.98) * vs.x, rng.randf_range(0.02, 0.98) * vs.y)
+		var btn = MOUSE_BUTTON_LEFT if rng.randf() < 0.5 else MOUSE_BUTTON_RIGHT
+		BugBox.note("monkey", "%s-clicked the screen at (%.0f, %.0f)" % ["left" if btn == MOUSE_BUTTON_LEFT else "right", p.x, p.y])
+		_monkey_click(p, btn)
+	elif r < 0.93:
+		# a drag (a box round some men, or the camera)
+		var p0 = Vector2(rng.randf_range(0.1, 0.9) * vs.x, rng.randf_range(0.1, 0.9) * vs.y)
+		var p1 = p0 + Vector2(rng.randf_range(-200, 200), rng.randf_range(-150, 150))
+		BugBox.note("monkey", "dragged from (%.0f, %.0f) to (%.0f, %.0f)" % [p0.x, p0.y, p1.x, p1.y])
+		var dn = InputEventMouseButton.new()
+		dn.button_index = MOUSE_BUTTON_LEFT
+		dn.position = p0
+		dn.global_position = p0
+		dn.pressed = true
+		Input.parse_input_event(dn)
+		var mv = InputEventMouseMotion.new()
+		mv.position = p1
+		mv.global_position = p1
+		mv.relative = p1 - p0
+		mv.button_mask = MOUSE_BUTTON_MASK_LEFT
+		Input.parse_input_event(mv)
+		var up = dn.duplicate()
+		up.position = p1
+		up.global_position = p1
+		up.pressed = false
+		Input.parse_input_event(up)
+	else:
+		var p = Vector2(rng.randf_range(0.1, 0.9) * vs.x, rng.randf_range(0.1, 0.9) * vs.y)
+		var wb = MOUSE_BUTTON_WHEEL_UP if rng.randf() < 0.5 else MOUSE_BUTTON_WHEEL_DOWN
+		BugBox.note("monkey", "rolled the wheel %s at (%.0f, %.0f)" % ["up" if wb == MOUSE_BUTTON_WHEEL_UP else "down", p.x, p.y])
+		for i in range(rng.randi_range(1, 4)):
+			_monkey_click(p, wb)
+
+func _monkey_click(p: Vector2, btn: int) -> void:
+	var mv = InputEventMouseMotion.new()
+	mv.position = p
+	mv.global_position = p
+	Input.parse_input_event(mv)
+	var dn = InputEventMouseButton.new()
+	dn.button_index = btn
+	dn.position = p
+	dn.global_position = p
+	dn.pressed = true
+	Input.parse_input_event(dn)
+	var up = dn.duplicate()
+	up.pressed = false
+	Input.parse_input_event(up)
 
 # --soak [--secs=100] [--only=N]: a run of short battles across the maps and modes, nobody giving orders,
 # with the watchdogs on. Each prints what it found; the last line is "SOAK RESULT: PASS" or "FAIL"

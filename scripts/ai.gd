@@ -1373,6 +1373,31 @@ static func decide(s) -> void:
 	if _falling_back(s) and not s.is_player and s.vehicle == null and s.dragging == null and not (s.task in ["medic", "stretcher", "drag", "help_walk"]):
 		if s.cover != null:
 			release_cover(s)
+		# (no nearer for 20 s: a man a few metres short of a spot he can't get to - a wall or the others in
+		# the way - stops there and holds where he is; one further off is sent to the nearest spot to it
+		# that he can stand on)
+		var fd = G.dist2d(s.pos, s.order["point"]) + absf(s.order["point"].y - s.pos.y)
+		if fd < float(s.get_meta("fb_best", 1e9)) - 0.5 or not is_same(s.get_meta("fb_ord", null), s.order):
+			s.set_meta("fb_best", fd)
+			s.set_meta("fb_t", G.sim_time)
+			s.set_meta("fb_ord", s.order)
+		elif G.sim_time - float(s.get_meta("fb_t", G.sim_time)) > 20.0:
+			s.set_meta("fb_t", G.sim_time)
+			var fp: Vector3 = s.order["point"]
+			if fd < 8.0 and absf(fp.y - s.pos.y) < 1.6:
+				BugBox.note("unstick", "%s %.1f m short of where he was sent to fall back to: holds where he is" % [BugBox.who(s), fd])
+				s.order["point"] = s.pos
+				stop_move(s)
+				s.task = null
+				return
+			if Levels.on and Levels.inside(fp, 1.0):
+				var k = Levels.level_of(fp)
+				for tries in range(10):
+					var q = fp + Vector3(randf_range(-3.0, 3.0), 0, randf_range(-3.0, 3.0))
+					if Levels.walkable(k, q):
+						BugBox.note("unstick", "%s can't get to %s: tries %s" % [BugBox.who(s), BugBox.where(fp), BugBox.where(q)])
+						s.order["point"] = q
+						break
 		s.task = "move"
 		s.prone_t = false
 		s.kneel = false
@@ -2754,6 +2779,9 @@ static func aim_and_fire(s) -> void:
 					# is the barrel clear? (no shooting into the wall you're hiding behind)
 					var hit = G.ray(s.muzzle, s.muzzle + dir * L, G.L_WORLD)
 					var clear = hit.is_empty() or (tgt == null and s.muzzle.distance_to(hit.position) > L * 0.8)
+					# (his last few rounds went into the wall or the window frame right in front of him)
+					if clear and int(s.get_meta("mw_n", 0)) >= 4 and G.sim_time - float(s.get_meta("mw_t", -99.0)) < 4.0:
+						clear = false
 					var ff = null
 					if clear:
 						ff = friendly_in_line(s, s.muzzle, dir, L)
@@ -2763,6 +2791,7 @@ static func aim_and_fire(s) -> void:
 						s.force_peek = true
 						if s.block_t > 1.0 and not s.in_cover and s.move_target == null:
 							s.block_t = 0.0
+							s.set_meta("mw_n", 0)
 							_step_for_shot(s, point, dir)
 						if s.block_t > 2.5 and s.in_cover:
 							s.block_t = 0.0

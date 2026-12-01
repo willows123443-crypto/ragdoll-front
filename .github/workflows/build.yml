@@ -75,6 +75,13 @@ jobs:
           timeout 1800 ~/godot-bin/godot --headless --path . --fixed-fps 60 -- --soak --secs=100 > soak.log 2>&1 || echo "EXIT CODE $?" >> soak.log
           grep -E "^SOAK|^     " soak.log || tail -40 soak.log
 
+      # the monkey: five minutes of random clicks, keys and drags through every menu and mode; fails on
+      # any script error
+      - name: Monkey test
+        run: |
+          timeout 900 ~/godot-bin/godot --headless --path . --fixed-fps 60 -- --monkey --mins=5 --quiet > monkey.log 2>&1 || echo "EXIT CODE $?" >> monkey.log
+          grep -E "^MONKEY" monkey.log || tail -40 monkey.log
+
       - name: Decide whether to publish
         id: gate
         run: |
@@ -83,6 +90,7 @@ jobs:
           N=$(grep -c "SCRIPT ERROR" test.log || true)
           [ "$N" = "0" ] || WHY="$WHY $N script errors in the automatic test;"
           grep -q "SOAK RESULT: PASS" soak.log || WHY="$WHY the soak test: $(grep -o 'SOAK RESULT.*' soak.log | head -1);"
+          grep -q "MONKEY RESULT: PASS" monkey.log || WHY="$WHY the monkey test: $(grep -o 'MONKEY RESULT.*' monkey.log | head -1);"
           if [ -z "$WHY" ]; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
             echo "Tests passed: publishing"
@@ -114,6 +122,11 @@ jobs:
           # staged checks can be watched in a browser as well as on a desktop
           sed -i 's|^const engine = new Engine(GODOT_CONFIG);|try { const qa = new URLSearchParams(location.search).get("args"); if (qa) { GODOT_CONFIG.args = ["--"].concat(qa.split(/\\s+/).filter(Boolean)); } } catch (e) {}\nconst engine = new Engine(GODOT_CONFIG);|' build/web/index.html
           grep -c 'URLSearchParams' build/web/index.html
+          # (the engine's sound code pauses its sounds when the tab is hidden and reads the time from an audio
+          # context that may not be there any more: "Cannot read properties of null (reading 'currentTime')";
+          # it skips the pause then instead)
+          sed -i 's/_pause(){if(!this.isStarted){return}/_pause(){if(!this.isStarted||!GodotAudio.ctx||!this._source){return}/; s/_unpause(){this._restart();/_unpause(){if(!GodotAudio.ctx){return}this._restart();/' build/web/index.js
+          echo "audio pause guard: $(grep -c 'isStarted||!GodotAudio.ctx' build/web/index.js)"
           touch build/web/.nojekyll
           ls -la build/web
 

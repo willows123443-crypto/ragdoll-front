@@ -44,7 +44,8 @@ func _draw() -> void:
 		return
 	var vs = get_viewport_rect().size
 	var b: Rect2 = G.world.bounds
-	var k = minf((vs.x - 80.0) / b.size.x, (vs.y - 140.0) / b.size.y)
+	# (a window smaller than the margins gave the map a negative size, and every box drawn on it an error)
+	var k = maxf(0.02, minf((vs.x - 80.0) / b.size.x, (vs.y - 140.0) / b.size.y))
 	var sz = b.size * k
 	view = Rect2((vs - sz) * 0.5 + Vector2(0, 20), sz)
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0, 0, 0, 0.55))

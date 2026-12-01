@@ -279,10 +279,13 @@ func _on_panel(p: Vector2) -> bool:
 # (the whole tag, not just its middle: a long one whose middle was just clear of the dock still lay
 # across the supply count; and the top bar, the radio lines and the alerts are panels too)
 func _over_panel(r: Rect2) -> bool:
+	# (.abs() throughout: a panel squeezed to nothing by a small window has a negative width, and Godot
+	# complained of it every picture, 24,000 times in three minutes of the monkey tester)
+	r = r.abs()
 	for c in [G.ui.dock, G.ui.squad_cards, G.ui.order_card, G.ui.top_bar, G.ui.radio_box, G.ui.feed_box]:
 		if c == null or not is_instance_valid(c) or not c.is_visible_in_tree():
 			continue
-		var cr: Rect2 = c.get_global_rect()
+		var cr: Rect2 = c.get_global_rect().abs()
 		# (the radio and the alerts only where they have lines in them)
 		if (c == G.ui.radio_box or c == G.ui.feed_box) and c.get_child_count() == 0:
 			continue
@@ -290,11 +293,11 @@ func _over_panel(r: Rect2) -> bool:
 			cr = Rect2(cr.position.x, cr.end.y - c.get_combined_minimum_size().y, cr.size.x, c.get_combined_minimum_size().y)
 		elif c == G.ui.feed_box:
 			cr = Rect2(cr.position, Vector2(cr.size.x, c.get_combined_minimum_size().y))
-		if cr.grow(6.0).intersects(r):
+		if cr.abs().grow(6.0).intersects(r):
 			return true
-	if income_rect.size.x > 0.0 and income_rect.grow(4.0).intersects(r):
+	if income_rect.size.x > 0.0 and income_rect.abs().grow(4.0).intersects(r):
 		return true
-	return mm_rect.grow(6.0).intersects(r) or mm_rect.grow(6.0).has_point(r.position)
+	return mm_rect.abs().grow(6.0).intersects(r) or mm_rect.abs().grow(6.0).has_point(r.position)
 
 func _status_pills() -> void:
 	var cam: Camera3D = G.pc.cam

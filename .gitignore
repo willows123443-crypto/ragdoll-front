@@ -3,3 +3,4 @@ build/
 *.tmp
 .artifact/
 version.txt
+__pycache__/

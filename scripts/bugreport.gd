@@ -52,9 +52,9 @@ func _process(_dt: float) -> void:
 		light.reset_size()
 		if err_box != null and err_box.visible:
 			_fill_errors()
-	# (just to the left of the score at the top: the corner is the menu button's)
+	# (under the score, to the left: the corner is the menu button's, and the squad cards come down the left)
 	if light.visible:
-		light.position = Vector2(get_viewport().get_visible_rect().size.x * 0.5 - 178.0 - light.size.x, 18.0)
+		light.position = Vector2(get_viewport().get_visible_rect().size.x * 0.5 - 250.0 - light.size.x, 80.0)
 
 func _toggle_errors() -> void:
 	if err_box == null:

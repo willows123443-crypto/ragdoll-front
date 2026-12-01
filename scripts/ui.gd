@@ -129,6 +129,10 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = _theme()
 	add_child(root)
+	# (F8's bug report and the red error counter, over everything else)
+	bug = preload("res://scripts/bugreport.gd").new()
+	bug.z_index = 60
+	root.add_child.call_deferred(bug)
 	get_tree().node_added.connect(_on_node_added)
 	_build_top()
 	_build_side()
@@ -831,6 +835,7 @@ func _is_action(id: String) -> bool:
 
 # a card was clicked: actions happen now, everything else becomes the tool for the next map click
 func _card_clicked(id: String) -> void:
+	BugBox.note("card", "%s clicked" % id)
 	if id.begins_with("zs:"):
 		message(Hive.buy(id.substr(3)))
 		dock_pts_shown = -1
@@ -1112,6 +1117,7 @@ func damage_indicator(from: Vector3) -> void:
 	G.pc.kick = minf(0.3, G.pc.kick + 0.1)
 
 func message(t: String) -> void:
+	BugBox.note("msg", t)
 	# (in a narrow window the plate is drawn in to clear the squad cards on the left, which used to cut
 	# the start of every line off)
 	var vw: float = get_viewport().get_visible_rect().size.x
@@ -2810,7 +2816,7 @@ func show_win(team: int) -> void:
 	win.visible = true
 
 func menu_open() -> bool:
-	return menu.visible or (title != null and title.visible) or help.visible or win.visible or (report != null and report.visible) or (scen_panel != null and scen_panel.visible) or (camp_panel != null and camp_panel.visible) or (teams_panel != null and teams_panel.visible) or (settings_panel != null and settings_panel.visible)
+	return (bug != null and bug.is_open()) or menu.visible or (title != null and title.visible) or help.visible or win.visible or (report != null and report.visible) or (scen_panel != null and scen_panel.visible) or (camp_panel != null and camp_panel.visible) or (teams_panel != null and teams_panel.visible) or (settings_panel != null and settings_panel.visible)
 
 func typing() -> bool:
 	return false
@@ -2842,6 +2848,13 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 			toggle_nv()
 		elif kc == KEY_F9 and G.started:
 			G.navviz.toggle()
+		elif kc == KEY_F8:
+			if bug.is_open():
+				bug.close()
+			else:
+				bug.open()
+		elif kc == KEY_ESCAPE and bug.is_open():
+			bug.close()
 		elif kc == KEY_SPACE and G.started and Prep.active() and G.player == null:
 			Prep.finish()
 		elif kc == KEY_J and G.started:
@@ -3812,6 +3825,7 @@ func _select_map(i: int) -> void:
 # ---------------------------------------------------------------- radio chatter
 var radio_box: VBoxContainer = null
 var radio_t = 0.0
+var bug = null
 
 # The radio's lines sit just above the dock's hint line, however many rows of cards the dock has (with two
 # rows the newest line used to be half under the dock, and the hint line was printed across it), and they
@@ -3836,6 +3850,7 @@ func _radio_place() -> void:
 		radio_box.offset_right = left + 420.0
 
 func radio(team: int, text: String) -> void:
+	BugBox.note("radio", "side %d: %s" % [team, text])
 	# you only hear your own side's radio (the enemy's orders would be cheating)
 	if team < 0 or (team > 0 and G.mode != "sandbox"):
 		return

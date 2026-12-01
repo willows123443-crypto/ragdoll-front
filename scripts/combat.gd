@@ -407,6 +407,8 @@ static var last_boom = {"t": -99.0, "p": Vector3.ZERO, "pow": 0.0}
 static func kill(s, attacker, head: bool) -> void:
 	if s.state == "dead":
 		return
+	if not s.zombie or attacker == null or not is_instance_valid(attacker) or not attacker.zombie:
+		BugBox.note("death", "%s at %s, by %s%s" % [BugBox.who(s), BugBox.where(s.pos), BugBox.who(attacker) if attacker != null and is_instance_valid(attacker) else "nobody (a fall, fire or a blast)", " (in the head)" if head else ""])
 	if not s.zombie or G.mode == "horde":
 		last_kill = {"t": G.sim_time, "p": s.pos, "name": s.sname, "team": s.team}
 	if attacker != null and not is_instance_valid(attacker):

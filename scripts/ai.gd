@@ -908,6 +908,31 @@ static func follow_route(s) -> void:
 			s.start_climb(T, R["pts"][1].y > end0.y + 1.0)
 			R["i"] = 2 if R["pts"].size() > 2 else 1
 			return
+	# Not getting any nearer the next point of the route: a man on the stairs of a house with another man,
+	# a crate or a broken step in the way stood there for good (a watchdog found a machine gunner on a
+	# roof trying to come down for half a minute and more). After 8 s without getting a pace nearer he
+	# takes the next point if it's close; after 15 s on the way down he's put at the foot of the stairs.
+	if not s.zombie:
+		var key = "%d" % R["i"]
+		if str(s.get_meta("rt_i", "")) != key or d < float(s.get_meta("rt_best", 1e9)) - 0.5:
+			s.set_meta("rt_i", key)
+			s.set_meta("rt_best", d)
+			s.set_meta("rt_t", G.sim_time)
+		var stuck_for = G.sim_time - float(s.get_meta("rt_t", G.sim_time))
+		if stuck_for > 8.0 and d < 2.5 and absf(wp.y - s.pos.y) < 2.0:
+			s.set_meta("rt_t", G.sim_time)
+			d = 0.0
+			wp.y = s.pos.y
+		elif stuck_for > 15.0 and s.task == "descend":
+			var foot: Vector3 = R["pts"][mini(1, R["pts"].size() - 1)]
+			s.move_to(G.main._free_spot(foot))
+			BugBox.note("unstick", "%s couldn't get down the stairs for 15 s: put at the foot of them" % BugBox.who(s))
+			s.route = null
+			s.task = null
+			s.tower = null
+			s.decide_t = 0.0
+			stop_move(s)
+			return
 	# (the dead come to a stair in a crowd: the ones behind count as there when they are within a pace of it)
 	if d < (0.9 if s.zombie else 0.4) and absf(wp.y - s.pos.y) < 1.2:
 		R["i"] += 1

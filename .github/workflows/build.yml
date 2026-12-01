@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      force_publish:
+        description: "Publish even if the tests fail"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -19,7 +24,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
 
@@ -56,10 +61,41 @@ jobs:
           ~/godot-bin/godot --headless --path . --import > import.log 2>&1 || true
           cat import.log
 
+      # The tests. Nothing is published unless they pass (see "Decide whether to publish"):
+      #   the automatic test: forty scripted situations, no errors in the game's scripts allowed
+      #   the soak: ten short battles across the maps and modes with the watchdogs on; it fails on any
+      #   script error, and on anyone with no proper position or under the ground
       - name: Automatic test run
         run: |
-          timeout 1500 ~/godot-bin/godot --headless --path . -- --autotest > test.log 2>&1 || echo "EXIT CODE $?" >> test.log
+          timeout 1800 ~/godot-bin/godot --headless --path . --fixed-fps 60 -- --autotest > test.log 2>&1 || echo "EXIT CODE $?" >> test.log
           cat test.log
+
+      - name: Soak test
+        run: |
+          timeout 1800 ~/godot-bin/godot --headless --path . --fixed-fps 60 -- --soak --secs=100 > soak.log 2>&1 || echo "EXIT CODE $?" >> soak.log
+          grep -E "^SOAK|^     " soak.log || tail -40 soak.log
+
+      - name: Decide whether to publish
+        id: gate
+        run: |
+          WHY=""
+          grep -q "AUTOTEST done" test.log || WHY="$WHY the automatic test didn't finish;"
+          N=$(grep -c "SCRIPT ERROR" test.log || true)
+          [ "$N" = "0" ] || WHY="$WHY $N script errors in the automatic test;"
+          grep -q "SOAK RESULT: PASS" soak.log || WHY="$WHY the soak test: $(grep -o 'SOAK RESULT.*' soak.log | head -1);"
+          if [ -z "$WHY" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            echo "Tests passed: publishing"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "why=$WHY" >> "$GITHUB_OUTPUT"
+            echo "NOT PUBLISHING:$WHY"
+          fi
+          echo "$WHY" > gate.txt
+
+      # (the build's name, shown in every bug report)
+      - name: Stamp the version
+        run: echo "${GITHUB_SHA::7}, built $(date -u '+%Y-%m-%d %H:%M UTC')" > version.txt
 
       - name: Export web build
         run: |
@@ -95,7 +131,7 @@ jobs:
           fi
 
       - name: Publish the Windows download
-        if: hashFiles('build/TinHatTactics-windows.zip') != ''
+        if: hashFiles('build/TinHatTactics-windows.zip') != '' && (steps.gate.outputs.ok == 'true' || inputs.force_publish)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -110,14 +146,21 @@ jobs:
           echo "https://github.com/${GITHUB_REPOSITORY}/releases/download/windows-latest/TinHatTactics-windows.zip"
 
       - name: Post report
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/report.py
 
       - name: Publish to GitHub Pages
-        if: hashFiles('build/web/index.html') != ''
+        if: hashFiles('build/web/index.html') != '' && (steps.gate.outputs.ok == 'true' || inputs.force_publish)
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: build/web
           force_orphan: true
+
+      - name: Fail the run if the tests failed
+        if: steps.gate.outputs.ok != 'true'
+        run: |
+          echo "Not published: ${{ steps.gate.outputs.why }}"
+          exit 1

@@ -29,6 +29,7 @@ func _fit_ui() -> void:
 
 func _ready() -> void:
 	G.main = self
+	BugBox.install()
 	randomize()
 	get_window().size_changed.connect(_fit_ui)
 	_fit_ui()
@@ -97,6 +98,10 @@ func _ready() -> void:
 			_keep_test()
 		if a == "--bartest":
 			_bar_test()
+		if a == "--soak":
+			_soak_test()
+		if a == "--bugtest":
+			_bug_test()
 		if a == "--navtest":
 			_nav_test()
 		if a == "--hordeplay":
@@ -602,6 +607,8 @@ func stop_attract() -> void:
 		preview_map(G.map_id)
 
 func start_game(o: Dictionary) -> void:
+	Watch.reset()
+	BugBox.note("battle", "a new battle: %s" % JSON.stringify(o))
 	apply_graphics()
 	shadow_ups = 0
 	shadow_low_t = 0.0
@@ -1036,6 +1043,7 @@ func _sim_step() -> void:
 	if not Prep.active():
 		Obj.step(G.DT)
 	Modes.step(G.DT)
+	Watch.step(G.DT)
 	Ferry.step(G.DT)
 	Medical.hospitals_tick(G.DT)
 	Faction.step(G.DT)
@@ -6341,6 +6349,141 @@ func _camp_save_test() -> void:
 # are in), the dead tear the boards down to get in, men who join a shut house are found inside it, a
 # rebuilt house gets its roof back, the giant of the tenth wave, the three difficulties, a bloater's
 # burst, and what a save keeps of all that.
+# --bugtest [--pic=DIR]: a battle, a deliberate script error (the red counter should come up), F8, a
+# note, Save; then the file is opened again and what's in it printed.
+func _bug_test() -> void:
+	await _wait(0.5)
+	stop_attract()
+	G.ui.title.visible = false
+	start_game({"map": "town", "mode": "horde", "size": 8, "limit": 999, "reinforce": true, "armor": "none", "teams": 2})
+	await _wait(8.0)
+	var e0 = BugBox.script_err_n
+	_bug_test_error()
+	await _wait(0.5)
+	print("BUGTEST script errors caught: %d (was %d) | the red counter showing: %s, saying '%s'" % [BugBox.script_err_n, e0, str(G.ui.bug.light.visible), G.ui.bug.light.text])
+	var pic = _arg("pic", "")
+	if pic != "":
+		await _snap(pic, "bug_light")
+	G.ui.bug.open()
+	await _wait(0.3)
+	G.ui.bug.note_edit.text = "test: the dead walked through the wall of the keep"
+	if pic != "":
+		await _snap(pic, "bug_box")
+	G.ui.bug.save()
+	await _wait(0.5)
+	print("BUGTEST status: %s" % G.ui.bug.status.text)
+	var path = G.ui.bug.status.text.get_slice("Saved as ", 1).get_slice(".zip", 0) + ".zip"
+	var zr = ZIPReader.new()
+	if zr.open(path) == OK:
+		for f in zr.get_files():
+			var b = zr.read_file(f)
+			print("BUGTEST in the file: %s, %d bytes" % [f, b.size()])
+			if f == "report.txt":
+				var txt = b.get_string_from_utf8()
+				var ls = txt.split("\n")
+				for l in ls.slice(0, 22):
+					print("   | " + l.substr(0, 200))
+				print("   | ... (%d lines) ... last lines:" % ls.size())
+				for l in ls.slice(maxi(0, ls.size() - 6)):
+					print("   | " + l.substr(0, 200))
+			if f == "battle.save":
+				var d = bytes_to_var(b)
+				print("BUGTEST the battle in it: map %s, %d men, loads as a battle: %s" % [str(d.get("map")), d["men"].size(), str(d.get("battle", false))])
+		zr.close()
+	else:
+		print("BUGTEST the file couldn't be opened: ", path)
+	print("BUGTEST done")
+	get_tree().quit()
+
+func _bug_test_error() -> void:
+	var a = []
+	var b = a[3]
+	print(b)
+
+# --soak [--secs=100] [--only=N]: a run of short battles across the maps and modes, nobody giving orders,
+# with the watchdogs on. Each prints what it found; the last line is "SOAK RESULT: PASS" or "FAIL"
+# (and the game quits with code 1 on a fail). It fails on any error in the game's scripts, and on any
+# man or one of the dead with no proper position or under the ground. The build isn't published when
+# it fails.
+const SOAK = [
+	["town", "capture", 30, "armor light, trucks"],
+	["city", "capture", 30, "armor heavy"],
+	["field", "destroy", 24, ""],
+	["forest", "sandbox", 24, ""],
+	["town", "horde", 10, "horde"],
+	["office", "horde", 10, "horde"],
+	["factory", "horde", 10, "horde"],
+	["town", "hive", 0, "attack"],
+	["office", "hive", 0, "defend"],
+	["valley", "commander", 20, ""],
+]
+
+func _soak_test() -> void:
+	await _wait(0.5)
+	stop_attract()
+	G.ui.title.visible = false
+	var secs = float(_arg("secs", "100"))
+	var only = int(_arg("only", "-1"))
+	var fails = []
+	var tot = {}
+	var e_all0 = BugBox.script_err_n
+	for i in range(SOAK.size()):
+		if only >= 0 and i != only:
+			continue
+		var sk = SOAK[i]
+		seed(1000 + i)
+		var e0 = BugBox.script_err_n
+		var t0 = Time.get_ticks_msec()
+		if sk[1] == "hive":
+			Hive.start(sk[3], sk[0])
+			await _wait(1.0)
+			Hive.hunt()
+		else:
+			G.settings["horde_diff"] = 1
+			var o = {"map": sk[0], "mode": sk[1], "size": sk[2], "limit": 99999, "reinforce": true, "armor": "heavy" if sk[3].contains("heavy") else ("light" if sk[3].contains("light") else "none"), "teams": 2}
+			if sk[3].contains("trucks"):
+				o["reinf_mode"] = "truck"
+			start_game(o)
+		Watch.reset()
+		var t = 0.0
+		var alive_min = 9999
+		while t < secs and G.started and not G.over:
+			await _wait(5.0)
+			t += 5.0
+			if sk[1] == "hive" and int(t) % 30 == 0:
+				Hive.hunt()
+				for k in ["walker", "runner", "walker", "crawler"]:
+					if Hive.can(k):
+						Hive.buy(k)
+			alive_min = mini(alive_min, G.soldiers.filter(func(m): return not m.zombie and m.state == "alive").size())
+		var errs = BugBox.script_err_n - e0
+		for k in Watch.counts:
+			tot[k] = int(tot.get(k, 0)) + int(Watch.counts[k])
+		var bad = []
+		if errs > 0:
+			bad.append("%d script errors" % errs)
+		for k in Watch.FATAL:
+			if int(Watch.counts.get(k, 0)) > 0:
+				bad.append("%s %d" % [k, int(Watch.counts[k])])
+		print("SOAK %-7s %-9s %3.0f s of battle in %4.0f s%s | watchdogs: %s%s" % [sk[0], sk[1] if sk[1] != "hive" else "hive " + sk[3], t, (Time.get_ticks_msec() - t0) / 1000.0, " (it ended)" if G.over else "", Watch.summary(), (" | FAIL: " + ", ".join(bad)) if not bad.is_empty() else ""])
+		for k in Watch.examples:
+			for e in Watch.examples[k].slice(0, 2):
+				print("     %s: %s" % [k, e])
+		if errs > 0:
+			for e in BugBox.errors.slice(maxi(0, BugBox.errors.size() - mini(errs, 5))):
+				print("     %s" % str(e[1]))
+		if not bad.is_empty():
+			fails.append("%s %s: %s" % [sk[0], sk[1], ", ".join(bad)])
+		if Hive.on != "":
+			Hive.stop()
+	var tl = []
+	for k in Watch.KINDS:
+		if int(tot.get(k, 0)) > 0:
+			tl.append("%s %d" % [k, int(tot[k])])
+	print("SOAK totals: script errors %d | watchdogs: %s" % [BugBox.script_err_n - e_all0, ", ".join(tl) if not tl.is_empty() else "nothing"])
+	print("SOAK RESULT: %s" % ("PASS" if fails.is_empty() else "FAIL: " + " | ".join(fails)))
+	get_tree().quit(0 if fails.is_empty() else 1)
+
 # --bartest [--n=14] [--kind=walker] [--nobar] [--pic=DIR] [--diff=2]: the Ministry, ten men sent up to the first
 # floor; once they're up, a pack of the dead is put at the foot of the stairs. Do the stairs get barred,
 # how long does it hold, and how many men are left a minute and a half later?

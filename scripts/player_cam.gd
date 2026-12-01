@@ -140,6 +140,7 @@ func _wheel_do(s, i: int) -> void:
 	G.ui.message("Squad: " + WHEEL[i][1])     # took over a man from the commander's view: X puts us back up there
 
 func possess(s) -> void:
+	BugBox.note("player", "took control of %s" % BugBox.who(s))
 	if s == null or s.state == "dead":
 		G.ui.message("Pick a living soldier")
 		return
@@ -1280,6 +1281,7 @@ func use_tool(screen: Vector2) -> void:
 	var d = cam.project_ray_normal(screen)
 	var hit = G.ray(o, o + d * 400.0, G.L_WORLD)
 	var tool = G.ui.tool
+	BugBox.note("order", "%s at %s, %d selected" % [tool, BugBox.where(hit["position"]) if hit is Dictionary and hit.has("position") else "nothing", selection.size()])
 	if not Rules.free_tools() and G.mode != "commander" and not (tool in ["sel", "ctl", "mv"] or tool.begins_with("z:") or tool.begins_with("b:") or tool.begins_with("sup:") or tool.begins_with("h:") or tool in ["up", "camo", "rep", "dis"]):
 		return
 	if G.mode == "commander" and not (tool == "sel" or tool.begins_with("b:") or tool.begins_with("sup:") or tool.begins_with("r:") or tool in ["up", "camo", "rep", "dis"]):

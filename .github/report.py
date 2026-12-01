@@ -8,7 +8,7 @@ def read(p):
     except OSError:
         return ""
 
-logs = {"import": read("import.log"), "test": read("test.log"), "export": read("export.log")}
+logs = {"import": read("import.log"), "test": read("test.log"), "soak": read("soak.log"), "export": read("export.log")}
 errors = []
 seen = set()
 for name, text in logs.items():
@@ -34,6 +34,11 @@ body = ["### Build `%s`: %s" % (sha, msg), ""]
 body.append("- Web build: **%s**" % ("OK" if built else "FAILED"))
 body.append("- Autotest finished: **%s**" % ("yes" if "AUTOTEST done" in logs["test"] else "NO"))
 body.append("- Errors found: **%d**" % len(errors))
+gate = read("gate.txt").strip()
+body.append("- Published: **%s**" % ("yes" if gate == "" and os.path.exists("gate.txt") else ("NO:" + gate if gate else "unknown")))
+soak = [l for l in logs["soak"].splitlines() if l.startswith("SOAK") or l.startswith("     ")]
+if soak:
+    body += ["", "Soak test (short battles with the watchdogs on):", "```", *soak[:60], "```"]
 body.append("")
 if autotest:
     body += ["```", *autotest, "```", ""]

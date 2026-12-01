@@ -47,6 +47,11 @@ if watch:
     body.append("")
 if not errs and not watch:
     body.append("Nothing found.")
+notes = sorted(f for f in (os.listdir("replays") if os.path.isdir("replays") else []) if f.endswith(".txt"))
+if notes:
+    run = os.environ.get("GITHUB_SERVER_URL", "https://github.com") + "/" + os.environ.get("GITHUB_REPOSITORY", "") + "/actions/runs/" + os.environ.get("GITHUB_RUN_ID", "")
+    body.append("**Replays** saved for %d findings (the battle before and when each was found): download `replays` from %s" % (len(notes), run))
+    body.append("")
 if battles:
     body += ["<details><summary>Battles</summary>", "", "```", *battles[:40], "```", "</details>"]
 text = "\n".join(body)

@@ -75,6 +75,14 @@ jobs:
           timeout 1800 ~/godot-bin/godot --headless --path . --fixed-fps 60 -- --soak --secs=100 > soak.log 2>&1 || echo "EXIT CODE $?" >> soak.log
           grep -E "^SOAK|^     " soak.log || tail -40 soak.log
 
+      # the scripted player: buys a squad and a vehicle, orders them about, takes control of a man and
+      # shoots and walks, drives a jeep, plays the dead (buys them, grows the hive, sends them in, becomes
+      # one), wins a battle and goes back to the title; every step checked
+      - name: Player test
+        run: |
+          timeout 900 ~/godot-bin/godot --headless --path . --fixed-fps 60 -- --playtest > playtest.log 2>&1 || echo "EXIT CODE $?" >> playtest.log
+          grep -E "^PLAYTEST" playtest.log || tail -40 playtest.log
+
       # the monkey: five minutes of random clicks, keys and drags through every menu and mode; fails on
       # any script error
       - name: Monkey test
@@ -91,6 +99,7 @@ jobs:
           [ "$N" = "0" ] || WHY="$WHY $N script errors in the automatic test;"
           grep -q "SOAK RESULT: PASS" soak.log || WHY="$WHY the soak test: $(grep -o 'SOAK RESULT.*' soak.log | head -1);"
           grep -q "MONKEY RESULT: PASS" monkey.log || WHY="$WHY the monkey test: $(grep -o 'MONKEY RESULT.*' monkey.log | head -1);"
+          grep -q "PLAYTEST RESULT: PASS" playtest.log || WHY="$WHY the player test: $(grep -o 'PLAYTEST RESULT.*' playtest.log | head -1);"
           if [ -z "$WHY" ]; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
             echo "Tests passed: publishing"

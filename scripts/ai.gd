@@ -979,6 +979,48 @@ static func perceive(s) -> void:
 				in_c = false
 		elif s.has_meta("noshot"):
 			s.remove_meta("noshot")
+	# On a post (a roof, an upper floor, a tower) with the enemy known close and no line of fire from it at
+	# all: after 8 s he crosses to another post up there that has one, and with none he gives it up. (A
+	# sniper on an upper floor facing the wrong way stayed there for six minutes with the enemy 40 m off
+	# on the other side of the house, his spotter calling the targets out to him; the rule above leaves
+	# men on posts alone.)
+	# (judged on where the man he's after was last reported - by his spotter, say - not on the general
+	# threat, which can be a spot he could see when the man himself is behind the house)
+	var post_blind = not shot_ok
+	var post_aim: Vector3 = s.threat
+	if in_c and s.task == "post" and s.target != null and is_instance_valid(s.target) and s.target.state != "dead" and s.intel.has(s.target) and G.sim_time - float(s.intel[s.target]["t"]) < 10.0:
+		post_aim = s.intel[s.target]["p"]
+		var tc: Vector3 = post_aim + Vector3(0, 1.2, 0)
+		post_blind = G.blocked(eye, tc) and G.blocked(peek_pos(s.cover), tc)
+	if in_c and s.task == "post" and s.has_threat and not s.is_player and not s.broken and s.cover.tower != null and G.dist2d(post_aim, s.pos) < 120.0 and post_blind:
+		if not s.has_meta("postshot"):
+			s.set_meta("postshot", G.sim_time)
+		elif G.sim_time - float(s.get_meta("postshot")) > 8.0:
+			s.remove_meta("postshot")
+			var alt = null
+			var ad = 1e9
+			for cp in s.cover.tower["cps"]:
+				if cp != s.cover and cover_free(cp, s) and cp.ban <= G.sim_time and G.world.cp_ok(cp) and absf(cp.p.y - s.cover.p.y) < 1.0 and can_fire_from(cp, post_aim):
+					var dd = cp.p.distance_to(s.pos)
+					if dd < ad:
+						ad = dd
+						alt = cp
+			s.cover.ban = G.sim_time + 30.0
+			if alt != null:
+				release_cover(s)
+				alt.owner_s = s
+				s.cover = alt
+				s.tower = alt.tower
+				s.task = "post"
+				go_to(s, alt.p, 3.2)
+				G.fx.callout(s, G.pick(["Can't see them from here. Moving.", "Other window!", "Shifting position."]))
+			else:
+				release_cover(s)
+				s.task = null
+				s.decide_t = 0.0
+			in_c = false
+	elif s.has_meta("postshot"):
+		s.remove_meta("postshot")
 	var pe = peek_pos(s.cover) if in_c else Vector3.ZERO
 	var vis = null
 	var peek_only = false
@@ -3202,7 +3244,7 @@ static func scavenge(s, body) -> void:
 		G.fx.callout(s, "Took his ammo.")
 
 # would this shot (or its spread, or a rocket's blast) endanger a friend?
-static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float):
+static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_over: float = -1.0):
 	# nobody fires at one of the dead that has hold of a man: the man is in the shot
 	if s.target != null and is_instance_valid(s.target) and s.target.zombie and s.target.zhold != null and is_instance_valid(s.target.zhold) and not s.is_player:
 		return s.target.zhold
@@ -3210,17 +3252,34 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float):
 	# (a launched grenade bursts too: six of seven men killed by their own side in one battle against the
 	# dead were killed by blasts, four of them from the grenade launcher, which only ever looked along
 	# the line of the shot and never at who was standing where it would land)
-	var burst_r = (12.0 if G.mode == "horde" else 8.0) if rocket else (6.5 if s.W["gl"] else 0.0)
+	# (a blast reaches seven metres for each unit of its power, and a rocket's is 1.25: 8.75 m, with a
+	# little more for the men moving while it flies)
+	var burst_r = (12.0 if G.mode == "horde" else 9.5) if rocket else (6.5 if s.W["gl"] else 0.0)
+	# (a vehicle's gun fired by its crew: the shell's blast, not the gunner's own rifle - the tank and gun
+	# crews' shells were killing their own men round the target, the gunner's rifle having no blast at all)
+	if burst_over >= 0.0:
+		burst_r = burst_over
 	# (a flamethrower's fan is far wider than a bullet's path and reaches 17 m whatever he's aiming at)
 	var flame: bool = s.W["flame"]
 	var end = from + dir * L
+	# (a rocket or a shell goes off at the first thing it hits: the wall or the corner in front of the
+	# target, with the men who were waiting beside it - so the blast is looked for there too)
+	var burst_at = end
+	if burst_r > 0.0 and s.W["gl"] and burst_over < 0.0:
+		# (a rifle grenade is lobbed: where its arc really comes down, not the straight line - two men
+		# killed together 27 m out by one fired over them)
+		burst_at = Combat.gl_impact(s, from, end)
+	elif burst_r > 0.0:
+		var bh = G.ray(from, end, G.L_WORLD)
+		if not bh.is_empty():
+			burst_at = bh.position
 	# against the dead: the one he's aiming at, if it is one of them
 	var zt = s.target if G.mode == "horde" and not s.is_player and s.target != null and is_instance_valid(s.target) and s.target.zombie else null
 	for o in G.soldiers:
 		if o == s or o.team != s.team or o.state == "dead":
 			continue
 		var c = o.chest()
-		if burst_r > 0.0 and c.distance_to(end) < burst_r:
+		if burst_r > 0.0 and (c.distance_to(end) < burst_r or c.distance_to(burst_at) < burst_r):
 			return o
 		# Nobody fires at one of the dead with a man of his own within arm's reach of it: at that range the
 		# two are one target. (The last men shot by their own side were all shot from under a metre.)
@@ -3230,7 +3289,8 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float):
 		var t = v.dot(dir)
 		# (and a man standing at the shooter's elbow, level with the muzzle or just behind it, is in the
 		# way as well: he used to be passed over for being behind the line's start)
-		if zt != null and t < 0.0 and t > -0.7 and (v - dir * t).length() < 0.7:
+		# (in any battle: two men were shot by the man they were standing against, from 0 m)
+		if t < 0.0 and t > -0.7 and (v - dir * t).length() < 0.7:
 			return o
 		# (against the dead the men stand all round, shooting inwards and across: a round that misses goes
 		# on into whoever is beyond, so the look goes a good way past the target there)

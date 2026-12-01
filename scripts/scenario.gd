@@ -306,8 +306,8 @@ static func save_text(camp: bool = false, slot: int = 1) -> String:
 	var ago = _ago(float(d.get("when", 0.0)))
 	return "%s on %s, %d min in, %d men%s" % [str(d["mode"]).capitalize(), where, mins, d["men"].size(), (" · " + ago) if ago != "" else ""]
 
-static func load_battle(from_camp: bool = false, slot: int = 1) -> String:
-	var d = _read_save(from_camp, slot)
+static func load_battle(from_camp: bool = false, slot: int = 1, given = null) -> String:
+	var d = given if given != null else _read_save(from_camp, slot)
 	if d == null:
 		return "No saved battle"
 	if d.has("hdiff"):

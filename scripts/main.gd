@@ -30,6 +30,7 @@ func _fit_ui() -> void:
 func _ready() -> void:
 	G.main = self
 	BugBox.install()
+	Watch.replay_dir = _arg("replays", "")
 	randomize()
 	get_window().size_changed.connect(_fit_ui)
 	_fit_ui()
@@ -98,6 +99,12 @@ func _ready() -> void:
 			_keep_test()
 		if a == "--bartest":
 			_bar_test()
+		if a.begins_with("--replay="):
+			_replay(a.substr(9))
+		if a == "--snipetest":
+			_snipe_test()
+		if a == "--playtest":
+			_play_test()
 		if a == "--soak":
 			_soak_test()
 		if a == "--monkey":
@@ -9867,4 +9874,386 @@ func _crouch_test() -> void:
 			var chest_rel = s.parts[1].global_position.y - s.pos.y
 			line += " | y%.2f fl%.2f cr%.2f ct%.2f kn%s pr%s chest%.2f st%s in%s" % [s.pos.y, s.pos.y - G.world.ground_y(s.pos.x, s.pos.z), s.crouch, s.crouch_t, s.kneel, s.prone, chest_rel, s.state, s.in_cover]
 		print(line)
+	get_tree().quit()
+
+# --replay=FILE [--secs=60] [--shots=DIR --look=X,Z]: a battle a watchdog saved when it found something
+# (--replays=DIR on the soak, the monkey and the nightly test), or a bug report's battle.save, or the
+# report's whole .zip: loaded and left to run with the watchdogs printing what they find as they find it.
+# With --shots, a picture every 5 s from above the spot given by --look.
+func _replay(path: String) -> void:
+	await _wait(0.5)
+	var d = null
+	if path.ends_with(".zip"):
+		var zr = ZIPReader.new()
+		if zr.open(path) == OK:
+			if "battle.save" in zr.get_files():
+				d = bytes_to_var(zr.read_file("battle.save"))
+			zr.close()
+	else:
+		var f = FileAccess.open(path, FileAccess.READ)
+		if f != null:
+			d = f.get_var()
+			if not (d is Dictionary):
+				d = bytes_to_var(FileAccess.get_file_as_bytes(path))
+	if not (d is Dictionary) or not d.get("battle", false):
+		print("REPLAY can't read a battle from ", path)
+		get_tree().quit(1)
+		return
+	stop_attract()
+	G.ui.title.visible = false
+	print("REPLAY ", Scenario.load_battle(false, 1, d))
+	Watch.reset()
+	Watch.verbose = true
+	var secs = float(_arg("secs", "60"))
+	var shots = _arg("shots", "")
+	var look = _arg("look", "")
+	var at = Vector3.ZERO
+	if look != "":
+		var xz = look.split(",")
+		at = Vector3(float(xz[0]), 0, float(xz[1]))
+		at.y = G.world.ground_y(at.x, at.z)
+		G.pc.force_free = true
+	if shots != "":
+		DirAccess.make_dir_recursive_absolute(shots)
+	# --follow=X,Z: the man nearest that spot, every 2 s: what he's after and why he isn't firing
+	var fol = null
+	if _arg("follow", "") != "":
+		var fz = _arg("follow", "").split(",")
+		var fp = Vector3(float(fz[0]), 0, float(fz[1]))
+		var bd = 1e9
+		for sx in G.soldiers:
+			if sx.state == "alive" and G.dist2d(sx.pos, fp) < bd:
+				bd = G.dist2d(sx.pos, fp)
+				fol = sx
+	var t = 0.0
+	var n = 0
+	while t < secs:
+		await _wait(1.0)
+		t += 1.0
+		if fol != null and is_instance_valid(fol) and int(t) % 2 == 0:
+			print("FOLLOW %3.0f %s at %s: %s" % [t, BugBox.who(fol), BugBox.where(fol.pos), Watch.fire_state(fol)])
+		if shots != "" and int(t) % 5 == 0:
+			if look != "":
+				await _look(at + Vector3(14, 12, 14), at)
+			await _snap(shots, "replay_%03d" % n)
+			n += 1
+	print("REPLAY %.0f s | watchdogs: %s | errors %d" % [secs, Watch.summary(), BugBox.err_n])
+	get_tree().quit()
+
+# --playtest: a scripted player going through what a real one does, each step checked: commanding (buy
+# a squad, buy a jeep, order them about), fighting as one of the men (take control, shoot), driving, as
+# the dead (buy them, send them in, grow the hive, become one), and seeing a battle through to its end and
+# back to the title. The last line is "PLAYTEST RESULT: PASS" or "FAIL: <the steps that failed>" (also any
+# script error, or anyone with no proper position or under the ground), and it quits with code 1 on a fail.
+var pt_fails = []
+func _pt(step: String, ok: bool, detail: String = "") -> void:
+	print("PLAYTEST %-34s %s%s" % [step, "ok" if ok else "FAILED", (" - " + detail) if detail != "" else ""])
+	if not ok:
+		pt_fails.append(step)
+		# (what the game was saying just then)
+		var said = []
+		for l in BugBox.lines:
+			if str(l[1]) == "msg" or str(l[1]) == "card" or str(l[1]) == "order":
+				said.append(str(l[2]))
+		print("PLAYTEST      the game said: %s" % " | ".join(said.slice(maxi(0, said.size() - 4))))
+
+# a key held down, as the keyboard sends it
+func _pt_key(k: int, down: bool) -> void:
+	var ev = InputEventKey.new()
+	ev.keycode = k
+	ev.physical_keycode = k
+	ev.pressed = down
+	Input.parse_input_event(ev)
+
+func _pt_click(p: Vector3) -> void:
+	# (the tool used where the point is on screen, as a click there would)
+	var cam = get_viewport().get_camera_3d()
+	G.pc.use_tool(cam.unproject_position(p))
+
+func _pt_look(p: Vector3) -> void:
+	G.pc.force_free = true
+	await _look(p + Vector3(0, 40, -25), p)
+
+func _play_test() -> void:
+	await _wait(0.5)
+	var e0 = BugBox.script_err_n
+	var fatal = 0
+	# ---- the commander
+	stop_attract()
+	G.ui.title.visible = false
+	start_game({"map": "field", "mode": "commander", "size": 6, "limit": 999, "reinforce": true, "armor": "none", "teams": 2})
+	await _wait(2.0)
+	Watch.reset()
+	Support.points[0] = 500.0
+	var rally: Vector3 = _free_spot(G.world.rally_point(0) + G.flat(G.world.capture - G.world.rally_point(0)).normalized() * 12.0)
+	await _pt_look(rally)
+	var n0 = G.soldiers.filter(func(o): return o.team == 0 and o.state != "dead").size()
+	G.ui._card_clicked("r:inf")
+	_pt_click(rally)
+	await _wait(10.0)
+	var n1 = G.soldiers.filter(func(o): return o.team == 0 and o.state != "dead").size()
+	_pt("commander: buy a rifle squad", n1 >= n0 + 6, "%d men -> %d" % [n0, n1])
+	# a vehicle: the first one on offer that needs nothing built first
+	var v0 = G.vehicles.size()
+	var vk = ""
+	for k in ["jeep", "technical", "motorbike", "ammotruck", "supplytruck"]:
+		if Support.COSTS.has(k) and Support.unlocked(0, k) and Faction.support_ok(0, k) and Rules.callin_ok(0, k):
+			vk = k
+			break
+	if vk != "":
+		G.ui._card_clicked("sup:" + vk)
+		_pt_click(rally + Vector3(8, 0, 0))
+		# (it comes from HQ, and without a radio a runner takes the request back first)
+		var tw = 0.0
+		while G.vehicles.size() <= v0 and tw < 90.0:
+			await _wait(2.0)
+			tw += 2.0
+	_pt("commander: buy a vehicle (%s)" % vk, vk != "" and G.vehicles.size() > v0, "%d vehicles -> %d" % [v0, G.vehicles.size()])
+	# order the newest squad to move up
+	var men = G.soldiers.filter(func(o): return o.team == 0 and o.state == "alive" and o.vehicle == null and not o.is_player)
+	G.pc.selection = men.slice(maxi(0, men.size() - 8))
+	var start_c = Vector3.ZERO
+	for m in G.pc.selection:
+		start_c += m.pos / G.pc.selection.size()
+	var goal = _free_spot(start_c + G.flat(G.world.capture - start_c).normalized() * 30.0)
+	G.ui.tool = "sel"
+	await _pt_look(goal)
+	# (a right-click on the spot, as the player gives it)
+	G.pc._order_move(get_viewport().get_camera_3d().unproject_position(goal))
+	await _wait(15.0)
+	var c2 = Vector3.ZERO
+	var cn = 0
+	for m in G.pc.selection:
+		if is_instance_valid(m) and m.state == "alive":
+			c2 += m.pos
+			cn += 1
+	c2 = c2 / maxi(cn, 1)
+	_pt("commander: order a squad forward", cn > 0 and G.dist2d(c2, goal) < G.dist2d(start_c, goal) - 10.0, "%.0f m from the spot -> %.0f m" % [G.dist2d(start_c, goal), G.dist2d(c2, goal)])
+	G.pc.order_selected("hold")
+	G.pc.order_selected("holdfire")
+	G.pc.order_selected("holdfire")
+	G.pc.clear_selection()
+	await _wait(1.0)
+	# ---- one of the men: take control and shoot
+	var u = null
+	for m in G.soldiers:
+		if m.team == 0 and m.state == "alive" and m.vehicle == null and m.wid == "rifle":
+			u = m
+			break
+	G.pc.possess(u)
+	await _wait(1.0)
+	_pt("take control of a soldier", G.player == u and u != null)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var mag0 = int(u.mag) if u != null else 0
+	G.pc.mouse_down = true
+	for k in range(10):
+		await _wait(0.12)
+		G.pc.mouse_down = k % 2 == 0
+	G.pc.mouse_down = false
+	var shot = u != null and (int(u.mag) < mag0 or G.sim_time - float(u.fired_t) < 3.0)
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		print("PLAYTEST (no mouse capture on this machine: the shot is fired through the same call the trigger makes)")
+		if u != null and not shot:
+			Combat.fire_weapon(u, u.muzzle, -u.global_transform.basis.z, 0.0)
+			u.mag -= 1
+			shot = G.sim_time - float(u.fired_t) < 1.0
+	_pt("shoot as the soldier", shot, "magazine %d -> %d" % [mag0, int(u.mag) if u != null else -1])
+	_pt_key(KEY_W, true)
+	var p0 = u.pos if u != null else Vector3.ZERO
+	await _wait(2.5)
+	_pt_key(KEY_W, false)
+	_pt("walk as the soldier", u != null and G.dist2d(u.pos, p0) > 2.0, "%.1f m" % (G.dist2d(u.pos, p0) if u != null else 0.0))
+	G.pc.leave_soldier()
+	await _wait(0.5)
+	_pt("let go of him", G.player == null)
+	for k in Watch.counts:
+		if k in Watch.FATAL:
+			fatal += int(Watch.counts[k])
+	quit_to_title()
+	G.ui.show_menu()
+	await _wait(1.0)
+	# ---- drive a jeep (in a sandbox battle: put one down with its crew, take its driver)
+	stop_attract()
+	G.ui.title.visible = false
+	start_game({"map": "field", "mode": "sandbox", "size": 2, "limit": 999, "reinforce": false, "armor": "none", "teams": 2})
+	await _wait(2.0)
+	Watch.reset()
+	var jp_at: Vector3 = _free_spot(G.world.rally_point(0) + Vector3(0, 0, 10))
+	await _pt_look(jp_at)
+	G.ui._card_clicked("v:jeep")
+	G.ui.tool = "v:jeep"
+	_pt_click(jp_at)
+	await _wait(3.0)
+	var jeep = null
+	for v in G.vehicles:
+		if v.kind == "jeep" and v.team == 0 and not v.dead:
+			jeep = v
+	_pt("sandbox: put down a jeep", jeep != null)
+	if jeep != null and jeep.driver() != null:
+		G.pc.possess(jeep.driver())
+		await _wait(1.0)
+		var jp0: Vector3 = jeep.pos
+		_pt_key(KEY_W, true)
+		await _wait(4.0)
+		_pt_key(KEY_W, false)
+		await _wait(1.0)
+		_pt("drive the jeep", G.dist2d(jeep.pos, jp0) > 5.0, "%.1f m" % G.dist2d(jeep.pos, jp0))
+		G.pc.leave_soldier()
+		await _wait(0.5)
+	else:
+		_pt("drive the jeep", false, "no jeep with a driver")
+	for k in Watch.counts:
+		if k in Watch.FATAL:
+			fatal += int(Watch.counts[k])
+	quit_to_title()
+	G.ui.show_menu()
+	await _wait(1.0)
+	_pt("back to the title", not G.started and G.ui.title.visible)
+	# ---- as the dead
+	stop_attract()
+	G.ui.title.visible = false
+	Hive.start("attack", "town")
+	await _wait(2.0)
+	Watch.reset()
+	Hive.bio = 200.0
+	var z0 = G.soldiers.filter(func(o): return o.zombie and o.state != "dead").size()
+	G.ui._card_clicked("zs:walker")
+	G.ui._card_clicked("zs:runner")
+	await _wait(4.0)
+	var z1 = G.soldiers.filter(func(o): return o.zombie and o.state != "dead").size()
+	_pt("the dead: buy walkers and runners", z1 >= z0 + 6, "%d -> %d" % [z0, z1])
+	var gb = Hive.bio
+	G.ui._card_clicked("zg:legs")
+	_pt("the dead: grow the hive", Hive.bio < gb, "biomass %.0f -> %.0f" % [gb, Hive.bio])
+	var zs = G.soldiers.filter(func(o): return o.zombie and o.state == "alive")
+	var zc0 = Vector3.ZERO
+	for z in zs:
+		zc0 += z.pos / maxi(zs.size(), 1)
+	var tgt: Vector3 = G.world.capture
+	await _pt_look(tgt)
+	G.ui.tool = "z:attack"
+	_pt_click(tgt)
+	await _wait(12.0)
+	var zc1 = Vector3.ZERO
+	var zn = 0
+	for z in zs:
+		if is_instance_valid(z) and z.state == "alive":
+			zc1 += z.pos
+			zn += 1
+	zc1 = zc1 / maxi(zn, 1)
+	_pt("the dead: send them in", zn == 0 or G.dist2d(zc1, tgt) < G.dist2d(zc0, tgt) - 8.0, "%.0f m off -> %.0f m" % [G.dist2d(zc0, tgt), G.dist2d(zc1, tgt)])
+	var one = null
+	for z in G.soldiers:
+		if z.zombie and z.state == "alive":
+			one = z
+			break
+	G.pc.possess(one)
+	await _wait(1.0)
+	_pt("the dead: become one of them", one != null and G.player == one)
+	G.pc.leave_soldier()
+	for k in Watch.counts:
+		if k in Watch.FATAL:
+			fatal += int(Watch.counts[k])
+	Hive.stop()
+	quit_to_title()
+	G.ui.show_menu()
+	await _wait(1.0)
+	# ---- a battle seen through to the end
+	stop_attract()
+	G.ui.title.visible = false
+	# (the enemy wiped out, and our men left to take the flags until the score runs out)
+	start_game({"map": "field", "mode": "capture", "size": 6, "limit": 4, "reinforce": false, "armor": "none", "teams": 2})
+	await _wait(3.0)
+	var t_end = 0.0
+	while not G.over and t_end < 300.0:
+		for e in G.soldiers.duplicate():
+			if e.team == 1 and e.state != "dead":
+				Combat.kill(e, null, false)
+		await _wait(2.0)
+		t_end += 2.0
+	_pt("win a battle", G.over and G.win_team == 0, "over %s, winner %d, after %.0f s" % [str(G.over), int(G.win_team), t_end])
+	await _wait(8.0)
+	quit_to_title()
+	G.ui.show_menu()
+	await _wait(1.0)
+	_pt("back to the title after the end", not G.started and G.ui.title.visible)
+	var errs = BugBox.script_err_n - e0
+	if errs > 0:
+		pt_fails.append("%d script errors" % errs)
+	if fatal > 0:
+		pt_fails.append("%d fatal watchdog findings" % fatal)
+	for e in BugBox.errors.slice(maxi(0, BugBox.errors.size() - 10)):
+		print("PLAYTEST error: ", str(e[1]).substr(0, 300))
+	print("PLAYTEST RESULT: %s" % ("PASS" if pt_fails.is_empty() else "FAIL: " + ", ".join(pt_fails)))
+	get_tree().quit(0 if pt_fails.is_empty() else 1)
+
+# --snipetest: a sniper and his spotter up a tower, and an enemy walking across the open 30 to 60 m off.
+# Every 3 s: what each of them is after and why he isn't firing (the watchdog found a pair on the
+# valley that saw the enemy close for six minutes and never fired).
+func _snipe_test() -> void:
+	await _wait(0.5)
+	start_game({"map": _arg("map", "valley"), "mode": "sandbox", "size": 0, "limit": 999, "reinforce": false, "armor": "none", "teams": 2, "armies": false})
+	await _wait(1.0)
+	var T = null
+	var c0: Vector3 = G.world.rally_point(0)
+	var bd = 1e9
+	for t2 in G.world.towers:
+		if t2.has("cps") and t2["cps"].size() >= 2 and G.world.tower_ok(t2):
+			var tp = Vector3(t2["x"], 0, t2["z"])
+			if G.dist2d(tp, c0) < bd:
+				bd = G.dist2d(tp, c0)
+				T = t2
+	if T == null:
+		print("SNIPETEST no tower")
+		get_tree().quit(1)
+		return
+	var tp0 = Vector3(T["x"], 0, T["z"])
+	var post0 = T["cps"][0]
+	# (--at=X,Z: the high post nearest that spot instead - a roof or an upper floor)
+	if _arg("at", "") != "":
+		var az = _arg("at", "").split(",")
+		var ap = Vector3(float(az[0]), 0, float(az[1]))
+		var bc = 1e9
+		for cp in G.world.cover:
+			if cp.upper and G.dist2d(cp.p, ap) < bc:
+				bc = G.dist2d(cp.p, ap)
+				post0 = cp
+		tp0 = Vector3(post0.p.x, 0, post0.p.z)
+	var sn = spawn_soldier(0, tp0.x + 3.0, tp0.z + 3.0, "")
+	sn.set_class("sniper")
+	var sp = spawn_soldier(0, tp0.x + 4.0, tp0.z + 3.0, "")
+	sp.set_class("spotter")
+	await _wait(0.5)
+	AI.take_post(sn, post0)
+	await _wait(20.0)
+	print("SNIPETEST tower at %s, sniper %s up %.1f m task %s, spotter %s up %.1f m task %s" % [BugBox.where(tp0), BugBox.where(sn.pos), sn.pos.y - G.world.ground_y(sn.pos.x, sn.pos.z), str(sn.task), BugBox.where(sp.pos), sp.pos.y - G.world.ground_y(sp.pos.x, sp.pos.z), str(sp.task)])
+	# the enemy: out in the open, 30 to 60 m off, walking across
+	var out = G.flat(G.world.capture - tp0).normalized()
+	var side = Vector3(out.z, 0, -out.x)
+	var e = spawn_soldier(1, tp0.x + out.x * float(_arg("dist", "40")), tp0.z + out.z * float(_arg("dist", "40")), "rifle")
+	e.order = {"mode": "move", "point": _free_spot(e.pos + side * 40.0)}
+	e.set_meta("hold_fire", 1)
+	var f0 = [sn.fired_t, sp.fired_t]
+	for k in range(12):
+		await _wait(3.0)
+		for m in [sn, sp]:
+			if is_instance_valid(m) and m.state != "dead":
+				print("SNIPETEST %2d s %s: %s" % [(k + 1) * 3, BugBox.who(m), Watch.fire_state(m)])
+		if is_instance_valid(sn) and sn.cover != null:
+			print("SNIPETEST      eye to the enemy %s, sees %s, at %s, moving to %s, decide %.1f" % ["blocked" if G.blocked(sn.head_pos(), e.chest()) else "clear", str(sn.vis_t), BugBox.where(sn.pos), str(sn.move_target), sn.decide_t])
+			print("SNIPETEST      threat %s %.0f m, fire from post %s, post in a tower %s, broken %s, waiting since %s, has_seen %s" % [str(sn.has_threat), G.dist2d(sn.threat, sn.pos), str(AI.can_fire_from(sn.cover, sn.threat)), str(sn.cover.tower != null), str(sn.broken), str(sn.get_meta("postshot", "-")), str(sn.has_seen)])
+		# what the sniper's eye and his peek over the cover meet on the way to the enemy
+		if is_instance_valid(sn) and sn.cover != null and e.state != "dead":
+			var ey: Vector3 = sn.head_pos()
+			var pe: Vector3 = AI.peek_pos(sn.cover)
+			for q in [["eye", ey], ["peek", pe]]:
+				var h = G.ray(q[1], e.chest(), G.L_WORLD)
+				var what = "clear"
+				if not h.is_empty():
+					var cc = h.collider.get_meta("col") if h.collider.has_meta("col") else null
+					what = "%s at %.1f m (%s)" % [Watch._wall_text(cc) if cc != null else str(h.collider.name), q[1].distance_to(h.position), BugBox.where(h.position)]
+				print("SNIPETEST      %s at %.2f m up (post at %.2f, he's at %.2f): %s" % [q[0], q[1].y, sn.cover.p.y, sn.pos.y, what])
+		if e.state == "dead":
+			break
+	print("SNIPETEST RESULT sniper fired %s, spotter fired %s, enemy %s" % [str(sn.fired_t > f0[0]), str(sp.fired_t > f0[1]), e.state])
 	get_tree().quit()

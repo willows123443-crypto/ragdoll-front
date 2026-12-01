@@ -4033,7 +4033,19 @@ func _tick_alive() -> void:
 					if dl[q] < dl[mi]:
 						mi = q
 				var push_l = [Vector3(-dl[0], 0, 0), Vector3(dl[1], 0, 0), Vector3(0, 0, -dl[2]), Vector3(0, 0, dl[3])][mi]
-				pos += v.global_transform.basis * push_l
+				# (along the ground only: turned through a vehicle that was tilted - on a slope, nose-down in a
+				# crater, on its side - the push had a downward part, and a man it kept overlapping was pushed
+				# a little further into the ground every step: the men found two and three metres under the
+				# road in the town and the city)
+				var pw: Vector3 = v.global_transform.basis * push_l
+				var mag = push_l.length()
+				var hl = Vector2(pw.x, pw.z).length()
+				if hl > 0.05:
+					pw = Vector3(pw.x, 0.0, pw.z) * (mag / hl)
+				else:
+					var away = G.flat(pos - v.pos)
+					pw = (away.normalized() if away.length() > 0.01 else Vector3(1, 0, 0)) * mag
+				pos += pw
 		var bnd: Rect2 = G.world.bounds
 		pos.x = clampf(pos.x, bnd.position.x, bnd.end.x)
 		pos.z = clampf(pos.z, bnd.position.y, bnd.end.y)

@@ -69,15 +69,25 @@ jobs:
       - name: Long soak
         run: |
           SECS="${{ github.event.inputs.secs || '660' }}"
-          timeout 14400 ~/godot-bin/godot --headless --path . --fixed-fps 60 -- --soak --secs=$SECS > soak.log 2>&1 || echo "EXIT CODE $?" >> soak.log
+          timeout 14400 ~/godot-bin/godot --headless --path . --fixed-fps 60 -- --soak --secs=$SECS --replays=$GITHUB_WORKSPACE/replays > soak.log 2>&1 || echo "EXIT CODE $?" >> soak.log
           grep -E "^SOAK|^     " soak.log || tail -40 soak.log
 
       - name: Long monkey
         run: |
           MINS="${{ github.event.inputs.mins || '20' }}"
           SEED=$(date -u +%j)
-          timeout 3600 ~/godot-bin/godot --headless --path . --fixed-fps 60 -- --monkey --mins=$MINS --seed=$SEED --quiet > monkey.log 2>&1 || echo "EXIT CODE $?" >> monkey.log
+          timeout 3600 ~/godot-bin/godot --headless --path . --fixed-fps 60 -- --monkey --mins=$MINS --seed=$SEED --quiet --replays=$GITHUB_WORKSPACE/replays > monkey.log 2>&1 || echo "EXIT CODE $?" >> monkey.log
           grep -E "^MONKEY" monkey.log || tail -40 monkey.log
+
+      # (each finding saved as the battle before and when it was found, to load and watch: --replay=FILE)
+      - name: Keep the replays
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: replays
+          path: replays/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Post the findings
         if: always()

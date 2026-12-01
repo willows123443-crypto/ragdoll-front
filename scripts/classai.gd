@@ -558,6 +558,10 @@ static func _rifle_grenade(s, known: bool, threat: Vector3) -> void:
 	# (and a clear way out for it: nothing solid in the first six metres of its climb)
 	if G.blocked(s.head_pos() + Vector3(0, 0.1, 0), s.head_pos() + to3 * 6.0 + Vector3(0, 2.0, 0)):
 		return
+	# (and nobody of his own where its arc really comes down, short of the target on a wall or a roof edge)
+	var lands = Combat.gl_impact(s, s.head_pos() + Vector3(0, 0.1, 0), p)
+	if Combat.friend_near(s, lands, 9.0) != null:
+		return
 	s.aim_yaw = atan2(p.x - s.pos.x, p.z - s.pos.z)
 	Combat.launch_rifle_grenade(s, s.head_pos() + Vector3(0, 0.1, 0), p + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)))
 	s.rgren -= 1

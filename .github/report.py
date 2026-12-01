@@ -8,7 +8,7 @@ def read(p):
     except OSError:
         return ""
 
-logs = {"import": read("import.log"), "test": read("test.log"), "soak": read("soak.log"), "monkey": read("monkey.log"), "export": read("export.log")}
+logs = {"import": read("import.log"), "test": read("test.log"), "soak": read("soak.log"), "monkey": read("monkey.log"), "playtest": read("playtest.log"), "export": read("export.log")}
 errors = []
 seen = set()
 for name, text in logs.items():
@@ -39,6 +39,12 @@ body.append("- Published: **%s**" % ("yes" if gate == "" and os.path.exists("gat
 monkey = [l for l in logs["monkey"].splitlines() if l.startswith("MONKEY")]
 if monkey:
     body.append("- Monkey test: **%s**" % monkey[-1].replace("MONKEY RESULT: ", ""))
+playt = [l for l in logs["playtest"].splitlines() if l.startswith("PLAYTEST")]
+if playt:
+    body.append("- Player test: **%s**" % playt[-1].replace("PLAYTEST RESULT: ", ""))
+    fails = [l for l in playt if "FAILED" in l]
+    for l in fails:
+        body.append("  - " + l.replace("PLAYTEST ", "").strip())
 soak = [l for l in logs["soak"].splitlines() if l.startswith("SOAK") or l.startswith("     ")]
 if soak:
     body += ["", "Soak test (short battles with the watchdogs on):", "```", *soak[:60], "```"]

@@ -13,16 +13,22 @@ extends RefCounted
 #                      a metre in a minute and isn't tearing at anything or waiting where it was told
 #   on its side        a vehicle lying on its side or its roof for 6 s
 #   firing at a wall   a man whose rounds hit a wall or floor within 3 m of his muzzle 15 times in 10 s
-#   vehicle stuck      a driven vehicle with somewhere to go that has moved less than a metre in 20 s
+#   vehicle stuck      a driven vehicle trying to get somewhere that has moved less than a metre in 20 s
 #   idle in a fight    a man with a gun and rounds who has seen the enemy in the last 5 s, within
 #                      60 m, and hasn't fired or moved for two minutes
 #   killed by his own  a man killed by his own side (each one counted)
 #   wave never ends    a horde wave that has gone on for ten minutes
+#   slow               under 30 frames a second for 4 s running (in a test with no window, the battle
+#                      itself taking over 30 ms a step), with what was on the field and on screen
 #   lifted out of the ground   a man on his feet found more than a metre under the ground and put back
 #                      on top by his own check (it says what was around him, to find out how he got there)
 # A unit is counted for a kind of finding once in two minutes, however long it stays that way.
+#
+# Replays: with --replays=DIR (the soak, the monkey, the nightly test) each finding also saves the battle
+# twice - as it was 20 to 40 s before, and as it is now - with a note of what was found, so the bug can be
+# loaded and watched happening (--replay=FILE). Two of each kind and 24 in all, per run.
 
-const KINDS = ["bad position", "under the ground", "in a wall", "stuck", "outside his house", "the dead stuck", "on its side", "firing at a wall", "vehicle stuck", "idle in a fight", "killed by his own", "wave never ends", "lifted out of the ground"]
+const KINDS = ["bad position", "under the ground", "in a wall", "stuck", "outside his house", "the dead stuck", "on its side", "firing at a wall", "vehicle stuck", "idle in a fight", "killed by his own", "wave never ends", "lifted out of the ground", "slow"]
 # the ones that fail the build (the rest are counted and shown)
 const FATAL = ["bad position", "under the ground"]
 
@@ -36,6 +42,12 @@ static var _wall_hits = {}   # instance id -> [times his rounds hit a wall at hi
 static var _vtrack = {}      # vehicle instance id -> [position, when it was there]
 static var _tk_n = 0         # how many of the friendly-fire deaths have been looked at
 static var _wave = [-1, 0.0] # the horde wave, and when it began
+static var replay_dir = ""   # where findings are saved as battles to watch again ("" = not saved)
+static var verbose = false   # print each finding as it's found (--replay)
+static var _snaps = []       # [when, the battle as it was], the last two, 20 s apart
+static var _snap_t = -99.0
+static var _saved = {}       # kind -> how many saved this run
+static var _saved_n = 0
 
 static func reset() -> void:
 	counts = {}
@@ -47,6 +59,8 @@ static func reset() -> void:
 	_vtrack = {}
 	_tk_n = Stats.tk_log.size()
 	_wave = [-1, 0.0]
+	_snaps = []
+	_snap_t = -99.0
 	_t = 0.0
 
 # called by a man's own check when it finds him under the ground, before it puts him back on top
@@ -94,6 +108,41 @@ static func _found(kind: String, uid: int, text: String) -> void:
 	if examples[kind].size() < 4:
 		examples[kind].append("%s %s" % [BugBox.clock(G.sim_time), text])
 	BugBox.note("watch", "%s: %s" % [kind, text])
+	if verbose:
+		print("WATCH %s %s: %s" % [BugBox.clock(G.sim_time), kind, text])
+	if replay_dir != "":
+		_save_replay(kind, text)
+
+static func _write(path: String, d) -> void:
+	var f = FileAccess.open(path, FileAccess.WRITE)
+	if f != null:
+		f.store_var(d)
+		f.close()
+
+static func _save_replay(kind: String, text: String) -> void:
+	if int(_saved.get(kind, 0)) >= 2 or _saved_n >= 24 or Scenario.can_save() != "":
+		return
+	_saved[kind] = int(_saved.get(kind, 0)) + 1
+	_saved_n += 1
+	DirAccess.make_dir_recursive_absolute(replay_dir)
+	# (the soak and the monkey save into the same folder: each run's files carry its own number)
+	var base = "%s/%d_%02d_%s_%s_%s" % [replay_dir, OS.get_process_id(), _saved_n, kind.replace(" ", "-"), G.map_id, G.mode]
+	var note = "%s %s on %s (%s)\n%s\n" % [BugBox.clock(G.sim_time), kind, G.map_id, G.mode, text]
+	if not _snaps.is_empty():
+		var old = _snaps[0]
+		var d0: Dictionary = old[1]
+		d0["name"] = "%s, %.0f s before" % [kind, G.sim_time - float(old[0])]
+		_write(base + "_before.save", d0)
+		note += "before.save: the battle %.0f s before it was found\n" % (G.sim_time - float(old[0]))
+	var d = Scenario.capture_battle()
+	d["name"] = kind + ", when found"
+	d["when"] = Time.get_unix_time_from_system()
+	_write(base + "_now.save", d)
+	note += "now.save: the battle when it was found\nwatch it: godot --path . -- --replay=FILE [--secs=60] [--shots=DIR --look=X,Z]\n"
+	var f = FileAccess.open(base + ".txt", FileAccess.WRITE)
+	if f != null:
+		f.store_string(note)
+		f.close()
 
 # how many checks running a thing has been true (cleared when it isn't)
 static func _run(kind: String, uid: int, on: bool) -> int:
@@ -137,6 +186,14 @@ static func step(dt: float) -> void:
 	if not G.started or G.attract or G.world == null:
 		return
 	_t += dt
+	# (the battle as it was, kept for the replays)
+	if replay_dir != "" and G.sim_time - _snap_t >= 20.0 and Scenario.can_save() == "":
+		_snap_t = G.sim_time
+		var d = Scenario.capture_battle()
+		d["when"] = Time.get_unix_time_from_system()
+		_snaps.append([G.sim_time, d])
+		if _snaps.size() > 2:
+			_snaps.pop_front()
 	if _t < 2.0:
 		return
 	_t = 0.0
@@ -182,7 +239,7 @@ static func step(dt: float) -> void:
 		if not s.is_player and not s.broken and tg2 != null and is_instance_valid(tg2) and tg2.state != "dead" and tg2.team != s.team \
 				and now - float(s.seen_t) < 5.0 and G.dist2d(tg2.pos, p) < 60.0 and now - float(s.fired_t) > 120.0 and still > 120.0 \
 				and s.cls != "medic" and (int(s.mag) > 0 or int(s.reserve) > 0) and s.wid != "" and s.wid != "none":
-			_found("idle in a fight", uid, "%s at %s, %s in sight %.0f m off, hasn't fired in %.0f s, still for %.0f s" % [BugBox.who(s), BugBox.where(p), BugBox.who(tg2), G.dist2d(tg2.pos, p), now - float(s.fired_t), still])
+			_found("idle in a fight", uid, "%s at %s, %s in sight %.0f m off, hasn't fired in %.0f s, still for %.0f s; %s" % [BugBox.who(s), BugBox.where(p), BugBox.who(tg2), G.dist2d(tg2.pos, p), now - float(s.fired_t), still, fire_state(s)])
 		var o = s.order
 		if s.is_player or o == null or not (o is Dictionary):
 			continue
@@ -201,6 +258,12 @@ static func step(dt: float) -> void:
 			if is_instance_valid(s) and _track.has(s.get_instance_id()):
 				keep[s.get_instance_id()] = _track[s.get_instance_id()]
 		_track = keep
+	# slow
+	var fps = Engine.get_frames_per_second()
+	var headless = DisplayServer.get_name() == "headless"
+	var slow_now = (float(G.main.sim_ms) > 30.0) if headless else (fps > 0 and fps < 30 and DisplayServer.window_is_focused())
+	if _run("slow", 3000000, slow_now) >= 2:
+		_found("slow", 3000000, _slow_text(fps, headless))
 	# killed by his own side
 	while _tk_n < Stats.tk_log.size():
 		_tk_n += 1
@@ -222,9 +285,11 @@ static func step(dt: float) -> void:
 			_vtrack[vid] = [vp, now]
 			vt = _vtrack[vid]
 		var drv = v.driver()
-		var going = not v.path.is_empty() and G.dist2d(v.goal, vp) > 6.0
+		# (only when it's trying to drive: parked in its bay, waiting for the infantry before a built-up street,
+		# holding at its stand-off, unloading - those set why to "w1".."w12" or "convoy" and are meant)
+		var going = str(v.why) == "drive" and not v.path.is_empty() and G.dist2d(v.goal, vp) > 6.0
 		if going and drv != null and is_instance_valid(drv) and not drv.is_player and now - float(vt[1]) > 20.0:
-			_found("vehicle stuck", vid, "%s at %s, going to %s (%.0f m off), still for %.0f s" % [str(v.spec.get("name", "vehicle")), BugBox.where(vp), BugBox.where(v.goal), G.dist2d(v.goal, vp), now - float(vt[1])])
+			_found("vehicle stuck", vid, "%s at %s, going to %s (%.0f m off), still for %.0f s; %s" % [str(v.spec.get("name", "vehicle")), BugBox.where(vp), BugBox.where(v.goal), G.dist2d(v.goal, vp), now - float(vt[1]), _veh_why(v)])
 		var up: Vector3 = v.global_transform.basis.y
 		if _run("on its side", v.get_instance_id(), up.y < 0.35) >= 3:
 			_found("on its side", v.get_instance_id(), "%s at %s" % [str(v.spec.get("name", "vehicle")), BugBox.where(v.global_position)])
@@ -255,4 +320,64 @@ static func _under_why(s) -> String:
 			cs.append(_wall_text(c))
 	if not cs.is_empty():
 		out += "; blocks at his height: " + ", ".join(cs.slice(0, 3))
+	return out
+
+# what a stuck vehicle was doing, for the report
+static func _veh_why(v) -> String:
+	var mis = "-"
+	if v.mission != null:
+		mis = "%s stage %s wait %.1f" % [str(v.mission.get("type", "")), str(v.mission.get("stage", -1)), float(v.mission.get("wait", 0.0))]
+	var near = []
+	for o in G.vehicles:
+		if o != v and is_instance_valid(o) and G.dist2d(o.pos, v.pos) < 10.0:
+			near.append("%s%s %.0f m" % [str(o.kind), " (wreck)" if o.dead else "", G.dist2d(o.pos, v.pos)])
+	var front = 0
+	for sx in G.soldiers:
+		if is_instance_valid(sx) and sx.state == "alive" and sx.vehicle == null and G.dist2d(sx.pos, v.pos + v.forward() * 4.0) < 4.0:
+			front += 1
+	return "why '%s', mission %s, ordered %s, path %d/%d, speed %.2f, yielding %.1f, reversing %.1f, tries %d, detour %s, on road %s, in a building %s, men in front %d, near %s" % [
+		str(v.why), mis, str(v.cmd != null), int(v.path_i), v.path.size(), float(v.speed), float(v.yield_t), float(v.reverse_t), int(v.stuck_n), str(v.detour != null),
+		str(G.world.on_road(v.pos.x, v.pos.z)), str(G.world.inside_any(v.pos.x, v.pos.z, 1.0)), front, ", ".join(near) if not near.is_empty() else "nothing"]
+
+# why a man isn't firing, in one line (the idle watchdog and --replay --follow)
+static func fire_state(fol) -> String:
+	var tg = fol.target
+	var tgs = "none"
+	if tg != null and is_instance_valid(tg):
+		tgs = "%s %.0f m, seen %.1f s ago, line %s" % [BugBox.who(tg), fol.pos.distance_to(tg.pos), G.sim_time - float(fol.seen_t), "blocked" if G.blocked(fol.head_pos(), tg.chest()) else "clear"]
+	var cv = "-"
+	if fol.cover != null:
+		cv = "%s%s" % [str(fol.cover.type), " upper" if fol.cover.upper else ""]
+	return "target %s | task %s, state %s, burst %d, burst_cd %.1f, fire_cd %.1f, reload %.1f, mag %d+%d | in cover %s (%s), peek %s, force %s, crouch %.1f, prone %s | gun blocked %s, block %.1f, hold fire %s, squad holding %s | up a tower %s, post %s, order %s, weapon %s" % [
+		tgs, str(fol.task), fol.state, fol.burst, fol.burst_cd, fol.fire_cd, fol.reload_t, fol.mag, fol.reserve,
+		str(fol.in_cover), cv, str(fol.peek_vis), str(fol.force_peek), fol.crouch, str(fol.prone),
+		str(fol.gun_blocked), fol.block_t, str(fol.get_meta("hold_fire", 0)), str(fol.squad != null and (fol.squad.get("dig", false) or (fol.squad.get("cmd") != null and str(fol.squad["cmd"].get("job", "")) == "defend"))),
+		str(fol.tower != null), str(fol.cover != null and fol.cover.upper), str(fol.order.get("mode", "")) if fol.order is Dictionary else "-", str(fol.wid)]
+
+static func _slow_text(fps: float, headless: bool) -> String:
+	var alive = 0
+	var down = 0
+	var dead = 0
+	var zed = 0
+	for sx in G.soldiers:
+		if not is_instance_valid(sx):
+			continue
+		if sx.state == "dead":
+			dead += 1
+		elif sx.state == "alive":
+			alive += 1
+			if sx.zombie:
+				zed += 1
+		else:
+			down += 1
+	var vl = 0
+	for v in G.vehicles:
+		if is_instance_valid(v) and not v.dead:
+			vl += 1
+	var out = "%s%.1f ms a step of the battle (%s a second) | men on their feet %d (the dead %d), down %d, bodies %d, vehicles %d (%d in all), rockets and shells in the air %d" % [
+		"" if headless else "%.0f frames a second, " % fps, float(G.main.sim_ms), "30" if G.main.half_rate else "60", alive, zed, down, dead, vl, G.vehicles.size(), Combat.rockets.size()]
+	if not headless:
+		out += " | draw calls %d, objects %d, video memory %.0f MB, frame %.1f ms, physics %.1f ms" % [
+			int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
+			Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0]
 	return out

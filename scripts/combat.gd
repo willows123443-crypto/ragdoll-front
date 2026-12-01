@@ -864,6 +864,17 @@ static func throw_grenade(s, target: Vector3, type: String, cook: float = 0.0) -
 		if not G.ray(chest, chest + d0 * 1.8 + Vector3(0, 0.45, 0), G.L_WORLD).is_empty():
 			s.nade_cd = maxf(s.nade_cd, 3.0)
 			return
+		# (nor with something in the way of the throw: a frag that clips a wall or a window frame on the
+		# way up or the way down drops short, among the men he threw it from - two men were killed 2 and
+		# 5 m from the man who threw it)
+		if type == "frag" and G.dist2d(s.pos, target) > 5.0:
+			var apex = (chest + target) * 0.5 + Vector3(0, clampf(G.dist2d(s.pos, target) * 0.22, 1.2, 5.0), 0)
+			if not G.ray(chest, apex, G.L_WORLD).is_empty() or not G.ray(apex, target + Vector3(0, 0.6, 0), G.L_WORLD).is_empty():
+				# (a straight clear line - in through a window or a door - is thrown flat and gets there)
+				if not G.ray(s.head_pos(), target + Vector3(0, 0.4, 0), G.L_WORLD, s.rids).is_empty():
+					s.nade_cd = maxf(s.nade_cd, 3.0)
+					held_n += 1
+					return
 		if s.has_meta("throw_pending") and s.throw_t > 0.0:
 			return          # one in the hand already
 		# (not where his own side is standing: in a horde battle fifteen of forty-seven dead were killed
@@ -909,7 +920,7 @@ static func release_throw(s) -> void:
 	if s.state != "alive":
 		return
 	# (a second look as it leaves his hand: the men he's throwing past have had a second and more to move)
-	if pend[1] == "frag" and not s.is_player and friend_near(s, pend[0], 10.0 if G.mode == "horde" else 5.5) != null:
+	if pend[1] == "frag" and not s.is_player and friend_near(s, pend[0], 10.0 if G.mode == "horde" else 6.5) != null:
 		s.nade_cd = maxf(s.nade_cd, 4.0)
 		s.throw_t = 0.0
 		held_n += 1
@@ -1160,6 +1171,32 @@ static func _marker_popped(at: Vector3, owner_s) -> void:
 		ClassAI.call_artillery(best, at)
 	elif owner_s == G.player:
 		G.ui.message("No radio to call in the marker: get the set off the radioman")
+
+# where a rifle grenade fired at target would really come down: its arc stepped through until it meets
+# the ground, a wall, a man or a vehicle (for the check for our own men round where it bursts)
+static func gl_impact(s, origin: Vector3, target: Vector3) -> Vector3:
+	var speed = 46.0
+	var d = G.dist2d(target, origin)
+	var dy = target.y - origin.y
+	var g = -G.GRAV
+	var v2 = speed * speed
+	var disc = v2 * v2 - g * (g * d * d + 2.0 * dy * v2)
+	var ang = 0.6
+	if disc > 0.0:
+		ang = atan2(v2 - sqrt(disc), g * d)
+	var flat = G.flat(target - origin).normalized()
+	var v: Vector3 = (flat * cos(ang) + Vector3(0, sin(ang), 0)).normalized() * speed
+	var p = origin
+	var ex: Array = s.rids if s != null else []
+	for k in range(60):
+		var dt = 0.05
+		var q = p + v * dt
+		v.y += G.GRAV * dt
+		var h = G.ray(p, q, G.L_WORLD | G.L_BODY | G.L_VEH, ex)
+		if not h.is_empty():
+			return h.position
+		p = q
+	return target
 
 # rifle grenades: a lobbed round on a ballistic arc, solved for the distance to the target
 static func launch_rifle_grenade(s, origin: Vector3, target: Vector3) -> void:

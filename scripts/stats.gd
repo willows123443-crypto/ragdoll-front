@@ -57,6 +57,13 @@ static func killed(victim, attacker, head: bool) -> void:
 			# (how it happened, for the tests)
 			if not attacker.zombie:
 				var how = "%s, %s, %d m" % [cause, attacker.wid, int(attacker.pos.distance_to(victim.pos))]
+				# (for the watchdog: what fired it, and where it went off)
+				if attacker.vehicle != null and is_instance_valid(attacker.vehicle):
+					how += ", fired from a %s" % str(attacker.vehicle.kind)
+				if cause != "shot" and G.sim_time - float(Combat.last_boom["t"]) < 0.5:
+					var bp: Vector3 = Combat.last_boom["p"]
+					how += ", the blast %.0f m from him and %.0f m from the one who fired it" % [bp.distance_to(victim.pos), bp.distance_to(attacker.pos)]
+				how += ", at %s" % BugBox.where(victim.pos)
 				if attacker == victim:
 					how = cause + ", his own"
 				tk_log.append(how)

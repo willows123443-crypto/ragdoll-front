@@ -861,7 +861,12 @@ func _weapons(dt: float) -> void:
 		return
 	var dir = (want - muzzle()).normalized()
 	if not controller.is_player:
-		if AI.friendly_in_line(controller, muzzle(), dir, muzzle().distance_to(want)) != null:
+		# (along where the barrel really points, and along where it's meant to: the turret can still be a
+		# couple of degrees off when it fires, and a shell aimed past our men at 140 m went into one of them
+		# standing a metre and a half off the line at 39 m)
+		if AI.friendly_in_line(controller, muzzle(), _gun_dir(), muzzle().distance_to(want), ((4.5 if kind == "armoredcar" else (15.0 if heavy else 11.5)) if use_cannon else -1.0)) != null:
+			return
+		if AI.friendly_in_line(controller, muzzle(), dir, muzzle().distance_to(want), ((4.5 if kind == "armoredcar" else (15.0 if heavy else 11.5)) if use_cannon else -1.0)) != null:
 			return
 	if use_cannon and kind == "armoredcar":
 		if cannon_cd <= 0.0:
@@ -948,7 +953,7 @@ func _atgun(g, dt: float, want, shoot: bool) -> void:
 	_apply_turret()
 	if not shoot or absf(speed) > 0.3 or cannon_cd > 0.0 or atload_t > 0.0 or absf(wrapf(ty - turret_yaw, -PI, PI)) > 0.05:
 		return
-	if not g.is_player and AI.friendly_in_line(g, muzzle(), (want - muzzle()).normalized(), muzzle().distance_to(want)) != null:
+	if not g.is_player and (AI.friendly_in_line(g, muzzle(), (want - muzzle()).normalized(), muzzle().distance_to(want), 9.0) != null or AI.friendly_in_line(g, muzzle(), _gun_dir(), muzzle().distance_to(want), 9.0) != null):
 		return      # one of ours in the way
 	set_meta("fire_t", G.sim_time)
 	# the breech opens, the case is thrown out, and the next round has to be fetched and rammed home
@@ -2630,8 +2635,10 @@ func _arc_drive(aim: Vector3, final: Vector3, dt: float) -> Array:
 			# until there is
 			best = rev_cd
 			bs = rev_best
-		elif best == null and (queued or arc_block < 0.7):
+		elif best == null and (queued or arc_block < 0.7) and arc_block < 3.0:
 			pass      # held up behind our own (or only just stopped): wait a moment, don't back away and come again
+		# (but not for ever: men standing about the HQ counted as traffic that would clear, and lorries
+		# and jeeps sat nose-in against the buildings there for minutes with room to back out behind them)
 		elif rev_ok and (best == null or ((fwd_best < -1.5 or tight) and rev_best > fwd_best + 1.0 and absf(speed) < 3.5)):
 			best = rev_cd
 			bs = rev_best

@@ -890,6 +890,13 @@ static func throw_grenade(s, target: Vector3, type: String, cook: float = 0.0) -
 				if o.zombie and o.state != "dead" and G.dist2d(o.pos, s.pos) < 7.0 and absf(o.pos.y - s.pos.y) < 2.5:
 					crowded = true
 					break
+		# (a satchel or a sticky bomb is a far bigger bang - a satchel's reaches 14 m - and engineers were
+		# throwing them at vehicles and nests with their own men round the target: the long test counted
+		# men killed 3 to 8 m from one)
+		if type in ["satchel", "sticky"] and friend_near(s, target, 12.0 if type == "satchel" else 7.0) != null:
+			s.nade_cd = maxf(s.nade_cd, 3.0)
+			held_n += 1
+			return
 		if type == "frag" and (crowded or friend_near(s, target, 12.0 if G.mode == "horde" else 7.0) != null or (G.mode == "horde" and not s.is_player and G.dist2d(s.pos, target) < 14.0)):
 			s.nade_cd = maxf(s.nade_cd, 4.0)
 			held_n += 1
@@ -920,7 +927,7 @@ static func release_throw(s) -> void:
 	if s.state != "alive":
 		return
 	# (a second look as it leaves his hand: the men he's throwing past have had a second and more to move)
-	if pend[1] == "frag" and not s.is_player and friend_near(s, pend[0], 10.0 if G.mode == "horde" else 6.5) != null:
+	if pend[1] in ["frag", "satchel", "sticky"] and not s.is_player and friend_near(s, pend[0], (10.0 if G.mode == "horde" else 6.5) if pend[1] == "frag" else (12.0 if pend[1] == "satchel" else 7.0)) != null:
 		s.nade_cd = maxf(s.nade_cd, 4.0)
 		s.throw_t = 0.0
 		held_n += 1

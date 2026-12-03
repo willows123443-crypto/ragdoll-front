@@ -2369,13 +2369,28 @@ func _arc_wrap(aim: Vector3, final: Vector3, dt: float) -> Array:
 	prog_t += dt
 	if prog_t > 10.0:
 		prog_t = 0.0
-		if G.dist2d(pos, prog_p) < minf(3.0, spec["speed"] * 1.2) and why == "drive" and G.dist2d(goal, pos) > 12.0 and odo - odo_p < 30.0:
+		var moved_little = G.dist2d(pos, prog_p) < minf(3.0, spec["speed"] * 1.2) and why == "drive" and G.dist2d(goal, pos) > 12.0
+		if moved_little and odo - odo_p < 30.0:
 			StuckLog.vehicle(self)
 			_unwedge()
 			_plan_detour()
+			dither_n = 0
+		elif moved_little:
+			# (going back and forth in the same few metres - a jeep, a half-track and a tank in a knot, each
+			# backing and filling for the others - has the wheels turning, so the check above let it be:
+			# twice running, it's stuck all the same)
+			dither_n += 1
+			if dither_n >= 2:
+				dither_n = 0
+				StuckLog.vehicle(self)
+				_unwedge()
+				_plan_detour()
+		else:
+			dither_n = 0
 		prog_p = pos
 		odo_p = odo
 	return r
+var dither_n = 0
 var arc_pick: Array = [0.0, 0.0]
 var brake_hard = false     # every way on is shut and it's still rolling: stand on the brake
 var arc_block = 0.0        # how long every way forward has been shut

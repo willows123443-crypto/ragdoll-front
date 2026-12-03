@@ -358,7 +358,15 @@ static func tank_infantry() -> void:
 		# not hit hard in the last few seconds? then it can afford to wait for them
 		if near_d > 16.0:
 			var waited: float = v.get_meta("inf_waited", 0.0)
-			if waited < 14.0:
+			# (and not more than 25 s in any two minutes, all told: the count above goes back down each
+			# time the infantry come within 16 m, and a half-track outside the Ministry waited for them
+			# to come out of it - they never did - for as long as the battle lasted)
+			var bud: Array = v.get_meta("inf_budget", [now, 0.0])
+			if now - float(bud[0]) > 120.0:
+				bud = [now, 0.0]
+			if waited < 14.0 and float(bud[1]) < 25.0:
+				bud[1] = float(bud[1]) + 1.0
+				v.set_meta("inf_budget", bud)
 				v.set_meta("inf_wait", now + 1.3)
 				v.set_meta("inf_waited", waited + 1.0)
 				if now - float(v.get_meta("inf_said", -99.0)) > 25.0:

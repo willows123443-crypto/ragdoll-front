@@ -10,6 +10,7 @@ def read(p):
 
 soak = read("soak.log")
 monkey = read("monkey.log")
+fuzz = read("fuzz.log")
 sha = os.popen("git log -1 --pretty=%h").read().strip()
 day = datetime.datetime.utcnow().strftime("%a %d %b %Y")
 
@@ -21,17 +22,18 @@ def result(text, name):
 
 # the findings: each different script error once, and each watchdog finding
 errs = {}
-for ln in (soak + "\n" + monkey).splitlines():
+for ln in (soak + "\n" + monkey + "\n" + fuzz).splitlines():
     if "SCRIPT ERROR" in ln or ln.startswith("MONKEY error"):
         key = re.sub(r"\d+\.\d+", "#", ln.strip())[:220]
         errs[key] = errs.get(key, 0) + 1
-watch = [l.strip() for l in soak.splitlines() if l.startswith("     ")]
-battles = [l for l in soak.splitlines() if l.startswith("SOAK ") and "RESULT" not in l]
+watch = [l.strip() for l in (soak + "\n" + fuzz).splitlines() if l.startswith("     ") and not l.strip().startswith("error")]
+battles = [l for l in soak.splitlines() if l.startswith("SOAK ") and "RESULT" not in l] + [l for l in fuzz.splitlines() if l.startswith("FUZZ ") and "RESULT" not in l]
 mtot = [l for l in monkey.splitlines() if l.startswith("MONKEY totals")]
 
 body = ["### %s, build `%s`" % (day, sha), ""]
 body.append("- Long soak: **%s**" % result(soak, "SOAK"))
 body.append("- Monkey: **%s**" % result(monkey, "MONKEY"))
+body.append("- Random battles: **%s**" % result(fuzz, "FUZZ"))
 if mtot:
     body.append("- " + mtot[-1].replace("MONKEY totals: ", "Monkey did: "))
 body.append("")
@@ -42,7 +44,7 @@ if errs:
     body.append("")
 if watch:
     body.append("**Watchdogs**")
-    for w in watch[:25]:
+    for w in watch[:40]:
         body.append("- " + w)
     body.append("")
 if not errs and not watch:

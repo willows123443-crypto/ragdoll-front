@@ -939,7 +939,7 @@ static func follow_route(s) -> void:
 		if R["i"] >= R["pts"].size():
 			s.route = null
 			s.want = Vector3.ZERO
-			if s.task == "post":
+			if s.task == "post" and s.cover != null:
 				s.in_cover = true
 				s.cover_time = 0.0
 			else:
@@ -1280,6 +1280,11 @@ static func ambush_hold(s, tgt) -> bool:
 # someone cut off pulls back to his mates, a handful facing a crowd falls back to better cover,
 # the badly hurt get out of the line, and nobody stands in the open in front of an enemy tank
 static func _initiative(s, known: bool, threat: Vector3, dT: float) -> bool:
+	# (a man moving back to the others or out of a tank's sight who has stopped - got there, or found no
+	# way - is done with it: a rifleman in the tank factory was left "regrouping" on the spot for three
+	# minutes with the dead in plain sight 50 m off, and never fired)
+	if s.task in ["regroup", "withdraw"] and s.move_target == null and s.route == null and not s.in_cover:
+		s.task = null
 	if s.zombie or s.task in ["medic", "resupply", "regroup", "withdraw", "sapper", "post"] and s.move_target != null:
 		return false
 	if not known or dT > 70.0:
@@ -1419,15 +1424,19 @@ static func decide(s) -> void:
 		# the way - stops there and holds where he is; one further off is sent to the nearest spot to it
 		# that he can stand on)
 		var fd = G.dist2d(s.pos, s.order["point"]) + absf(s.order["point"].y - s.pos.y)
-		if fd < float(s.get_meta("fb_best", 1e9)) - 0.5 or not is_same(s.get_meta("fb_ord", null), s.order):
+		if fd < float(s.get_meta("fb_best", 1e9)) - 0.5 or not s.has_meta("fb_ord") or not is_same(s.get_meta("fb_ord"), s.order):
 			s.set_meta("fb_best", fd)
 			s.set_meta("fb_t", G.sim_time)
 			s.set_meta("fb_ord", s.order)
 		elif G.sim_time - float(s.get_meta("fb_t", G.sim_time)) > 20.0:
 			s.set_meta("fb_t", G.sim_time)
 			var fp: Vector3 = s.order["point"]
-			if fd < 8.0 and absf(fp.y - s.pos.y) < 1.6:
-				BugBox.note("unstick", "%s %.1f m short of where he was sent to fall back to: holds where he is" % [BugBox.who(s), fd])
+			# (or on another floor of the building he can't get to - the stairs barricaded, or the way down
+			# shut - which kept men in the Ministry standing at the top or the foot of the stairs: he holds
+			# the floor he's on)
+			var other_floor = absf(fp.y - s.pos.y) >= 1.6 and Levels.on and Levels.inside(s.pos, 1.0)
+			if (fd < 8.0 and absf(fp.y - s.pos.y) < 1.6) or other_floor:
+				BugBox.note("unstick", "%s %.1f m short of where he was sent to fall back to%s: holds where he is" % [BugBox.who(s), fd, " on another floor" if other_floor else ""])
 				s.order["point"] = s.pos
 				stop_move(s)
 				s.task = null
@@ -1515,6 +1524,17 @@ static func decide(s) -> void:
 		# (a body he was heading for may have been cleared away: asking a freed thing what it is fails)
 		if s.supply_target == null or (typeof(s.supply_target) == TYPE_OBJECT and (not is_instance_valid(s.supply_target) or s.supply_target.reserve + s.supply_target.mag <= 0)):
 			s.task = null
+		# (and not for ever: a man on the Ministry's second floor sent for the rounds on a body on the
+		# floor below, or one he couldn't get a way to, stood there with "resupply" for minutes - with the
+		# dead in sight and six rounds left - and never fired; 45 s, or no way there, and he gives it up)
+		elif G.sim_time - float(s.get_meta("rs_t", G.sim_time)) > 45.0 or (s.move_target == null and s.route == null and G.sim_time - float(s.get_meta("rs_t", G.sim_time)) > 3.0 \
+				and G.dist2d(s.supply_target.pos if typeof(s.supply_target) == TYPE_OBJECT else s.supply_target["p"], s.pos) > 2.8):
+			BugBox.note("unstick", "%s gives up going for ammo" % BugBox.who(s))
+			if typeof(s.supply_target) == TYPE_OBJECT and is_instance_valid(s.supply_target):
+				s.set_meta("rs_ban", [s.supply_target.get_instance_id(), G.sim_time + 60.0])
+			s.task = null
+			s.supply_target = null
+			s.remove_meta("rs_t")
 		else:
 			return
 	# completely dry, or there's armour about and a dead man's rocket launcher lying close: go and take his weapon
@@ -1527,18 +1547,20 @@ static func decide(s) -> void:
 					continue
 				if not dry and not o.W["rocket"]:
 					continue
-				if G.dist2d(o.pos, s.pos) < (22.0 if dry else 15.0):
+				if G.dist2d(o.pos, s.pos) < (22.0 if dry else 15.0) and absf(o.pos.y - s.pos.y) < 1.6 and not _rs_banned(s, o):
 					release_cover(s)
 					s.supply_target = o
 					s.task = "resupply"
+					s.set_meta("rs_t", G.sim_time)
 					go_to(s, o.pos, 5.0)
 					return
 	if s.ammo_frac() < 0.7 and s.vis_t == null and s.task != "resupply":
 		for o in G.soldiers:
-			if o.state == "dead" and not o.zombie and o.reserve > 0 and G.dist2d(o.pos, s.pos) < 9.0:
+			if o.state == "dead" and not o.zombie and o.reserve > 0 and G.dist2d(o.pos, s.pos) < 9.0 and absf(o.pos.y - s.pos.y) < 1.6 and not _rs_banned(s, o):
 				release_cover(s)
 				s.supply_target = o
 				s.task = "resupply"
+				s.set_meta("rs_t", G.sim_time)
 				go_to(s, o.pos, 4.0)
 				return
 	if s.ammo_frac() < 0.4 and (s.vis_t == null or s.mag == 0):
@@ -1547,6 +1569,7 @@ static func decide(s) -> void:
 			release_cover(s)
 			s.supply_target = src
 			s.task = "resupply"
+			s.set_meta("rs_t", G.sim_time)
 			go_to(s, src.pos if src is Object else src["p"], 4.8)
 			G.fx.callout(s, G.pick(["I need ammo!", "Running low, going for ammo!", "Out of mags!"]))
 			return
@@ -2837,7 +2860,10 @@ static func aim_and_fire(s) -> void:
 							_step_for_shot(s, point, dir)
 						if s.block_t > 2.5 and s.in_cover:
 							s.block_t = 0.0
-							s.cover.ban = G.sim_time + 10.0
+							# (in cover with no cover point - a hole he dug, a wreck he ducked behind - there's
+							# nothing to ban: the random battles found this one as a script error)
+							if s.cover != null:
+								s.cover.ban = G.sim_time + 10.0
 							release_cover(s)
 							s.decide_t = 0.0
 					elif ff != null:
@@ -3477,3 +3503,9 @@ static func _round_vehicles(s) -> void:
 			out = Vector3(signf(to_side - lp.x), 0, 0.15 * signf(lp.z - (lo.z + hi.z) * 0.5))
 		s.want = (bas * out.normalized()) * sp
 		s.want.y = 0.0
+
+static func _rs_banned(s, o) -> bool:
+	if not s.has_meta("rs_ban"):
+		return false
+	var b = s.get_meta("rs_ban")
+	return int(b[0]) == o.get_instance_id() and G.sim_time < float(b[1])

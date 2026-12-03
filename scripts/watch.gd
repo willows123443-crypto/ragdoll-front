@@ -287,8 +287,11 @@ static func step(dt: float) -> void:
 		var drv = v.driver()
 		# (only when it's trying to drive: parked in its bay, waiting for the infantry before a built-up street,
 		# holding at its stand-off, unloading - those set why to "w1".."w12" or "convoy" and are meant)
-		var going = str(v.why) == "drive" and not v.path.is_empty() and G.dist2d(v.goal, vp) > 6.0
+		var going = str(v.why) == "drive" and not v.path.is_empty() and G.dist2d(v.goal, vp) > 6.0 and G.sim_time >= float(v.get_meta("inf_wait", 0.0))
 		if going and drv != null and is_instance_valid(drv) and not drv.is_player and now - float(vt[1]) > 20.0:
+			# (in a test, the map round it too)
+			if DisplayServer.get_name() == "headless" and not _seen.has("vehicle stuck:%d" % vid):
+				StuckLog._dump(v)
 			_found("vehicle stuck", vid, "%s at %s, going to %s (%.0f m off), still for %.0f s; %s" % [str(v.spec.get("name", "vehicle")), BugBox.where(vp), BugBox.where(v.goal), G.dist2d(v.goal, vp), now - float(vt[1]), _veh_why(v)])
 		var up: Vector3 = v.global_transform.basis.y
 		if _run("on its side", v.get_instance_id(), up.y < 0.35) >= 3:
@@ -335,7 +338,22 @@ static func _veh_why(v) -> String:
 	for sx in G.soldiers:
 		if is_instance_valid(sx) and sx.state == "alive" and sx.vehicle == null and G.dist2d(sx.pos, v.pos + v.forward() * 4.0) < 4.0:
 			front += 1
-	return "why '%s', mission %s, ordered %s, path %d/%d, speed %.2f, yielding %.1f, reversing %.1f, tries %d, detour %s, on road %s, in a building %s, men in front %d, near %s" % [
+	# what's physically in front of it and behind it (the vehicle map can say clear when something isn't)
+	var phys = []
+	var fw: Vector3 = v.forward()
+	var hl = float(v.spec.get("len", 5.0)) * 0.5
+	for side in [1.0, -1.0]:
+		for hgt in [0.5, 1.3]:
+			var a = v.pos + Vector3(0, hgt, 0) + fw * side * (hl - 0.3)
+			var h = G.ray(a, a + fw * side * 4.0, G.L_WORLD | G.L_VEH, [v.body] if "body" in v and v.body != null else [])
+			if not h.is_empty():
+				var cc = h.collider.get_meta("col") if h.collider.has_meta("col") else null
+				phys.append("%s %.1f m %s at %.1f up: %s" % ["ahead" if side > 0 else "behind", a.distance_to(h.position), "low" if hgt < 1.0 else "high", hgt, _wall_text(cc) if cc != null else str(h.collider.name)])
+	var g0 = G.world.ground_y(v.pos.x, v.pos.z)
+	var g3 = G.world.ground_y(v.pos.x + fw.x * 3.0, v.pos.z + fw.z * 3.0)
+	var phys_s = ("; ".join(phys) if not phys.is_empty() else "nothing in front or behind") + "; ground %+.1f m in 3 m ahead, tilt %.0f deg" % [g3 - g0, rad_to_deg(acos(clampf(v.global_transform.basis.y.y, -1.0, 1.0)))]
+	phys_s += " | on rails %s, waiting for infantry %s, odometer %.0f m since its last check, check in %.1f s, supply watch %d" % [str(v._on_rails()), str(G.sim_time < float(v.get_meta("inf_wait", 0.0))), float(v.odo - v.odo_p), 10.0 - float(v.prog_t), int(v.sup_lv)]
+	return phys_s + " | why '%s', mission %s, ordered %s, path %d/%d, speed %.2f, yielding %.1f, reversing %.1f, tries %d, detour %s, on road %s, in a building %s, men in front %d, near %s" % [
 		str(v.why), mis, str(v.cmd != null), int(v.path_i), v.path.size(), float(v.speed), float(v.yield_t), float(v.reverse_t), int(v.stuck_n), str(v.detour != null),
 		str(G.world.on_road(v.pos.x, v.pos.z)), str(G.world.inside_any(v.pos.x, v.pos.z, 1.0)), front, ", ".join(near) if not near.is_empty() else "nothing"]
 

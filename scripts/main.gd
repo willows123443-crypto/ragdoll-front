@@ -103,6 +103,8 @@ func _ready() -> void:
 			_replay(a.substr(9))
 		if a == "--snipetest":
 			_snipe_test()
+		if a == "--fuzz":
+			_fuzz_test()
 		if a == "--playtest":
 			_play_test()
 		if a == "--soak":
@@ -10257,3 +10259,133 @@ func _snipe_test() -> void:
 			break
 	print("SNIPETEST RESULT sniper fired %s, spotter fired %s, enemy %s" % [str(sn.fired_t > f0[0]), str(sp.fired_t > f0[1]), e.state])
 	get_tree().quit()
+
+# --fuzz [--n=20] [--secs=90] [--seed=N] [--replays=DIR]: battles of every kind thrown together at random -
+# any map, any mode, any size, armour, reinforcements by lorry or not, three or four sides in a free-for-
+# all, the militia on either side, the hive on any map it allows - with the watchdogs on, and now and then
+# the camera handed to one of the men for a few seconds, as a player would. Each battle on one line; the
+# last line is "FUZZ RESULT: PASS" or "FAIL" (script errors, or anyone with no proper position or under the
+# ground), with the seed to run the same battles again.
+const FUZZ_MAPS = ["town", "field", "trenches", "valley", "river", "forest", "city", "pass", "beach", "random", "front", "factory", "office"]
+const FUZZ_MODES = ["sandbox", "deathmatch", "capture", "frontline", "assault", "laststand", "destroy", "breakthrough", "sabotage", "escort", "rescue", "koth", "commander", "horde", "siege", "hive"]
+func _fuzz_test() -> void:
+	await _wait(0.5)
+	stop_attract()
+	G.ui.title.visible = false
+	var n = int(_arg("n", "20"))
+	var secs = float(_arg("secs", "90"))
+	var sd = int(_arg("seed", str(int(Time.get_unix_time_from_system()) % 100000)))
+	print("FUZZ seed %d, %d battles of %.0f s" % [sd, n, secs])
+	var rng = RandomNumberGenerator.new()
+	rng.seed = sd
+	var fails = []
+	var tot = {}
+	var e_all0 = BugBox.script_err_n
+	for i in range(n):
+		var mp = FUZZ_MAPS[rng.randi() % FUZZ_MAPS.size()]
+		var md = FUZZ_MODES[rng.randi() % FUZZ_MODES.size()]
+		var desc = ""
+		seed(sd * 100 + i)
+		var e0 = BugBox.script_err_n
+		var fe0 = BugBox.err_n
+		var t0 = Time.get_ticks_msec()
+		# (--only=N: just that one of the run's battles, the same as it was)
+		var skip = int(_arg("only", "-1")) >= 0 and i != int(_arg("only", "-1"))
+		if md == "hive":
+			var hm = ["town", "city", "office", "factory"][rng.randi() % 4]
+			var hk = "defend" if hm == "office" and rng.randf() < 0.5 else "attack"
+			mp = hm
+			desc = "hive %s" % hk
+			if skip:
+				continue
+			Hive.start(hk, hm)
+			await _wait(1.0)
+		else:
+			if md == "horde":
+				mp = ["town", "office", "city", "factory"][rng.randi() % 4]
+				G.settings["horde_diff"] = rng.randi() % 3
+			var o = {"map": mp, "mode": md, "size": [6, 12, 20, 30, 44][rng.randi() % 5], "limit": 99999, "reinforce": rng.randf() < 0.7,
+				"armor": ["none", "light", "heavy"][rng.randi() % 3], "teams": 2}
+			if md == "deathmatch" and rng.randf() < 0.5:
+				o["teams"] = 3 + rng.randi() % 2
+			if rng.randf() < 0.3:
+				o["reinf_mode"] = "truck"
+			if rng.randf() < 0.3:
+				o["factions"] = [Faction.LIST[rng.randi() % 2], Faction.LIST[rng.randi() % 2], "army", "army"]
+			desc = "size %d, armour %s, %s%s%s%s" % [o["size"], o["armor"], "reinforced" if o["reinforce"] else "no reinforcements",
+				" by lorry" if o.get("reinf_mode", "") == "truck" else "", ", %d sides" % o["teams"] if o["teams"] > 2 else "", ", " + "/".join(o["factions"].slice(0, 2)) if o.has("factions") else ""]
+			if skip:
+				continue
+			start_game(o)
+		Watch.reset()
+		var t = 0.0
+		var held = null
+		# (the battle's own dice, so --only=N plays it the same as in the whole run)
+		var brng = RandomNumberGenerator.new()
+		brng.seed = sd * 1000 + i
+		while t < secs and G.started and not G.over:
+			await _wait(3.0)
+			t += 3.0
+			if md == "hive" and int(t) % 30 == 0:
+				Hive.hunt()
+				for k in ["walker", "runner", "crawler"]:
+					if Hive.can(k):
+						Hive.buy(k)
+			# (now and then a man taken over for a few seconds, walking and firing, then let go)
+			if held != null:
+				G.pc.mouse_down = false
+				_pt_key(KEY_W, false)
+				if G.player != null:
+					G.pc.leave_soldier()
+				held = null
+			elif brng.randf() < 0.15:
+				var mine = G.soldiers.filter(func(m): return m.state == "alive" and m.team == 0 and not m.zombie)
+				if not mine.is_empty():
+					held = mine[brng.randi() % mine.size()]
+					G.pc.possess(held)
+					_pt_key(KEY_W, true)
+					G.pc.mouse_down = true
+		G.pc.mouse_down = false
+		_pt_key(KEY_W, false)
+		if G.player != null:
+			G.pc.leave_soldier()
+		var errs = BugBox.script_err_n - e0
+		for k in Watch.counts:
+			tot[k] = int(tot.get(k, 0)) + int(Watch.counts[k])
+		var bad = []
+		if errs > 0:
+			bad.append("%d script errors" % errs)
+		for k in Watch.FATAL:
+			if int(Watch.counts.get(k, 0)) > 0:
+				bad.append("%d %s" % [int(Watch.counts[k]), k])
+		print("FUZZ %2d %-8s %-12s %-50s %3.0f s in %3.0f s | %s%s" % [i, mp, md, desc.substr(0, 50), t, (Time.get_ticks_msec() - t0) / 1000.0, Watch.summary(),
+			(" | over" if G.over else "")])
+		for k in Watch.examples:
+			for ex in Watch.examples[k]:
+				print("     %s: %s" % [k, str(ex).substr(0, 600)])
+		# (each different error once, with how many times)
+		var seen_e = {}
+		for e in BugBox.errors.slice(maxi(0, BugBox.errors.size() - (BugBox.err_n - fe0))):
+			var key = str(e[1]).get_slice(" <- ", 0)
+			seen_e[key] = int(seen_e.get(key, 0)) + 1
+		for key in seen_e.keys().slice(0, 8):
+			var full = ""
+			for e in BugBox.errors:
+				if str(e[1]).begins_with(key):
+					full = str(e[1])
+					break
+			print("     error x%d: %s" % [seen_e[key], full.substr(0, 700)])
+		if not bad.is_empty():
+			fails.append("%d %s %s (%s)" % [i, mp, md, ", ".join(bad)])
+		if Hive.on != "":
+			Hive.stop()
+		quit_to_title()
+		await _wait(0.5)
+		stop_attract()
+		G.ui.title.visible = false
+	var ts = []
+	for k in tot:
+		ts.append("%s %d" % [k, tot[k]])
+	print("FUZZ totals: script errors %d | watchdogs: %s" % [BugBox.script_err_n - e_all0, ", ".join(ts) if not ts.is_empty() else "nothing"])
+	print("FUZZ RESULT: %s (seed %d)" % ["PASS" if fails.is_empty() else "FAIL: " + "; ".join(fails), sd])
+	get_tree().quit(0 if fails.is_empty() else 1)

@@ -64,6 +64,8 @@ static func killed(victim, attacker, head: bool) -> void:
 					var bp: Vector3 = Combat.last_boom["p"]
 					how += ", the blast %.0f m from him and %.0f m from the one who fired it" % [bp.distance_to(victim.pos), bp.distance_to(attacker.pos)]
 				how += ", at %s" % BugBox.where(victim.pos)
+				if attacker.is_player:
+					how += " (the player)"
 				if attacker == victim:
 					how = cause + ", his own"
 				tk_log.append(how)

@@ -1801,15 +1801,30 @@ func _off_nose(p: Vector3) -> float:
 func _parked(target: Vector3, r: float) -> bool:
 	if has_meta("parked_at"):
 		var pa: Vector3 = get_meta("parked_at")
-		if G.dist2d(target, pa) < 14.0 and G.dist2d(pos, pa) < 3.0:
+		if G.dist2d(target, pa) < maxf(14.0, float(get_meta("park_reach", 0.0))) and G.dist2d(pos, pa) < 3.0:
 			return true
 		remove_meta("parked_at")
+		remove_meta("park_reach")
 	# close enough, or close-ish and it's been trying for a while without getting any closer
 	var d = G.dist2d(target, pos)
 	# (a spot a few metres off to the side or behind: that's parked, not a reason for a three-point turn)
 	if d < r or (d < r + 10.0 and stuck_n >= 1) or (d < r + 5.0 and _off_nose(target) > 1.0):
 		set_meta("parked_at", pos)
 		stuck_n = 0
+		return true
+	# near enough for long enough: a quarter of a minute within reach of the same spot without getting onto
+	# it, and where it is will do (command trucks rocked back and forth 8 to 35 m from their spot for two
+	# minutes at a time, never setting up, in one battle in five)
+	var reach = r + (30.0 if kind == "radar" else 15.0)
+	if not has_meta("near_tgt") or G.dist2d(get_meta("near_tgt"), target) > 4.0 or d > reach:
+		set_meta("near_tgt", target)
+		set_meta("near_since", G.sim_time)
+	elif G.sim_time - float(get_meta("near_since")) > 25.0 and absf(speed) < 2.5:
+		set_meta("parked_at", pos)
+		set_meta("park_reach", d + 4.0)
+		set_meta("near_since", G.sim_time)
+		stuck_n = 0
+		G.bal_add("parked near")
 		return true
 	return false
 
@@ -1890,7 +1905,9 @@ func _ai_drive(dt: float) -> Array:
 		if not has_meta("park_c") or G.dist2d(get_meta("park_c"), want_c) > 6.0 or not has_meta("park"):
 			set_meta("park_c", want_c)
 			G.world.park_spot(want_c, self, G.world.rally_point(team))
-		target = get_meta("park")
+		# (no free bay found - the office map's narrow yard - leaves nothing set: the spot itself will do. It
+		# was an error every frame, 2,884 of them in one battle)
+		target = get_meta("park") if has_meta("park") and get_meta("park") != null else want_c
 		if _parked(target, 4.5):
 			why = "w4"
 			return [0.0, 0.0]
@@ -2215,6 +2232,7 @@ var rail_wait = 0.0
 var rail_t = 0.0
 var rail_gap = 1e9
 var rail_static = false
+var rail_parked = false     # what's in the way has stopped there on purpose
 
 func _on_rails() -> bool:
 	return RAILS and mission != null and mission.get("type", "") == "supply" and (kind == "supplytruck" or kind == "ammotruck") \
@@ -2246,6 +2264,7 @@ func _rail_look() -> void:
 			near_s.append(o)
 	rail_gap = 1e9
 	rail_static = false
+	rail_parked = false
 	rail_man = null
 	var d = half_l + 0.6
 	while d < reach + half_l:
@@ -2261,6 +2280,9 @@ func _rail_look() -> void:
 				if dx * dx + dz * dz < rr * rr:
 					rail_gap = d - half_l
 					rail_static = o.dead or absf(o.speed) < 0.4
+					# (one that has stopped there on purpose - unloading, parked, waiting for orders - isn't going to
+					# move off: supply lorries sat behind one unloading on the road for half a minute and more)
+					rail_parked = o.dead or (absf(o.speed) < 0.4 and str(o.why).begins_with("w"))
 					return
 		for o in near_s:
 			var dx2 = o.pos.x - q.x
@@ -2311,7 +2333,7 @@ func _rail_drive(final: Vector3, dt: float) -> Array:
 		rail_wait = maxf(0.0, rail_wait - dt * 2.0)
 	# something's sat on its line and isn't going anywhere, or the line doubles back behind it: round it
 	# the ordinary way for a bit
-	if (rail_wait > (5.0 if rail_static else 12.0)) or (absf(herr) > 1.75 and absf(speed) < 1.5):
+	if (rail_wait > (1.5 if rail_parked else (5.0 if rail_static else 12.0))) or (absf(herr) > 1.75 and absf(speed) < 1.5):
 		rail_off_t = G.sim_time + (14.0 if rail_wait > 1.0 else 6.0)
 		rail_wait = 0.0
 		arc_t = 0.0
@@ -2392,7 +2414,21 @@ func _arc_wrap(aim: Vector3, final: Vector3, dt: float) -> Array:
 		elif circ_yaw < TAU * 0.5:
 			circ_n = 0
 		circ_yaw = 0.0
+		# no nearer in half a minute of trying: backing and filling in a street too narrow to turn in, a few
+		# metres each way, moves it too far for the check below to call it stuck, and a lorry rocked like
+		# that for minutes. It gets the same as a stuck one
+		if why == "drive" and gd > 12.0 and gd > prog_gd - 5.0 and G.dist2d(goal, prog_goal) < 10.0:
+			noprog_n += 1
+			if noprog_n >= 3:
+				noprog_n = 0
+				StuckLog.vehicle(self)
+				G.bal_add("no progress")
+				_unwedge()
+				_plan_detour()
+		else:
+			noprog_n = 0
 		prog_gd = gd
+		prog_goal = goal
 		var moved_little = G.dist2d(pos, prog_p) < minf(3.0, spec["speed"] * 1.2) and why == "drive" and G.dist2d(goal, pos) > 12.0
 		set_meta("prog_last", "moved %.1f m, wheels %.0f m, why %s, goal %.0f m off, unwedged %d" % [G.dist2d(pos, prog_p), odo - odo_p, why, G.dist2d(goal, pos), int(get_meta("unw_n", 0))])
 		if moved_little and odo - odo_p < 30.0:
@@ -2420,6 +2456,8 @@ var circ_yaw = 0.0        # how far it has turned since the last check
 var circ_last = 0.0
 var circ_n = 0
 var prog_gd = 0.0         # how far from its goal it was at the last check
+var prog_goal = Vector3.ZERO
+var noprog_n = 0
 var arc_pick: Array = [0.0, 0.0]
 var brake_hard = false     # every way on is shut and it's still rolling: stand on the brake
 var arc_block = 0.0        # how long every way forward has been shut

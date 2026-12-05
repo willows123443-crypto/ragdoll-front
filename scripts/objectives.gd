@@ -508,6 +508,23 @@ static func _waves(dt: float) -> void:
 		G.main.base_spawn(0)
 	G.ui.message("Wave %d: %d attackers incoming" % [wave, wave_left])
 
+# how much of a side's HQ is left before it counts as lost, 0-100
+static func _hq_left(t: int) -> int:
+	var h = Build.hq(t)
+	if h == null:
+		return 100
+	if h["dead"]:
+		return 0
+	var n = h["cols"].size()
+	if n == 0:
+		return 100
+	var alive = 0
+	for c in h["cols"]:
+		if c.alive:
+			alive += 1
+	var keep = 0.5 if G.mode == "destroy" else 0.3
+	return clampi(int(round(100.0 * (float(alive) / n - keep) / (1.0 - keep))), 0, 100)
+
 static func status_text() -> String:
 	match G.mode:
 		"frontline":
@@ -523,7 +540,10 @@ static func status_text() -> String:
 		"siege":
 			return "supply %d · %d:%02d left" % [int(supply), int(siege_t) / 60, int(siege_t) % 60]
 		"destroy":
-			return "destroy the enemy base"
+			# (how much of each HQ is still standing, so there's something to watch: the line used to read the
+			# same from the first second to the last)
+			var fb = Build.fobs(1).size()
+			return "destroy their base · HQ %d%%%s · ours %d%%" % [_hq_left(1), (", %d FOB%s" % [fb, "" if fb == 1 else "s"]) if fb > 0 else "", _hq_left(0)]
 		"sabotage":
 			var left = 0
 			for st in sab_targets:

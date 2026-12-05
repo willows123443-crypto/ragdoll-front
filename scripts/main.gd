@@ -213,6 +213,8 @@ func _ready() -> void:
 			_turn_test()
 		if a == "--boattest":
 			_boat_test()
+		if a == "--cptest":
+			_cp_test()
 		if a == "--vtrace":
 			_vtrace()
 		if a == "--leveltest":
@@ -728,6 +730,14 @@ func start_game(o: Dictionary) -> void:
 		var cl_list: Array = o.get("cls", [])
 		if t < cl_list.size() and not cl_list[t].is_empty():
 			force_cls = cl_list[t].duplicate()
+		# (the defenders of a fortified line start on it, dug in at their flags, not back at their HQ: on the
+		# beach the first flag is 40 m from where the boats come in and 120 m from the defenders' HQ, and it
+		# fell in ten seconds to men who found nobody there, the defenders coming up a few at a time after)
+		# (not in a breakthrough: men already in the trenches and the MG nests from the first second killed 46
+		# attackers for 3 in the trench line, which played well with them coming up from behind it)
+		if t == 1 and G.mode == "assault" and not Obj.points.is_empty() and n_here > 0:
+			_spawn_at_flags(t, n_here)
+			n_here = 0
 		for i in range(n_here):
 			if G.mode == "laststand":
 				var c: Vector3 = Obj.points[0]["p"]
@@ -889,6 +899,32 @@ func _free_spot(p: Vector3) -> Vector3:
 		if clear:
 			return q
 	return p
+
+# a squad of five at each flag in turn, the one nearest the attackers first, a few metres behind it
+func _spawn_at_flags(t: int, n: int) -> void:
+	var foe: Vector3 = G.world.spawn[(t + 1) % 2]
+	var pts = Obj.points.duplicate()
+	pts.sort_custom(func(a, b): return G.dist2d(a["p"], foe) < G.dist2d(b["p"], foe))
+	var left = n
+	var i = 0
+	while left > 0:
+		var pt = pts[i % pts.size()]
+		var m = mini(5, left)
+		var away = G.flat(pt["p"] - foe).normalized()
+		AI.batch_begin()
+		for j in range(m):
+			var placed = false
+			for k in range(10):
+				var q: Vector3 = pt["p"] + away * randf_range(2.0, 12.0) + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8))
+				if not G.world.inside_any(q.x, q.z, 0.4) and not G.world.in_water(q.x, q.z) and G.world.bounds.has_point(Vector2(q.x, q.z)):
+					spawn_soldier(t, q.x, q.z, "")
+					placed = true
+					break
+			if not placed:
+				base_spawn(t)
+		AI.batch_end()
+		left -= m
+		i += 1
 
 func base_spawn(team: int) -> void:
 	var b: Vector3 = G.world.spawn[team]
@@ -9043,6 +9079,71 @@ func _vstuck() -> void:
 	print("VSTUCK episodes ", episodes, " vehicles ", G.vehicles.size())
 	get_tree().quit()
 
+# --cptest [--map --mode --secs=240]: the command truck through a battle: every two seconds where it is,
+# where it wants to be and what it's doing; any spell of 20 s or more not parked and not getting nearer
+# is printed in full
+func _cp_test() -> void:
+	await _wait(0.5)
+	seed(int(_arg("seed", "5")))
+	G.settings["ai_side"] = _arg("aiside", "1") == "1"
+	start_game({"map": _arg("map", "forest"), "mode": _arg("mode", "commander"), "size": int(_arg("size", "16")), "limit": 999, "reinforce": true, "armor": "light", "reinf_mode": "truck", "teams": 2})
+	await _wait(1.0)
+	var secs = float(_arg("secs", "240"))
+	var t = 0.0
+	var trace = {}
+	var bad = 0
+	var spells = 0
+	while t < secs:
+		await _wait(2.0)
+		t += 2.0
+		for v in G.vehicles:
+			if v.kind not in _arg("kind", "radar").split(",") or v.dead or v.driver() == null:
+				continue
+			var id = v.get_instance_id()
+			var tr: Array = trace.get(id, [])
+			var want = VehExt.radar_spot(v) if v.kind == "radar" and v.mission == null and v.cmd == null else (v.cmd if v.cmd != null else v.goal)
+			var d = G.dist2d(want, v.pos)
+			var dep = v.get_meta("deployed", false)
+			var hp: Array = v.get_meta("cp_hist", [])
+			hp.append(v.pos)
+			if hp.size() > 10:
+				hp.pop_front()
+			v.set_meta("cp_hist", hp)
+			var wh: Array = v.get_meta("cp_why", [])
+			wh.append(v.why == "drive" and d > 8.0)
+			if wh.size() > 10:
+				wh.pop_front()
+			v.set_meta("cp_why", wh)
+			var still = hp.size() == 10 and hp[0].distance_to(hp[9]) < 4.0 and not wh.has(false)
+			tr.append("t%.0f (%.0f,%.0f) want (%.0f,%.0f) %.0f m why %s spd %.1f thr %s cmd %s det %s park %s dep %s %s" % [t, v.pos.x, v.pos.z, want.x, want.z, d, v.why, v.speed, str(v._drive_cache), str(v.cmd != null), str(v.detour != null), str(v.has_meta("parked_at")), str(dep), str(v.get_meta("arc_dbg", "")).substr(0, 160)])
+			trace[id] = tr
+			# a spell: not deployed, more than 6 m off, for 20 s
+			var n = 0
+			if v.kind == "radar":
+				for k in range(tr.size() - 1, -1, -1):
+					if "dep false" in tr[k] and not " 0 m why" in tr[k]:
+						n += 1
+					else:
+						break
+			elif still and not v.has_meta("cp_said"):
+				n = 10
+				v.set_meta("cp_said", true)
+				var rails = "rails %s gap %.1f wait %.1f static %s off_t %.0f | mission %s | ahead: " % [str(v._on_rails()), v.rail_gap, v.rail_wait, str(v.rail_static), v.rail_off_t - G.sim_time, ("%s stage %s" % [str(v.mission.get("type", "")), str(v.mission.get("stage", ""))]) if v.mission != null else "-"]
+				for o in G.vehicles:
+					if o != v and G.dist2d(o.pos, v.pos) < 14.0:
+						rails += "%s%s %.0f m spd %.1f why %s; " % [o.kind, " (wreck)" if o.dead else "", G.dist2d(o.pos, v.pos), o.speed, o.why]
+				tr.append("     " + rails)
+			elif not still:
+				v.remove_meta("cp_said")
+			if n == 10:
+				spells += 1
+				print("CPTEST T%d %s not set up / not moving for 20 s:" % [v.team, v.kind])
+				for line in tr.slice(-12):
+					print("CPTEST    " + line)
+		bad = spells
+	print("CPTEST RESULT: %d spells of 20 s or more on the move without setting up" % bad)
+	get_tree().quit()
+
 # --boattest [--n=4]: landing craft called in on the beach one after another: does each come in and put
 # its men ashore, and how long does it take
 func _boat_test() -> void:
@@ -10748,7 +10849,10 @@ func _idle_why() -> void:
 	stop_attract()
 	G.ui.title.visible = false
 	seed(int(_arg("seed", "7")))
-	start_game({"map": _arg("map", "city"), "mode": _arg("mode", "sandbox"), "size": int(_arg("size", "20")), "limit": 999999, "reinforce": true, "reinf_mode": "truck", "armor": "light", "teams": 2})
+	if _arg("hive", "") != "":
+		Hive.start(_arg("hive", "attack"), _arg("map", "city"))
+	else:
+		start_game({"map": _arg("map", "city"), "mode": _arg("mode", "sandbox"), "size": int(_arg("size", "20")), "limit": 999999, "reinforce": true, "reinf_mode": "truck", "armor": "light", "teams": 2})
 	await _wait(1.0)
 	var why = {}
 	var n = 0
@@ -10898,14 +11002,16 @@ func _end_test() -> void:
 		while not G.over and t < cap:
 			await _wait(5.0)
 			t += 5.0
-			if int(t) % 60 == 0:
+			if int(t) % 60 == 0 or (_arg("why", "") == "1" and int(t) == int(_arg("whyt", "240"))):
 				var own = []
 				for pt in Obj.points:
 					own.append(str(pt["owner"]))
-				if _arg("why", "") == "1" and t >= 240.0 and int(t) % 120 == 0:
+				if _arg("why", "") == "1" and t >= float(_arg("whyt", "240")) and int(t) % 120 == int(_arg("whyt", "240")) % 120:
 					for e in G.soldiers:
-						if e.team == 0 and e.state != "dead":
+						if e.team == int(_arg("whyside", "0")) and e.state != "dead":
 							var ob = AI.objective_for(e)
+							var ncp = G.world.cover_near(e.pos, 15.0).size()
+							print("ENDWHY  cover points within 15 m %d, in a building %s, prone %s" % [ncp, str(Doors.building_at(e.pos) >= 0), str(e.prone)])
 							print("ENDWHY  %s %s at (%.0f,%.0f,%.0f) task %s order %s | objective (%.0f,%.0f) %.0f m off | moving to %s | sees enemy %s | in cover %s | squad %s | path %d" % [e.cls, e.sname, e.pos.x, e.pos.y, e.pos.z, str(e.task), str(AI.order_of(e).get("mode", "")), ob.x, ob.z, G.dist2d(ob, e.pos), "-" if e.move_target == null else "(%.0f,%.0f)" % [e.move_target.x, e.move_target.z], str(e.vis_t != null), str(e.in_cover), str(e.squad.get("id", -1)) if e.squad != null else "-", e.path.size() if "path" in e else -1])
 					print("ENDWHY  bounds %s, water %s" % [str(G.world.bounds), str(not G.world.water.is_empty())])
 					for e in G.soldiers:
@@ -10937,6 +11043,9 @@ func _end_test() -> void:
 					for st in Build.sites.duplicate():
 						if st["team"] == int(b["wipe"]) and Build.alive(st) and (st["kind"] == "hq" or Build.is_fob(st)):
 							Build._lose(st, true)
+		if _arg("deaths", "") == "1":
+			for tm in range(2):
+				_death_summary("ENDDEATH side %d" % tm, Stats.death_log.filter(func(d): return int(d.get("team", -1)) == tm))
 		var over = G.over
 		var winner = G.win_team
 		var t_over = t

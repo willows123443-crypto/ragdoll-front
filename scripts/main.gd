@@ -10708,6 +10708,8 @@ func _matrix_list() -> Array:
 
 func _matrix_test() -> void:
 	await _wait(0.5)
+	if _arg("dbgarc", "") == "1":
+		StuckLog.dump = true
 	stop_attract()
 	G.ui.title.visible = false
 	var L = _matrix_list()
@@ -10805,7 +10807,7 @@ func _matrix_test() -> void:
 			"; ".join(fight), st0, st1, cost / maxi(cost_n, 1), idle_n, idle_of, Watch.summary(), " | OVER, winner %d" % G.win_team if G.over else ""])
 		for kx in Watch.examples:
 			for ex in Watch.examples[kx].slice(0, 3):
-				print("     %s: %s" % [kx, str(ex).substr(0, 500)])
+				print("     %s: %s" % [kx, str(ex).substr(0, 1800)])
 		var seen_e = {}
 		for e in BugBox.errors.slice(maxi(0, BugBox.errors.size() - (BugBox.err_n - ee0))):
 			var key = str(e[1]).get_slice(" <- ", 0)

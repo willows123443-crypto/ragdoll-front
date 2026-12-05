@@ -460,6 +460,25 @@ func _ground(x: float, z: float) -> float:
 		return maxf(G.world.ground_y(x, z), G.world.water_level(x, z) - 0.35)
 	return G.world.drive_y(x, z)
 
+# (for the watchdog: the last thing it ran up against - what it is, and whether the driving map knew)
+func _note_push(col, o) -> void:
+	if G.sim_time - float(get_meta("push_t", -9.0)) < 0.5:
+		return
+	set_meta("push_t", G.sim_time)
+	var t = ""
+	if col != null:
+		var sz: Vector3 = col.hi - col.lo
+		var on_map = G.world.vastar.is_point_solid(G.world.vnav_cell((col.lo.x + col.hi.x) * 0.5, (col.lo.z + col.hi.z) * 0.5))
+		var kinds = []
+		for m in ["board", "stairbar", "fort", "vault", "tree", "wreck", "site", "sandbag", "wire"]:
+			if col.has_meta(m):
+				kinds.append(m)
+		t = "%s %.1fx%.1fx%.1f m tall %.2f (prop %d%s%s), on the driving map %s" % ["block" if kinds.is_empty() else "/".join(kinds), sz.x, sz.y, sz.z, col.hi.y - col.gy, col.prop, ", destructible" if col.dest else "", ", no_move" if col.no_move else "", str(on_map)]
+	elif o != null:
+		t = "vehicle %s%s, speed %.1f, why %s" % [o.kind, " (wreck)" if o.dead else "", o.speed, str(o.why)]
+	set_meta("push_what", "%.0f s ago: %s" % [0.0, t])
+	set_meta("push_when", G.sim_time)
+
 func _place(dt: float) -> void:
 	var f = forward()
 	var l = Vector3(cos(yaw), 0, -sin(yaw))
@@ -567,6 +586,13 @@ func step(dt: float) -> void:
 	if dead:
 		dead_t += dt
 		speed = move_toward(speed, 0.0, 10.0 * dt)
+		# (whatever it was towing is let go: the towed one only moves when its tower does, and a wrecked
+		# tower never got round to unhitching it, so it sat frozen where it stopped until the wreck went)
+		if towing != null:
+			if is_instance_valid(towing):
+				towing.towed_by = null
+			towing = null
+			VehExt._tow_bar(self, false)
 		_flip_tick(dt)
 		# wrecks stay where they died, smouldering, for a few minutes; ones blocking a road or a spawn
 		# (or one too many on the map) get towed away sooner
@@ -603,9 +629,10 @@ func step(dt: float) -> void:
 	if spec.get("air", false):
 		_air_step(dt)
 		return
-	if towed_by != null and is_instance_valid(towed_by):
+	if towed_by != null and is_instance_valid(towed_by) and not towed_by.dead:
 		_crew_tick(dt)
 		return
+	towed_by = null
 	if spec.get("static", false):
 		_weapons(dt)
 		_crew_tick(dt)
@@ -627,6 +654,17 @@ func step(dt: float) -> void:
 			thr = _drive_cache[0]
 			steer = _drive_cache[1]
 	_trail_tick()
+	# (for the watchdog: where it has been the last few seconds - x, heading, z - and what it was told)
+	if G.sim_time - float(get_meta("wtrail_t", -9.0)) >= 1.0:
+		set_meta("wtrail_t", G.sim_time)
+		var wt: Array = get_meta("wtrail", [])
+		wt.append([Vector3(pos.x, rad_to_deg(wrapf(yaw, -PI, PI)), pos.z), why, thr, steer, speed])
+		# (held at a standstill while it means to drive: what the driver saw, for the watchdog)
+		if why == "drive" and thr == 0.0 and absf(speed) < 0.3 and StuckLog.dump:
+			set_meta("held_dbg", "%.0f s: block %.1f q_wait %.1f | %s" % [G.sim_time, arc_block, float(get_meta("q_wait", 0.0)), str(get_meta("arc_dbg", "")).substr(0, 600)])
+		if wt.size() > 8:
+			wt.pop_front()
+		set_meta("wtrail", wt)
 	thr = VehExt.fuel_tick(self, dt, thr)
 	if tracks_broken:
 		thr = 0.0
@@ -673,6 +711,7 @@ func step(dt: float) -> void:
 				continue
 			np += res[0] - c
 			bumped = true
+			_note_push(col, null)
 	# other vehicles: each is a capsule along its length; overlapping capsules push apart
 	var ra = spec["wid"] * 0.5
 	var ha = maxf(0.0, spec["len"] * 0.5 - ra)
@@ -698,6 +737,7 @@ func step(dt: float) -> void:
 			# the one that's moving does the giving way; a parked or wrecked one stays put
 			np += nrm * (md - dl)
 			bumped = true
+			_note_push(null, o)
 	if bumped and absf(speed) > 3.0:
 		speed *= 0.4
 		G.audio.hit_tick(false)
@@ -2423,6 +2463,7 @@ func _arc_wrap(aim: Vector3, final: Vector3, dt: float) -> Array:
 				noprog_n = 0
 				StuckLog.vehicle(self)
 				G.bal_add("no progress")
+				set_meta("noprog_n_total", int(get_meta("noprog_n_total", 0)) + 1)
 				_unwedge()
 				_plan_detour()
 		else:
@@ -2540,7 +2581,10 @@ func _arc_drive(aim: Vector3, final: Vector3, dt: float) -> Array:
 			continue
 		men.append(s)
 		# (a man standing right against the side doesn't shut every way out: only one in the path does)
-		if G.dist2d(s.pos, pos) > half_w + 0.8:
+		# (and after a wait for them, our own men don't shut it at all: it edges through at a crawl and they
+		# are bundled out of the way, as they always are, never run down. Jeeps sat among eight of their
+		# own infantry for half a minute, waiting for men who were busy fighting to step aside)
+		if G.dist2d(s.pos, pos) > half_w + 0.8 and G.sim_time >= float(get_meta("men_pass_t", 0.0)):
 			obs.append([s.pos, 0.55, true])
 	var b: Rect2 = W.bounds
 	var inside_map = b.has_point(Vector2(pos.x, pos.z))
@@ -2761,6 +2805,15 @@ func _arc_drive(aim: Vector3, final: Vector3, dt: float) -> Array:
 	if (best == null or best[0] < 0.0) and G.dist2d(final, pos) < 22.0:
 		stuck_n = maxi(stuck_n, 1)
 	brake_hard = (best == null and absf(speed) > 1.0) or slow_for_rev
+	if best == null and queued and not men.is_empty():
+		set_meta("q_wait", float(get_meta("q_wait", 0.0)) + 0.13)
+		if float(get_meta("q_wait")) > 3.0:
+			set_meta("q_wait", 0.0)
+			set_meta("men_pass_t", G.sim_time + 5.0)
+			arc_t = 0.0
+			G.bal_add("eased through own men")
+	elif best != null:
+		set_meta("q_wait", 0.0)
 	if best == null:
 		# every way is shut: stop, and if it stays shut find another way round. One of our own parked in
 		# the road is asked to pull over; only after a long wait does it squeeze by regardless
@@ -2792,7 +2845,7 @@ func _arc_drive(aim: Vector3, final: Vector3, dt: float) -> Array:
 		var v_ok = sqrt(2.0 * 5.0 * maxf(best_hit - 2.5, 0.3))
 		arc_pick[0] = minf(arc_pick[0], maxf(0.22, v_ok / maxf(spec["speed"], 1.0)))
 	# slipping past our own in a jam is done at a crawl, not a run
-	if best[0] > 0.0 and ghost:
+	if best[0] > 0.0 and (ghost or G.sim_time < float(get_meta("men_pass_t", 0.0))):
 		arc_pick[0] = minf(arc_pick[0], 0.3)
 	# nearly there: ease off so it stops on the mark instead of overshooting and turning back
 	var dfin = G.dist2d(final, pos)

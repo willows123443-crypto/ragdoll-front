@@ -287,13 +287,20 @@ static func step(dt: float) -> void:
 		var vp: Vector3 = v.global_position
 		var vt = _vtrack.get(vid)
 		if vt == null or G.dist2d(vt[0], vp) > 1.0:
-			_vtrack[vid] = [vp, now]
+			_vtrack[vid] = [vp, now, 0, 0]
 			vt = _vtrack[vid]
 		var drv = v.driver()
 		# (only when it's trying to drive: parked in its bay, waiting for the infantry before a built-up street,
 		# holding at its stand-off, unloading - those set why to "w1".."w12" or "convoy" and are meant)
 		var going = str(v.why) == "drive" and not v.path.is_empty() and G.dist2d(v.goal, vp) > 6.0 and G.sim_time >= float(v.get_meta("inf_wait", 0.0))
-		if going and drv != null and is_instance_valid(drv) and not drv.is_player and now - float(vt[1]) > 20.0:
+		# (trying to drive for most of the time it has stood there, not only at this moment: one parked in its
+		# bay, or holding where it was sent, flicks to "drive" for a moment now and then as it looks again,
+		# and more than half of the vehicles this reported had been parked or holding the whole time)
+		vt[3] = int(vt[3]) + 1
+		if going:
+			vt[2] = int(vt[2]) + 1
+		var mostly = int(vt[2]) >= int(vt[3]) * 0.75
+		if going and mostly and drv != null and is_instance_valid(drv) and not drv.is_player and now - float(vt[1]) > 20.0:
 			# (in a test, the map round it too)
 			if DisplayServer.get_name() == "headless" and not _seen.has("vehicle stuck:%d" % vid):
 				StuckLog._dump(v)
@@ -332,6 +339,26 @@ static func _under_why(s) -> String:
 
 # what a stuck vehicle was doing, for the report
 static func _veh_why(v) -> String:
+	var pushed = ""
+	if v.has_meta("push_what"):
+		pushed = "RAN INTO %s %.0f s ago | " % [str(v.get_meta("push_what")).substr(str(v.get_meta("push_what")).find(":") + 2), G.sim_time - float(v.get_meta("push_when", 0.0))]
+	var tr: Array = v.get_meta("wtrail", [])
+	var trs = []
+	for e in tr:
+		var q: Vector3 = e[0]
+		trs.append("(%.0f,%.0f %.0f° %s thr %.1f st %.1f v %.1f)" % [q.x, q.z, q.y, str(e[1]), float(e[2]), float(e[3]), float(e[4])])
+	var dv = v.driver()
+	var dtxt = "none"
+	if dv != null and is_instance_valid(dv):
+		dtxt = "%s state %s hp %.0f vehicle-is-this %s" % [BugBox.who(dv), str(dv.state), float(dv.hp), str(dv.vehicle == v)]
+	pushed = "driver %s | towed %s | pos (%.1f,%.1f) node (%.1f,%.1f) | " % [dtxt, str(v.towed_by != null), v.pos.x, v.pos.z, v.global_position.x, v.global_position.z] + pushed
+	pushed += "ARC block %.1f pick %s brake %s | %s | " % [float(v.arc_block), str(v.arc_pick), str(v.brake_hard), str(v.get_meta("arc_dbg", "")).substr(0, 400)]
+	if v.has_meta("held_dbg"):
+		pushed += "HELD AT %s | " % str(v.get_meta("held_dbg"))
+	pushed += "circled %d, no-progress rescues %d, unwedged %d | last 8 s: %s | " % [int(v.get_meta("circled", 0)), int(v.get_meta("noprog_n_total", 0)), int(v.get_meta("unw_n", 0)), " ".join(trs)]
+	return pushed + _veh_why2(v)
+
+static func _veh_why2(v) -> String:
 	var mis = "-"
 	if v.mission != null:
 		mis = "%s stage %s wait %.1f" % [str(v.mission.get("type", "")), str(v.mission.get("stage", -1)), float(v.mission.get("wait", 0.0))]

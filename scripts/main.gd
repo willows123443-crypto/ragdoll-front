@@ -103,6 +103,16 @@ func _ready() -> void:
 			_replay(a.substr(9))
 		if a == "--snipetest":
 			_snipe_test()
+		if a == "--deathwhy":
+			_death_why()
+		if a == "--endtest":
+			_end_test()
+		if a == "--abtest":
+			_ab_test()
+		if a == "--idlewhy":
+			_idle_why()
+		if a == "--matrix":
+			_matrix_test()
 		if a == "--fuzz":
 			_fuzz_test()
 		if a == "--playtest":
@@ -10389,3 +10399,422 @@ func _fuzz_test() -> void:
 	print("FUZZ totals: script errors %d | watchdogs: %s" % [BugBox.script_err_n - e_all0, ", ".join(ts) if not ts.is_empty() else "nothing"])
 	print("FUZZ RESULT: %s (seed %d)" % ["PASS" if fails.is_empty() else "FAIL: " + "; ".join(fails), sd])
 	get_tree().quit(0 if fails.is_empty() else 1)
+
+# --matrix [--part=K/N] [--secs=180] [--size=20] [--shots=DIR] [--only=NAME]: every mode the game offers on
+# every map it's offered on - the sandbox and the commander on all of them, the horde on its four, playing
+# the horde on its, and each kind of battle the campaign uses on the maps it uses it on. Each battle is run
+# with the watchdogs on and judged: did both sides fight (shots, hits, kills), how many men stood about with
+# the enemy near and never fired, did the objective move, any errors, how much a step cost. Anything odd
+# is listed under its battle as "ODD: ...". With --shots, three pictures of each (needs a window).
+func _matrix_list() -> Array:
+	var L = []
+	for m in G.ui.MAP_IDS:
+		L.append({"map": m, "mode": "sandbox"})
+	for m in G.ui.MAP_IDS:
+		L.append({"map": m, "mode": "commander"})
+	for m in G.ui.MODE_MAPS["horde"]:
+		L.append({"map": m, "mode": "horde"})
+	for m in ["town", "city", "office", "factory"]:
+		L.append({"map": m, "mode": "hive", "hive": "attack"})
+	L.append({"map": "office", "mode": "hive", "hive": "defend"})
+	var seen = {}
+	for ms in Campaign.REGIONS:
+		var key = "%s/%s" % [ms["map"], ms["mode"]]
+		if not seen.has(key):
+			seen[key] = true
+			L.append({"map": ms["map"], "mode": ms["mode"], "campaign": ms["name"]})
+	return L
+
+func _matrix_test() -> void:
+	await _wait(0.5)
+	stop_attract()
+	G.ui.title.visible = false
+	var L = _matrix_list()
+	var part = _arg("part", "0/1").split("/")
+	var k = int(part[0])
+	var n = int(part[1])
+	var secs = float(_arg("secs", "180"))
+	var size = int(_arg("size", "20"))
+	var shots = _arg("shots", "")
+	var only = _arg("only", "")
+	var odd_all = []
+	print("MATRIX %d battles in all, this part %d of %d, %.0f s each" % [L.size(), k + 1, n, secs])
+	if shots != "" and DisplayServer.get_name() != "headless":
+		DirAccess.make_dir_recursive_absolute(shots)
+		RenderingServer.render_loop_enabled = false
+	for i in range(L.size()):
+		if i % n != k:
+			continue
+		var b: Dictionary = L[i]
+		var name = "%s %s%s" % [b["map"], b["mode"], (" " + b["hive"]) if b.has("hive") else ""]
+		if only != "" and not name.contains(only):
+			continue
+		seed(1000 + i)
+		var e0 = BugBox.script_err_n
+		var ee0 = BugBox.err_n
+		var t0 = Time.get_ticks_msec()
+		if b["mode"] == "hive":
+			Hive.start(b["hive"], b["map"])
+			await _wait(1.0)
+		else:
+			if b["mode"] == "horde":
+				G.settings["horde_diff"] = 1
+			start_game({"map": b["map"], "mode": b["mode"], "size": size, "limit": 999999 if b["mode"] in ["sandbox", "commander"] else G.default_limit(b["mode"]),
+				"reinforce": true, "reinf_mode": "truck", "armor": "light", "teams": 2})
+		await _wait(1.0)
+		Watch.reset()
+		var st0 = _obj_text()
+		var idle_n = 0
+		var idle_of = 0
+		var cost = 0.0
+		var cost_n = 0
+		var t = 0.0
+		var pics = 0
+		while t < secs and G.started and not G.over:
+			await _wait(5.0)
+			t += 5.0
+			cost += float(sim_ms)
+			cost_n += 1
+			# (who's on his feet, with an enemy within 70 m that he can see, and hasn't fired for 30 s)
+			if int(t) % 15 == 0:
+				for sx in G.soldiers:
+					if sx.state != "alive" or sx.zombie or sx.vehicle != null or sx.is_player or sx.W["id"] in ["none", "binoculars"]:
+						continue
+					# (seen with his own eyes: "seen" also counts what his squad tells him)
+					if sx.target != null and is_instance_valid(sx.target) and sx.target.state != "dead" and G.sim_time - float(sx.seen_t) < 3.0 and G.dist2d(sx.target.pos, sx.pos) < 70.0 \
+							and not G.blocked(sx.head_pos(), sx.target.chest()):
+						idle_of += 1
+						if G.sim_time - float(sx.fired_t) > 30.0:
+							idle_n += 1
+			if shots != "" and pics < 3 and t >= (pics + 1) * secs / 4.0:
+				await _matrix_pic(shots, "%02d_%s_%d" % [i, name.replace(" ", "_"), pics])
+				pics += 1
+		var st1 = _obj_text()
+		var odd = []
+		var T = Stats.teams
+		var fight = []
+		for tm in range(mini(T.size(), 2)):
+			fight.append("side %d: %d shots, %d hits, %d kills, %d dead, %d alive" % [tm, int(T[tm]["shots"]), int(T[tm]["hits"]), int(T[tm]["kills"]), int(T[tm]["deaths"]),
+				G.soldiers.filter(func(o): return o.team == tm and o.state != "dead").size()])
+		var errs = BugBox.script_err_n - e0
+		if errs > 0:
+			odd.append("%d script errors" % errs)
+		if BugBox.err_n - ee0 - errs > 0:
+			odd.append("%d engine errors" % (BugBox.err_n - ee0 - errs))
+		for kf in Watch.FATAL:
+			if int(Watch.counts.get(kf, 0)) > 0:
+				odd.append("%d %s" % [int(Watch.counts[kf]), kf])
+		if T.size() >= 2:
+			var zed = b["mode"] in ["horde", "hive"]
+			for tm in range(2):
+				if int(T[tm]["shots"]) == 0 and not (zed and tm == 1) and not (b["mode"] == "hive" and tm == 1):
+					odd.append("side %d never fired" % tm)
+			if int(T[0]["kills"]) + int(T[1]["kills"]) == 0 and t >= 120.0:
+				odd.append("nobody killed in %.0f s" % t)
+			for tm in range(2):
+				if int(T[tm]["shots"]) > 200 and float(T[tm]["hits"]) / float(T[tm]["shots"]) < 0.01:
+					odd.append("side %d hit with under 1%% of %d shots" % [tm, int(T[tm]["shots"])])
+		if idle_of >= 10 and float(idle_n) / idle_of > 0.25:
+			odd.append("%d%% of men with an enemy in plain sight hadn't fired in 30 s" % int(100.0 * idle_n / idle_of))
+		if st0 == st1 and not b["mode"] in ["sandbox", "commander", "hive", "horde"] and st0 != "":
+			odd.append("the objective never moved (%s)" % st1)
+		if cost_n > 0 and cost / cost_n > 25.0:
+			odd.append("slow: %.1f ms a step" % (cost / cost_n))
+		print("MATRIX %2d %-26s %3.0f s in %3.0f s | %s | objective '%s' -> '%s' | %.1f ms a step | idle %d/%d | watchdogs: %s%s" % [i, name, t, (Time.get_ticks_msec() - t0) / 1000.0,
+			"; ".join(fight), st0, st1, cost / maxi(cost_n, 1), idle_n, idle_of, Watch.summary(), " | OVER, winner %d" % G.win_team if G.over else ""])
+		for kx in Watch.examples:
+			for ex in Watch.examples[kx].slice(0, 3):
+				print("     %s: %s" % [kx, str(ex).substr(0, 500)])
+		var seen_e = {}
+		for e in BugBox.errors.slice(maxi(0, BugBox.errors.size() - (BugBox.err_n - ee0))):
+			var key = str(e[1]).get_slice(" <- ", 0)
+			if not seen_e.has(key):
+				seen_e[key] = true
+				print("     error: %s" % str(e[1]).substr(0, 600))
+		for o in odd:
+			print("     ODD: %s" % o)
+			odd_all.append("%s: %s" % [name, o])
+		if Hive.on != "":
+			Hive.stop()
+		quit_to_title()
+		await _wait(0.5)
+		stop_attract()
+		G.ui.title.visible = false
+	print("MATRIX odd: %d" % odd_all.size())
+	for o in odd_all:
+		print("MATRIX ODD %s" % o)
+	print("MATRIX RESULT: %s" % ("PASS" if odd_all.filter(func(x): return x.contains("error") or x.contains("bad position") or x.contains("under the ground")).is_empty() else "FAIL"))
+	get_tree().quit()
+
+func _obj_text() -> String:
+	var a = Obj.status_text()
+	if a == "":
+		a = Modes.status_text()
+	return a
+
+# a picture from above the busiest place: where most of the living are within 40 m of each other
+func _matrix_pic(dir: String, nm: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var best = Vector3.ZERO
+	var bn = -1
+	for sx in G.soldiers:
+		if sx.state != "alive":
+			continue
+		var c = 0
+		for o in G.soldiers:
+			if o.state == "alive" and o.team != sx.team and G.dist2d(o.pos, sx.pos) < 40.0:
+				c += 1
+		if c > bn:
+			bn = c
+			best = sx.pos
+	G.pc.force_free = true
+	RenderingServer.render_loop_enabled = true
+	await _look(best + Vector3(-22, 18, -22), best)
+	for k in range(4):
+		await get_tree().process_frame
+	await _snap(dir, nm)
+	# (nothing drawn between pictures: on a machine with no graphics card drawing every frame is what
+	# takes the time)
+	RenderingServer.render_loop_enabled = false
+
+# --idlewhy [--map=city] [--mode=sandbox] [--secs=180] [--size=20]: every 10 s, each man on his feet who
+# has seen an enemy within 70 m in the last 3 s and hasn't fired for 30 s is put down to his first reason
+# not to be firing. The counts at the end say where the AI's time goes when it should be shooting.
+func _idle_why() -> void:
+	await _wait(0.5)
+	stop_attract()
+	G.ui.title.visible = false
+	seed(int(_arg("seed", "7")))
+	start_game({"map": _arg("map", "city"), "mode": _arg("mode", "sandbox"), "size": int(_arg("size", "20")), "limit": 999999, "reinforce": true, "reinf_mode": "truck", "armor": "light", "teams": 2})
+	await _wait(1.0)
+	var why = {}
+	var n = 0
+	var of = 0
+	var ex = {}
+	var t = 0.0
+	var secs = float(_arg("secs", "180"))
+	while t < secs:
+		await _wait(10.0)
+		t += 10.0
+		for sx in G.soldiers:
+			if sx.state != "alive" or sx.zombie or sx.vehicle != null or sx.is_player or sx.W["id"] in ["none", "binoculars"]:
+				continue
+			var tg = sx.target
+			if tg == null or not is_instance_valid(tg) or tg.state == "dead" or G.sim_time - float(sx.seen_t) > 3.0 or G.dist2d(tg.pos, sx.pos) > 70.0:
+				continue
+			if _arg("own", "1") == "1" and G.blocked(sx.head_pos(), tg.chest()) and not (sx.in_cover and sx.cover != null and not G.blocked(AI.peek_pos(sx.cover), tg.chest())):
+				continue
+			of += 1
+			if G.sim_time - float(sx.fired_t) <= 30.0:
+				continue
+			n += 1
+			var r = _idle_reason(sx, tg)
+			why[r] = int(why.get(r, 0)) + 1
+			if not ex.has(r) or ex[r].size() < 2:
+				if not ex.has(r):
+					ex[r] = []
+				ex[r].append("%s at %s: %s" % [BugBox.who(sx), BugBox.where(sx.pos), Watch.fire_state(sx)])
+	print("IDLEWHY %s %s: %d of %d looks at men with an enemy in sight hadn't fired in 30 s" % [_arg("map", "city"), _arg("mode", "sandbox"), n, of])
+	var ks = why.keys()
+	ks.sort_custom(func(a, b): return why[a] > why[b])
+	for k in ks:
+		print("IDLEWHY %4d  %s" % [why[k], k])
+		for e in ex[k]:
+			print("IDLEWHY          e.g. %s" % e.substr(0, 700))
+	get_tree().quit()
+
+func _idle_reason(sx, tg) -> String:
+	var tc: Vector3 = tg.chest()
+	var eye: Vector3 = sx.head_pos()
+	var clear_eye = not G.blocked(eye, tc)
+	var clear_peek = sx.in_cover and sx.cover != null and not G.blocked(AI.peek_pos(sx.cover), tc)
+	var d = G.dist2d(tg.pos, sx.pos)
+	if sx.mag <= 0 and sx.reserve <= 0:
+		return "out of ammunition"
+	if sx.reload_t > 0.0:
+		return "reloading"
+	if int(sx.get_meta("hold_fire", 0)) > 0:
+		return "told to hold fire"
+	if sx.task != null and str(sx.task) in ["medic", "resupply", "regroup", "withdraw", "drag", "help_walk", "get_radio", "descend", "construct", "build", "repair", "post"]:
+		return "busy: task %s" % str(sx.task)
+	if sx.move_target != null or sx.route != null:
+		return "on the move (task %s)" % str(sx.task)
+	if not clear_eye and not clear_peek:
+		if sx.in_cover:
+			return "in cover with no line from it"
+		return "no line to him (not in cover)"
+	if d > float(sx.W["range"][1]) if sx.W.has("range") else false:
+		return "out of his weapon's range"
+	if sx.in_cover and not clear_eye and clear_peek:
+		return "in cover, would have a line if he peeked"
+	if sx.suppressed() if sx.has_method("suppressed") else float(sx.supp) > 0.7:
+		return "pinned down (suppression %.1f)" % float(sx.supp)
+	return "line clear, not firing (task %s, cover %s)" % [str(sx.task), str(sx.in_cover)]
+
+# --abtest [--n=8] [--secs=240] [--size=20] [--maps=town,city,...] [--mode=sandbox]: the new AI against
+# the old, the same battles played twice with the sides swapped (each map's battle once with the new AI
+# as side 0, once as side 1, the same dice both times). Totals at the end: kills, deaths, the men left
+# standing, and how many battles each was ahead in.
+func _ab_test() -> void:
+	await _wait(0.5)
+	stop_attract()
+	G.ui.title.visible = false
+	var maps = _arg("maps", "town,field,city,forest,trenches,valley,factory,river").split(",")
+	var n = int(_arg("n", str(maps.size())))
+	var secs = float(_arg("secs", "240"))
+	var tot = {"new": {"kills": 0, "deaths": 0, "left": 0, "ahead": 0, "hits": 0, "shots": 0, "moving": 0}, "old": {"kills": 0, "deaths": 0, "left": 0, "ahead": 0, "hits": 0, "shots": 0, "moving": 0}}
+	for i in range(n):
+		var mp = maps[i % maps.size()]
+		for swap in range(2):
+			AI.old_ai_team = 1 if swap == 0 else 0
+			var new_t = 1 - AI.old_ai_team
+			seed(int(_arg("seed0", "5000")) + i)
+			start_game({"map": mp, "mode": _arg("mode", "sandbox"), "size": int(_arg("size", "20")), "limit": 999999, "reinforce": _arg("reinf", "0") == "1", "armor": _arg("armor", "none"), "teams": 2})
+			await _wait(1.0)
+			var t = 0.0
+			while t < secs and G.started and not G.over:
+				await _wait(5.0)
+				t += 5.0
+			var T = Stats.teams
+			var r = {}
+			for side in ["new", "old"]:
+				var tm = new_t if side == "new" else AI.old_ai_team
+				r[side] = {"kills": int(T[tm]["kills"]), "deaths": int(T[tm]["deaths"]), "left": G.soldiers.filter(func(o): return o.team == tm and o.state == "alive").size(), "hits": int(T[tm]["hits"]), "shots": int(T[tm]["shots"]), "moving": int(T[tm].get("shots_moving", 0))}
+				for k in r[side]:
+					tot[side][k] += r[side][k]
+			var lead = "new" if r["new"]["left"] - r["old"]["left"] + r["new"]["kills"] - r["old"]["kills"] > 0 else ("old" if r["new"]["left"] - r["old"]["left"] + r["new"]["kills"] - r["old"]["kills"] < 0 else "even")
+			if lead != "even":
+				tot[lead]["ahead"] += 1
+			print("ABTEST %-9s new AI as side %d: new %d kills %d dead %d left | old %d kills %d dead %d left | %s ahead" % [mp, new_t, r["new"]["kills"], r["new"]["deaths"], r["new"]["left"], r["old"]["kills"], r["old"]["deaths"], r["old"]["left"], lead])
+			quit_to_title()
+			await _wait(0.5)
+			stop_attract()
+			G.ui.title.visible = false
+	AI.old_ai_team = -1
+	for side in ["new", "old"]:
+		var x = tot[side]
+		print("ABTEST TOTAL %s AI: %d kills, %d dead, %d left standing, ahead in %d battles, hit %.1f%% of %d shots (%d%% fired on the move)" % [side, x["kills"], x["deaths"], x["left"], x["ahead"], 100.0 * x["hits"] / maxf(1.0, x["shots"]), x["shots"], int(100.0 * x["moving"] / maxf(1.0, x["shots"]))])
+	get_tree().quit()
+
+# --endtest [--only=NAME] [--cap=900]: each kind of battle played to its end on its own, as small as it
+# goes (the lowest limit the setup offers, 12 a side): does it end, who wins, how long it takes, does the
+# end screen come up and does it go back to the title. The horde, the commander and playing the horde are
+# ended the way a player would see them end (the last of the living killed, the HQ taken, the hive's dead
+# all down) to check what follows. The last line is "ENDTEST RESULT: PASS" or "FAIL: <the ones that didn't>".
+func _end_test() -> void:
+	await _wait(0.5)
+	stop_attract()
+	G.ui.title.visible = false
+	var cap = float(_arg("cap", "900"))
+	var only = _arg("only", "")
+	var L = [
+		{"map": "field", "mode": "capture", "limit": 100}, {"map": "town", "mode": "capture", "limit": 100}, {"map": "factory", "mode": "capture", "limit": 100},
+		{"map": "valley", "mode": "assault", "limit": 50}, {"map": "beach", "mode": "assault", "limit": 50},
+		{"map": "river", "mode": "frontline", "limit": 50}, {"map": "front", "mode": "frontline", "limit": 50},
+		{"map": "trenches", "mode": "breakthrough", "limit": 50}, {"map": "pass", "mode": "breakthrough", "limit": 50},
+		{"map": "forest", "mode": "general", "limit": 999999}, {"map": "city", "mode": "destroy", "limit": 999999},
+		{"map": "field", "mode": "sandbox", "limit": 999999, "wipe": 1}, {"map": "town", "mode": "commander", "limit": 999999, "wipe": 1},
+		{"map": "town", "mode": "horde", "limit": 999999, "wipe": 0}, {"map": "town", "mode": "hive", "hive": "attack", "wipe": 0}, {"map": "office", "mode": "hive", "hive": "defend", "wipe": 1}]
+	var fails = []
+	for b in L:
+		var name = "%s %s%s" % [b["map"], b["mode"], (" " + b["hive"]) if b.has("hive") else ""]
+		if only != "" and not name.contains(only):
+			continue
+		seed(int(_arg("seed", "77")))
+		var e0 = BugBox.script_err_n
+		if b["mode"] == "hive":
+			Hive.start(b["hive"], b["map"])
+			await _wait(1.0)
+		else:
+			if b["mode"] == "horde":
+				G.settings["horde_diff"] = 1
+			start_game({"map": b["map"], "mode": b["mode"], "size": 12, "limit": b["limit"], "reinforce": true, "reinf_mode": "truck", "armor": "light", "teams": 2})
+		await _wait(2.0)
+		var t = 0.0
+		var wiped = false
+		while not G.over and t < cap:
+			await _wait(5.0)
+			t += 5.0
+			# (the ones that end when a side is gone: after a while, that side is made to go)
+			if b.has("wipe") and t > 60.0:
+				wiped = true
+				for e in G.soldiers.duplicate():
+					if e.team == int(b["wipe"]) and e.state != "dead" and (b["mode"] != "horde" or not e.zombie):
+						Combat.kill(e, null, false)
+				# (commander is won by taking out the other side's HQ and every FOB, not its men)
+				if b["mode"] == "commander":
+					for st in Build.sites.duplicate():
+						if st["team"] == int(b["wipe"]) and Build.alive(st) and (st["kind"] == "hq" or Build.is_fob(st)):
+							Build._lose(st, true)
+		var over = G.over
+		var winner = G.win_team
+		var t_over = t
+		# (how it ended: the last few deaths and messages)
+		var lastl = BugBox.lines.filter(func(l): return str(l[1]) in ["death", "msg", "radio"]).slice(-6)
+		for l in lastl:
+			print("ENDTEST      %s %s: %s" % [BugBox.clock(float(l[0])), str(l[1]), str(l[2]).substr(0, 200)])
+		await _wait(6.0)
+		var screen = G.ui.win.visible or (G.ui.report != null and G.ui.report.visible)
+		if Hive.on != "":
+			Hive.stop()
+		quit_to_title()
+		G.ui.show_menu()
+		await _wait(1.0)
+		var back = G.ui.title.visible and not G.started
+		var errs = BugBox.script_err_n - e0
+		var ok = over and back and errs == 0 and (screen == null or screen)
+		print("ENDTEST %-22s %s after %4.0f s%s, winner %d, end screen %s, back to the title %s, script errors %d | %s" % [name, "ENDED" if over else "DID NOT END", t_over, " (one side made to go)" if wiped else "", winner, str(screen), str(back), errs, _obj_text()])
+		if not ok:
+			fails.append(name)
+		stop_attract()
+		G.ui.title.visible = false
+	print("ENDTEST RESULT: %s" % ("PASS" if fails.is_empty() else "FAIL: " + ", ".join(fails)))
+	get_tree().quit(0 if fails.is_empty() else 1)
+
+# --deathwhy [--maps=...] [--secs=200] [--size=20]: sandbox battles on the maps given, and what every
+# man killed was doing at the time - in cover, in a building or in the open; moving or still; under fire;
+# whether he could see the man who killed him; how far off; what killed him - counted up at the end.
+func _death_why() -> void:
+	await _wait(0.5)
+	stop_attract()
+	G.ui.title.visible = false
+	var maps = _arg("maps", "town,field,city,forest").split(",")
+	if _arg("ai", "new") == "old":
+		AI.old_ai_team = -2
+	var all = []
+	for mp in maps:
+		seed(900 + all.size())
+		start_game({"map": mp, "mode": _arg("mode", "sandbox"), "size": int(_arg("size", "20")), "limit": 999999, "reinforce": false, "armor": _arg("armor", "none"), "teams": 2})
+		await _wait(1.0)
+		var t = 0.0
+		while t < float(_arg("secs", "200")) and G.started and not G.over:
+			await _wait(5.0)
+			t += 5.0
+		all.append_array(Stats.death_log)
+		quit_to_title()
+		await _wait(0.5)
+		stop_attract()
+		G.ui.title.visible = false
+	_death_summary("DEATHWHY", all)
+	get_tree().quit()
+
+func _death_summary(tag: String, all: Array) -> void:
+	var n = all.size()
+	print("%s %d deaths" % [tag, n])
+	if n == 0:
+		return
+	var cats = {}
+	for d in all:
+		var keys = ["%s, %s" % [d["where"], "moving" if d["moving"] else "still"],
+			"under fire" if d["supp"] > 0.3 else "not under fire",
+			"could see his killer" if d["saw_him"] else "couldn't see his killer",
+			"had fired in the last 5 s" if d["fired_recently"] else "hadn't fired in 5 s",
+			"killed at %s" % ("under 15 m" if d["range"] < 15.0 else ("15-40 m" if d["range"] < 40.0 else ("40-80 m" if d["range"] < 80.0 else "over 80 m"))),
+			"by %s%s" % [d["cause"], " from a vehicle" if d["by_vehicle"] else ""], "task %s" % d["task"]]
+		for k in keys:
+			cats[k] = int(cats.get(k, 0)) + 1
+	var ks = cats.keys()
+	ks.sort_custom(func(a, b): return cats[a] > cats[b])
+	for k in ks:
+		print("%s %4d %3d%%  %s" % [tag, cats[k], int(100.0 * cats[k] / n), k])

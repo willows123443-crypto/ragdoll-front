@@ -173,10 +173,19 @@ static func _move_command_post(t: int) -> void:
 		var foe = _enemy_center(t)
 		if foe != null and G.dist2d(want, foe) < 70.0:
 			want = want.lerp(G.world.spawn[t], 0.5)
-		want = G.main._free_spot(want)
+			# (the same clear spot each time, as for its usual one)
+			if v.has_meta("radar_back") and G.dist2d(v.get_meta("radar_back")[0], want) < 8.0:
+				want = v.get_meta("radar_back")[1]
+			else:
+				var q = G.main._free_spot(want)
+				v.set_meta("radar_back", [want, q])
+				want = q
 		if G.dist2d(want, v.pos) > 15.0:
 			v.command(want)
 		return
+
+static var engage_said = {}
+static var engage_said_t = {}
 
 static func _squads(team: int) -> Array:
 	return G.squads.filter(func(q): return q["team"] == team and not q["members"].is_empty() and not q.get("follow"))
@@ -248,7 +257,13 @@ static func _plan(team: int, off) -> void:
 		# a defending squad guards the side the enemy keeps coming from, if it has a favourite
 		var dp = (fav if fav != null else home + G.flat(ec - home).normalized() * 25.0)
 		_assign(q, job, ec if job != "defend" else dp, home)
-	G.ui.radio(team, "Command: enemy concentrating near %s, all squads engage" % AI.grid_ref(ec))
+	# (said when it changes, not every time the plan is looked at again: the radio log was a column of
+	# the same line, both sides, every few seconds)
+	var gr = AI.grid_ref(ec)
+	if gr != str(engage_said.get(team, "")) or G.sim_time > float(engage_said_t.get(team, -999.0)) + 60.0:
+		engage_said[team] = gr
+		engage_said_t[team] = G.sim_time
+		G.ui.radio(team, "Command: enemy concentrating near %s, all squads engage" % gr)
 	if st != "cautious":
 		Ops.coordinated(team, ec, home)
 

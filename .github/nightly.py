@@ -11,6 +11,7 @@ def read(p):
 soak = read("soak.log")
 monkey = read("monkey.log")
 fuzz = read("fuzz.log")
+matrix = read("matrix.log")
 sha = os.popen("git log -1 --pretty=%h").read().strip()
 day = datetime.datetime.utcnow().strftime("%a %d %b %Y")
 
@@ -22,11 +23,12 @@ def result(text, name):
 
 # the findings: each different script error once, and each watchdog finding
 errs = {}
-for ln in (soak + "\n" + monkey + "\n" + fuzz).splitlines():
+for ln in (soak + "\n" + monkey + "\n" + fuzz + "\n" + matrix).splitlines():
     if "SCRIPT ERROR" in ln or ln.startswith("MONKEY error"):
         key = re.sub(r"\d+\.\d+", "#", ln.strip())[:220]
         errs[key] = errs.get(key, 0) + 1
-watch = [l.strip() for l in (soak + "\n" + fuzz).splitlines() if l.startswith("     ") and not l.strip().startswith("error")]
+watch = [l.strip() for l in (soak + "\n" + fuzz + "\n" + matrix).splitlines() if l.startswith("     ") and not l.strip().startswith("error") and not l.strip().startswith("ODD")]
+odd = [l.replace("MATRIX ODD ", "").strip() for l in matrix.splitlines() if l.startswith("MATRIX ODD ")]
 battles = [l for l in soak.splitlines() if l.startswith("SOAK ") and "RESULT" not in l] + [l for l in fuzz.splitlines() if l.startswith("FUZZ ") and "RESULT" not in l]
 mtot = [l for l in monkey.splitlines() if l.startswith("MONKEY totals")]
 
@@ -34,6 +36,7 @@ body = ["### %s, build `%s`" % (day, sha), ""]
 body.append("- Long soak: **%s**" % result(soak, "SOAK"))
 body.append("- Monkey: **%s**" % result(monkey, "MONKEY"))
 body.append("- Random battles: **%s**" % result(fuzz, "FUZZ"))
+body.append("- Every mode on every map: **%s**" % result(matrix, "MATRIX"))
 if mtot:
     body.append("- " + mtot[-1].replace("MONKEY totals: ", "Monkey did: "))
 body.append("")
@@ -41,6 +44,11 @@ if errs:
     body.append("**Errors** (%d different)" % len(errs))
     for k, n in list(errs.items())[:15]:
         body.append("- x%d `%s`" % (n, k.replace("`", "'")))
+    body.append("")
+if odd:
+    body.append("**Odd in the sweep of every mode and map** (%d)" % len(odd))
+    for o in odd[:20]:
+        body.append("- " + o)
     body.append("")
 if watch:
     body.append("**Watchdogs**")

@@ -326,7 +326,9 @@ static func _hideout(t: int, lo: float, hi: float, avoid = null) -> Vector3:
 static func _setup_general() -> void:
 	generals = [null, null]
 	for t in range(2):
-		var spot = _hideout(t, -0.15, 0.3)
+		# (no more than a fifth of the way across: up to three tenths, on the smaller maps, put him close
+		# enough to the first fighting that the battle could be over in under a minute)
+		var spot = _hideout(t, -0.15, 0.2)
 		var g = G.main.spawn_soldier(t, spot.x, spot.z, "smg")
 		if g == null:
 			continue
@@ -1347,7 +1349,8 @@ static func _horde(dt: float) -> void:
 		if s.team == 1 and s.state != "dead":
 			dead_walking += 1
 	if G.alive_count(0) == 0:
-		G.ui.message("Overrun after %d waves" % maxi(0, horde_wave - 1))
+		var done_w = maxi(0, horde_wave - 1)
+		G.ui.message("Overrun in the first wave" if done_w == 0 else "Overrun after %d wave%s" % [done_w, "" if done_w == 1 else "s"])
 		G.main.end_game(1)
 		return
 	if horde_left > 0:
@@ -1575,7 +1578,8 @@ static func boss_down(z) -> void:
 		for o in G.soldiers:
 			if o != z and o.zombie and o.state != "dead" and o.has_meta("boss"):
 				boss = o
-	G.ui.message("The %s is down" % nm)
+	# (some are named with "The" already: "The heart of the hive")
+	G.ui.message("%s is down" % (nm if nm.to_lower().begins_with("the ") else "The " + nm))
 	G.ui.radio(0, "It's down! The big one is down!")
 
 # ---- what each of the big ones does besides walk and hit

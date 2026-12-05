@@ -2900,7 +2900,7 @@ func show_win(team: int) -> void:
 		win_title.text = Hive.win_text(team)
 		win_title.add_theme_color_override("font_color", Color(0.75, 0.9, 0.55) if team == 1 else Color(1.0, 0.6, 0.5))
 	if team == 1 and G.mode == "laststand":
-		win_title.text = "Overrun after %d wave%s" % [Obj.wave, "" if Obj.wave == 1 else "s"]
+		win_title.text = "Overrun in the first wave" if Obj.wave <= 0 else "Overrun after %d wave%s" % [Obj.wave, "" if Obj.wave == 1 else "s"]
 		win_title.add_theme_color_override("font_color", Color(1.0, 0.6, 0.5))
 	win.visible = true
 
@@ -3938,8 +3938,16 @@ func _radio_place() -> void:
 		radio_box.offset_left = left
 		radio_box.offset_right = left + 420.0
 
+var radio_last = {}
 func radio(team: int, text: String) -> void:
 	BugBox.note("radio", "side %d: %s" % [team, text])
+	# (the very same line from the same side again within 20 s isn't shown twice)
+	var rk = "%d|%s" % [team, text]
+	if G.sim_time < float(radio_last.get(rk, -999.0)) + 20.0:
+		return
+	radio_last[rk] = G.sim_time
+	if radio_last.size() > 200:
+		radio_last.clear()
 	# you only hear your own side's radio (the enemy's orders would be cheating)
 	if team < 0 or (team > 0 and G.mode != "sandbox"):
 		return

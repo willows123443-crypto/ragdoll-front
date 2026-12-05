@@ -1031,7 +1031,15 @@ static func radar_spot(v) -> Vector3:
 	var b: Rect2 = G.world.bounds.grow(-25.0)
 	p.x = clampf(p.x, b.position.x, b.end.x)
 	p.z = clampf(p.z, b.position.y, b.end.y)
-	return G.main._free_spot(p)
+	# (the same free spot each time it's asked, while the place it's meant to be hasn't moved: the clear
+	# spot near a blocked one is picked at random, so a truck asking every few seconds was sent somewhere
+	# new each time and drove back and forth a few metres from it for minutes, never parking)
+	if v.has_meta("radar_base") and G.dist2d(v.get_meta("radar_base"), p) < 8.0:
+		return v.get_meta("radar_p")
+	var q = G.main._free_spot(p)
+	v.set_meta("radar_base", p)
+	v.set_meta("radar_p", q)
+	return q
 
 # while it's running, the command truck tracks every enemy within a wide radius for the whole team
 # The command truck sets up as a command post whenever it's parked a few seconds: the aerial goes up

@@ -174,7 +174,11 @@ static func fire_ray(shooter, o: Vector3, d: Vector3, W: Dictionary, vis: bool, 
 		var dd = (o + d * tt).distance_to(c)
 		if dd < 3.0:
 			var add = 0.22 * (1.0 - dd / 3.0) * (1.4 if W["id"] == "lmg" else 1.0)
+			var was = s.supp
 			s.supp = minf(1.5, s.supp + add)
+			# (caught in the open: he thinks about it now, not in two seconds' time)
+			if shooter.team != s.team and was < 0.35 and s.supp >= 0.35 and not s.in_cover and not s.is_player and not s.zombie and AI.smart(s):
+				s.decide_t = minf(s.decide_t, 0.25)
 			if shooter.team != s.team:
 				AI.add_intel(s, shooter, shooter.pos, 5.0, false)
 				Morale.shock(s, add * 9.0)
@@ -417,6 +421,9 @@ static var last_boom = {"t": -99.0, "p": Vector3.ZERO, "pow": 0.0}
 static func kill(s, attacker, head: bool) -> void:
 	if s.state == "dead":
 		return
+	# (what he was doing, before dying clears it: for the AI tests)
+	if attacker != s:
+		Stats._death_note(s, attacker if attacker != null and is_instance_valid(attacker) else null)
 	if not s.zombie or attacker == null or not is_instance_valid(attacker) or not attacker.zombie:
 		BugBox.note("death", "%s at %s, by %s%s" % [BugBox.who(s), BugBox.where(s.pos), BugBox.who(attacker) if attacker != null and is_instance_valid(attacker) else "nobody (a fall, fire or a blast)", " (in the head)" if head else ""])
 	if not s.zombie or G.mode == "horde":

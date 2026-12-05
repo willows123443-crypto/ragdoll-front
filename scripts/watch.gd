@@ -249,8 +249,12 @@ static func step(dt: float) -> void:
 		if o.has("in") and o["in"] != null and int(o["in"]) >= 0:
 			if not o.has("t0"):
 				o["t0"] = now
-			elif now - float(o["t0"]) > 60.0 and Doors.building_at(p) != int(o["in"]) and now - float(s.fired_t) > 10.0:
-				_found("outside his house", uid, "%s at %s, sent to hold the house at %s a minute ago" % [BugBox.who(s), BugBox.where(p), BugBox.where(Vector3(W.buildings[int(o["in"])]["x"], 0, W.buildings[int(o["in"])]["z"]))])
+			# (not a medic gone out to the wounded, nor a man on his way back in)
+			elif now - float(o["t0"]) > 60.0 and Doors.building_at(p) != int(o["in"]) and now - float(s.fired_t) > 10.0 \
+					and not (str(s.task) in ["patch", "medic", "drag", "stretcher", "help_walk", "crawl_med"]) \
+					and not (s.move_target is Vector3 and Doors.building_at(s.move_target) == int(o["in"])):
+				_found("outside his house", uid, "%s at %s, sent to hold the house at %s a minute ago; order %s to %s, task %s, going to %s; %s" % [BugBox.who(s), BugBox.where(p), BugBox.where(Vector3(W.buildings[int(o["in"])]["x"], 0, W.buildings[int(o["in"])]["z"])),
+					str(o.get("tag", o.get("mode", ""))), BugBox.where(o["point"]) if o.get("point") is Vector3 else "-", str(s.task), BugBox.where(s.move_target) if s.move_target is Vector3 else "nowhere", fire_state(s)])
 	# (forget the ones that have gone)
 	if _track.size() > G.soldiers.size() * 2 + 50:
 		var keep = {}
@@ -269,7 +273,8 @@ static func step(dt: float) -> void:
 		_tk_n += 1
 		_found("killed by his own", 1000000 + _tk_n, str(Stats.tk_log[_tk_n - 1]))
 	# a horde wave that never ends
-	if G.mode == "horde":
+	# (not when the player is the horde: there the waves are whatever he sends, and wave 4 is fixed)
+	if G.mode == "horde" and Hive.on == "":
 		if int(Modes.horde_wave) != int(_wave[0]):
 			_wave = [int(Modes.horde_wave), now]
 		elif now - float(_wave[1]) > 600.0:
@@ -352,6 +357,7 @@ static func _veh_why(v) -> String:
 	var g0 = G.world.ground_y(v.pos.x, v.pos.z)
 	var g3 = G.world.ground_y(v.pos.x + fw.x * 3.0, v.pos.z + fw.z * 3.0)
 	var phys_s = ("; ".join(phys) if not phys.is_empty() else "nothing in front or behind") + "; ground %+.1f m in 3 m ahead, tilt %.0f deg" % [g3 - g0, rad_to_deg(acos(clampf(v.global_transform.basis.y.y, -1.0, 1.0)))]
+	phys_s += " | its last check: %s; unwedge failed %d" % [str(v.get_meta("prog_last", "none yet")), int(v.get_meta("unw_fail", 0))]
 	phys_s += " | on rails %s, waiting for infantry %s, odometer %.0f m since its last check, check in %.1f s, supply watch %d" % [str(v._on_rails()), str(G.sim_time < float(v.get_meta("inf_wait", 0.0))), float(v.odo - v.odo_p), 10.0 - float(v.prog_t), int(v.sup_lv)]
 	return phys_s + " | why '%s', mission %s, ordered %s, path %d/%d, speed %.2f, yielding %.1f, reversing %.1f, tries %d, detour %s, on road %s, in a building %s, men in front %d, near %s" % [
 		str(v.why), mis, str(v.cmd != null), int(v.path_i), v.path.size(), float(v.speed), float(v.yield_t), float(v.reverse_t), int(v.stuck_n), str(v.detour != null),

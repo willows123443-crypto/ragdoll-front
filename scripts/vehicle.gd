@@ -2370,6 +2370,7 @@ func _arc_wrap(aim: Vector3, final: Vector3, dt: float) -> Array:
 	if prog_t > 10.0:
 		prog_t = 0.0
 		var moved_little = G.dist2d(pos, prog_p) < minf(3.0, spec["speed"] * 1.2) and why == "drive" and G.dist2d(goal, pos) > 12.0
+		set_meta("prog_last", "moved %.1f m, wheels %.0f m, why %s, goal %.0f m off, unwedged %d" % [G.dist2d(pos, prog_p), odo - odo_p, why, G.dist2d(goal, pos), int(get_meta("unw_n", 0))])
 		if moved_little and odo - odo_p < 30.0:
 			StuckLog.vehicle(self)
 			_unwedge()
@@ -2898,7 +2899,9 @@ func _unwedge() -> void:
 			best = q
 			break
 	if best == null:
+		set_meta("unw_fail", int(get_meta("unw_fail", 0)) + 1)
 		return
+	set_meta("unw_n", int(get_meta("unw_n", 0)) + 1)
 	var fa = G.flat(goal - best)
 	if fa.length_squared() > 1.0:
 		yaw = atan2(fa.x, fa.z)

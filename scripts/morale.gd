@@ -41,7 +41,8 @@ static func on_death(dead, attacker) -> void:
 			boost(o, 9.0)
 		elif d < 30.0:
 			boost(o, 3.0)
-	if lost_leader:
+	# (not for the dead: a hive's heart or a boss leading a pack isn't a squad leader to its side)
+	if lost_leader and not dead.zombie:
 		G.ui.radio(dead.team, "%s is down, squad leaderless!" % dead.sname)
 		dead.set_leader(false)
 		dead.squad["leader"] = null

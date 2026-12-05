@@ -689,6 +689,10 @@ static func follow_path(s) -> String:
 	if s.move_target == null:
 		s.want = Vector3.ZERO
 		return "idle"
+	# stopped for a moment to take an aimed shot (see aim_and_fire)
+	if G.sim_time < float(s.get_meta("halt_t", 0.0)):
+		s.want = Vector3.ZERO
+		return "wait"
 	if s.need_path:
 		# men the player just ordered don't queue behind everyone else's planning
 		if G.path_budget <= 0 and not s.path_prio:
@@ -1039,6 +1043,8 @@ static func perceive(s) -> void:
 					wt *= 0.3
 				elif o.target == s and G.sim_time - o.fired_t < 1.5:
 					wt *= 0.6
+				if TARGET_WORTH and smart(s):
+					wt *= _target_worth(s, o)
 				cand.append([d2 * wt, o])
 	cand.sort_custom(func(a, b): return a[0] < b[0])
 	# (the nearest six that could be in view, and more than six if none of those is: indoors the nearest
@@ -1673,6 +1679,8 @@ static func decide(s) -> void:
 				s.burst = 0
 				s.burst_cd = 0.8
 		s.nade_cd = randf_range(28.0, 45.0)
+	if REACT_TO_FIRE and smart(s) and _react_to_fire(s, order, threat, dT):
+		return
 	if order["mode"] == "free" and _initiative(s, known, threat, dT):
 		return
 	if order["mode"] == "follow":
@@ -1990,6 +1998,12 @@ static func decide(s) -> void:
 			return
 		s.task = "advance"
 		go_to(s, goal2, 3.6)
+		return
+	# A man who knows where the enemy is, is out in the open with no line on him and has had none for a
+	# few seconds, moves to the nearest place close by that has one - cover he can fire from if there is
+	# any, a step round the corner if not - instead of standing where he is. (The sweep of every map
+	# found a quarter of the men with an enemy in sight of their squad standing about with no shot.)
+	if SEEK_SHOT and smart(s) and _seek_shot(s, threat, dT):
 		return
 	var stl = Commander.style_of(s.team)
 	var supp_lim = 0.75 if stl == "reckless" else (0.3 if stl == "cautious" else 0.45)
@@ -2875,6 +2889,18 @@ static func aim_and_fire(s) -> void:
 					else:
 						s.block_t = maxf(0.0, s.block_t - 0.1)
 						var moving = s.vel.length() > 0.6
+						# A man on the move with an enemy in plain view and in range stops for a moment to
+						# shoot properly instead of firing as he walks (more than half the AI's shots were
+						# fired walking, at several times the spread). Not when he's charging, running for
+						# it, falling back or told to move by the player.
+						if HALT_TO_FIRE and moving and smart(s) and not s.is_player and tgt != null and s.vis_t == tgt and dist < float(W["range"][1]) * 0.8 \
+								and not (s.task in ["charge", "flee", "rout", "retreat", "withdraw", "regroup", "board", "medic", "drag", "help_walk"]) and not s.broken \
+								and not _falling_back(s) and not (s.order != null and s.order is Dictionary and str(s.order.get("mode", "")) in ["move", "charge"] and not G.ai_runs(s.team)) \
+								and G.sim_time > float(s.get_meta("halt_cd", 0.0)):
+							s.set_meta("halt_t", G.sim_time + randf_range(1.2, 2.0))
+							s.set_meta("halt_cd", G.sim_time + 5.0)
+						if moving and s.team < Stats.teams.size():
+							Stats.teams[s.team]["shots_moving"] = int(Stats.teams[s.team].get("shots_moving", 0)) + 1
 						var spread = W["spread"] * (0.3 if W["pellets"] > 1 else 1.0) + dist * 0.00025 + s.supp * 0.03 + (W["move_spread"] if moving else 0.0) - (0.003 if (s.crouch > 0.5 or s.prone) else 0.0) + extra + (0.02 if s.task == "charge" else 0.0) + (0.025 if s.morale < Morale.SHAKEN else 0.0)
 						if s.cls == "sniper" and s.partner != null and is_instance_valid(s.partner) and s.partner.state == "alive" and G.dist2d(s.partner.pos, s.pos) < 10.0:
 							spread *= 0.55
@@ -3509,3 +3535,133 @@ static func _rs_banned(s, o) -> bool:
 		return false
 	var b = s.get_meta("rs_ban")
 	return int(b[0]) == o.get_instance_id() and G.sim_time < float(b[1])
+
+# ---------------------------------------------------------------- the newer AI, for comparing
+# --abtest plays the old AI on one side and the new on the other: a side listed here gets the old.
+static var old_ai_team = -1
+static func smart(s) -> bool:
+	return old_ai_team != -2 and s.team != old_ai_team      # (-2: the old AI on every side)
+
+static func _seek_shot(s, threat: Vector3, dT: float) -> bool:
+	# (on his way to the spot: let him get there)
+	if s.move_target != null and G.sim_time < float(s.get_meta("sp_go", 0.0)) and s.vis_t == null:
+		return true
+	if s.is_player or s.zombie or s.vehicle != null or s.in_cover or s.vis_t != null:
+		s.remove_meta("nl_t")
+		return false
+	if s.supp > 0.9 or s.hp < 35.0 or s.morale < Morale.SHAKEN or dT > float(s.W["range"][1]) or dT < 6.0 or s.W["id"] in ["none", "binoculars"]:
+		return false
+	if not s.has_meta("nl_t"):
+		s.set_meta("nl_t", G.sim_time)
+		return false
+	if G.sim_time - float(s.get_meta("nl_t")) < 3.0 or G.sim_time < float(s.get_meta("sp_cd", 0.0)):
+		return false
+	s.set_meta("sp_cd", G.sim_time + 6.0)
+	var tc = threat + Vector3(0, 1.3, 0)
+	# cover close by that he can fire from
+	var best = null
+	var bs = 1e9
+	var ideal = (float(s.W["range"][0]) + float(s.W["range"][1])) * 0.5
+	for cp in G.world.cover_near(s.pos, 16.0):
+		if cp.upper or not cover_free(cp, s) or cp.ban > G.sim_time or not cover_safe(cp, threat) or not can_fire_from(cp, threat):
+			continue
+		var dm = G.dist2d(cp.p, s.pos)
+		var de = G.dist2d(cp.p, threat)
+		if dm > 16.0 or de < 6.0:
+			continue
+		var sc = dm + absf(de - ideal) * 0.1 + Tactics.danger_at(cp.p, s.team) * 4.0
+		if sc < bs:
+			bs = sc
+			best = cp
+	if best != null:
+		take_cover(s, best)
+		s.task = "defend"
+		s.remove_meta("nl_t")
+		return true
+	# no cover with a line: the nearest spot a few steps off that has one
+	var eye_h = s.head_pos().y - s.pos.y
+	var away = G.flat(threat - s.pos).normalized()
+	var side = Vector3(away.z, 0, -away.x)
+	var bp = null
+	var bd = 1e9
+	for r in [2.5, 5.0, 8.0]:
+		for k in range(8):
+			var a = TAU * k / 8.0
+			var dv = (side * cos(a) + away * sin(a) * 0.6).normalized()
+			var q = s.pos + dv * r
+			q.y = G.world.surface_y(q.x, q.z, s.pos.y + 0.5)
+			if absf(q.y - s.pos.y) > 0.8 or G.world.solid_at(q.x, q.z, 0.4, q.y + 0.5):
+				continue
+			if G.blocked(s.pos + Vector3(0, 0.6, 0), q + Vector3(0, 0.6, 0)):
+				continue
+			if G.blocked(q + Vector3(0, eye_h, 0), tc):
+				continue
+			var dd = r + Tactics.danger_at(q, s.team) * 4.0
+			if dd < bd:
+				bd = dd
+				bp = q
+		if bp != null:
+			break
+	if bp != null:
+		release_cover(s)
+		go_to(s, bp, 3.4)
+		s.task = "defend"
+		s.remove_meta("nl_t")
+		s.set_meta("sp_go", G.sim_time + 4.0)
+		return true
+	return false
+
+# A man caught in the open by fire - not in cover, not in a building - gets out of it at once: to cover
+# close by if there is any, flat on the ground if not; with the enemy right on top of him (under 12 m) he
+# fights it out where he is. (Counting what every man killed in the AI's battles was doing: seven in ten
+# died in the open, nine in ten under fire, more than half of them standing still with nothing to do.)
+const SEEK_SHOT = false     # (moving out to get a line: tried, and it lost more men than it killed)
+const HALT_TO_FIRE = true
+const TARGET_WORTH = false  # (the exposed, the wounded, the gunners and the squad's target first: even with
+							#  the old AI over 24 battles - 307 kills to 309 - so left off)
+const REACT_TO_FIRE = false # (to cover or flat at the first shots: tried, and it lost the firefights - the
+							#  side that kept shooting back won them; kept for trying again in other forms)
+static func _react_to_fire(s, order: Dictionary, threat: Vector3, dT: float) -> bool:
+	if s.is_player or s.zombie or s.vehicle != null or s.in_cover or s.cover != null or s.supp < 0.35:
+		return false
+	if not (order["mode"] in ["free", "follow"]) or s.dragging != null or s.task in ["medic", "drag", "stretcher", "help_walk", "charge", "patch", "crawl_med", "construct", "post", "garrison"]:
+		return false
+	if Doors.building_at(s.pos) >= 0 or upstairs(s) or dT < 12.0:
+		return false
+	if G.sim_time < float(s.get_meta("rf_t", -99.0)) + 4.0:
+		return false
+	s.set_meta("rf_t", G.sim_time)
+	var c = find_cover(s, threat, "defend")
+	if c != null and G.dist2d(c.p, s.pos) < 14.0:
+		take_cover(s, c)
+		s.task = "defend"
+		if randf() < 0.3:
+			G.fx.callout(s, G.pick(["Taking fire!", "Get to cover!", "Contact! Cover!"]))
+		return true
+	stop_move(s)
+	s.task = "fight"
+	if s.supp > 0.6 and G.mode != "horde":
+		s.prone_t = true
+	else:
+		s.kneel = true
+	return true
+
+# Which enemy is worth shooting first, beyond who's nearest: one standing in the open over one behind
+# cover, a wounded one, a machine gunner or a man with a rocket launcher, and one the rest of his squad
+# are already shooting at - so the enemy loses men faster and shoots back less. (Under 1: worth more.)
+static func _target_worth(s, o) -> float:
+	var w = 1.0
+	if not o.in_cover and Doors.building_at(o.pos) < 0:
+		w *= 0.8
+	if o.hp < 50.0:
+		w *= 0.8
+	if o.W["id"] in ["lmg", "hmg"] or o.W["rocket"]:
+		w *= 0.8
+	if s.squad != null:
+		var on_him = 0
+		for m in s.squad["members"]:
+			if m != s and is_instance_valid(m) and m.target == o and G.sim_time - float(m.fired_t) < 2.0:
+				on_him += 1
+		if on_him > 0:
+			w *= 0.8 if on_him < 3 else 0.9
+	return w

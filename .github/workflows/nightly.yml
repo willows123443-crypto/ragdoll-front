@@ -29,7 +29,7 @@ env:
 jobs:
   nightly:
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
 
@@ -78,6 +78,13 @@ jobs:
           SEED=$(( $(date -u +%j) * 7 ))
           timeout 5400 ~/godot-bin/godot --headless --path . --fixed-fps 60 -- --fuzz --n=24 --secs=120 --seed=$SEED --replays=$GITHUB_WORKSPACE/replays > fuzz.log 2>&1 || echo "EXIT CODE $?" >> fuzz.log
           grep -E "^FUZZ" fuzz.log || tail -40 fuzz.log
+
+      # every mode on every map it's offered on, 90 s each, each judged (did both sides fight, did the
+      # objective move, errors, men standing about with the enemy in plain sight)
+      - name: Every mode on every map
+        run: |
+          timeout 5400 ~/godot-bin/godot --headless --path . --fixed-fps 60 -- --matrix --secs=90 --replays=$GITHUB_WORKSPACE/replays > matrix.log 2>&1 || echo "EXIT CODE $?" >> matrix.log
+          grep -E "^MATRIX|^     " matrix.log || tail -40 matrix.log
 
       - name: Long monkey
         run: |

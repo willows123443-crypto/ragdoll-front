@@ -2983,6 +2983,16 @@ static var crawl_saved = 0       # ticks on which a pinned man ran for it where 
 static var crawl_old = false     # (for measuring only: pinned men crawl as they used to)
 
 static func stance(s) -> void:
+	_stance(s)
+	# rounds going into the wall right in front of him: his eyes see over it, his muzzle is below it (a
+	# man kneeling behind sandbags built where there was no cover before - seven men in one spot in the
+	# factory, fifteen rounds each into the bags in ten seconds): up on his feet to fire over it
+	if G.sim_time < float(s.get_meta("stand_up_t", 0.0)) and s.vault == null and s.dragging == null and s.task != "crawl_med":
+		s.prone_t = false
+		s.kneel = false
+		s.crouch_t = 0.0
+
+static func _stance(s) -> void:
 	s.lean_t = 0.0
 	# a grenade just thrown: heads down until it's gone off
 	if G.sim_time < s.get_meta("duck_after_t", 0.0):

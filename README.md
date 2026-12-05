@@ -617,6 +617,8 @@ You don't need to install anything else. Every mesh, texture and sound is genera
 - **Destroy mode shows how the bases are holding up**: the objective line reads "destroy their base · HQ 74%, 2 FOBs · ours 100%" instead of the same sentence from start to finish.
 - **Ammo lorry with no free bay**: on the office map an ammo lorry that found no free parking bay read a spot that was never set, an error every frame (2,884 in one battle); it now parks at the spot itself.
 
+- **Men stand up to fire over a wall their rounds keep hitting.** Kneeling behind sandbags built where there was no cover before, a man's eyes saw over the top while his muzzle was below it: seven men at one spot in the factory each put fifteen rounds into the bags in ten seconds, and a step to the side doesn't clear a long wall. Three rounds into the wall right in front of him and he gets up on his feet to fire for the next five seconds.
+
 ## Controls
 **Free camera:** WASD fly, Space/E up, Q/C down, Shift faster, right-drag look, wheel zoom. 1–9 pick a tool, left-click uses it, F takes control of the soldier at the centre of the screen.
 **Command tab:** click a soldier (double-click for his squad) or drag a box to select, right-click the ground to send them there, a vehicle or mortar to get them in it, or a structure going up to have them build it. In the commander view right-drag draws a line for them to form up on (middle-drag turns the camera), and Shift + right-click adds stops to their route. Home jumps to the heaviest fighting and End to the next of your squads in contact; the wheel zooms toward the pointer.

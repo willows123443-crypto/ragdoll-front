@@ -215,6 +215,8 @@ func _ready() -> void:
 			_boat_test()
 		if a == "--cptest":
 			_cp_test()
+		if a == "--spot":
+			_spot_probe()
 		if a == "--vtrace":
 			_vtrace()
 		if a == "--leveltest":
@@ -9079,6 +9081,22 @@ func _vstuck() -> void:
 	print("VSTUCK episodes ", episodes, " vehicles ", G.vehicles.size())
 	get_tree().quit()
 
+# --spot --map=river --at=95,20[;x,z...]: what's at a spot - ground, water, bridges, what's solid above
+func _spot_probe() -> void:
+	await _wait(0.5)
+	start_game({"map": _arg("map", "river"), "mode": "sandbox", "size": 0, "limit": 999, "reinforce": false, "armor": "none", "teams": 2, "armies": false})
+	await _wait(0.5)
+	for xz in _arg("at", "95,20").split(";"):
+		var x = float(xz.split(",")[0])
+		var z = float(xz.split(",")[1])
+		var gy = G.world.ground_y(x, z)
+		var hit = G.ray(Vector3(x, 40, z), Vector3(x, -20, z), G.L_WORLD)
+		print("SPOT (%.0f,%.0f): ground %.2f, water level %.2f, in water %s, near water %s, walk nav solid %s, first thing from above at %s (%s)" % [x, z, gy, G.world.water_level(x, z), str(G.world.in_water(x, z)), str(G.world.near_water(x, z, 2.0)), str(G.world.astar.is_point_solid(G.world.nav_cell(x, z))), "%.2f" % hit.position.y if not hit.is_empty() else "-", str(hit.collider) if not hit.is_empty() else "-"])
+		for b in G.world.bridges:
+			if x > b[0] - 3 and x < b[1] + 3 and z > b[2] - 3 and z < b[3] + 3:
+				print("SPOT    on a bridge %s alive %s" % [str(b.slice(0, 5)), str(b[5].alive)])
+	get_tree().quit()
+
 # --cptest [--map --mode --secs=240]: the command truck through a battle: every two seconds where it is,
 # where it wants to be and what it's doing; any spell of 20 s or more not parked and not getting nearer
 # is printed in full
@@ -10916,6 +10934,13 @@ func _idle_reason(sx, tg) -> String:
 		return "in cover, would have a line if he peeked"
 	if sx.suppressed() if sx.has_method("suppressed") else float(sx.supp) > 0.7:
 		return "pinned down (suppression %.1f)" % float(sx.supp)
+	var mz: Vector3 = sx.muzzle if "muzzle" in sx else eye
+	var fd = (tc - mz)
+	var ff = AI.friendly_in_line(sx, mz, fd.normalized(), fd.length())
+	if ff != null:
+		var fdist = G.dist2d(ff.pos, sx.pos) if "pos" in ff else -1.0
+		var past = (G.flat(ff.pos - sx.pos).length() > G.flat(tc - sx.pos).length()) if "pos" in ff else false
+		return "a friend in the way (%s, %s the target)" % ["%.0f m from him" % fdist, "beyond" if past else "short of"]
 	return "line clear, not firing (task %s, cover %s)" % [str(sx.task), str(sx.in_cover)]
 
 # --abtest [--n=8] [--secs=240] [--size=20] [--maps=town,city,...] [--mode=sandbox]: the new AI against

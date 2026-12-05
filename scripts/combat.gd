@@ -164,6 +164,8 @@ static func fire_ray(shooter, o: Vector3, d: Vector3, W: Dictionary, vis: bool, 
 			shooter.set_meta("mw_n", 0)
 		shooter.set_meta("mw_n", int(shooter.get_meta("mw_n", 0)) + 1)
 		shooter.set_meta("mw_t", G.sim_time)
+		if int(shooter.get_meta("mw_n", 0)) >= 3 and (shooter.crouch > 0.2 or shooter.prone):
+			shooter.set_meta("stand_up_t", G.sim_time + 5.0)
 		Watch.wall_shot(shooter, o)
 	# suppression: bullets passing close make people keep their heads down
 	for s in G.soldiers:

@@ -3325,6 +3325,18 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 		var bh = G.ray(from, end, G.L_WORLD)
 		if not bh.is_empty():
 			burst_at = bh.position
+	# (and a shell or a rocket goes off on the first man it strikes: an enemy standing in its path short
+	# of the target, with our own men fighting round him - an anti-tank gun's shells killed two men 3 and
+	# 6 m from where they burst, 17 m out, short of what it was aiming at)
+	var early = []
+	if burst_r > 0.0 and not s.W["gl"]:
+		for e in G.soldiers:
+			if e.team == s.team or e.state == "dead":
+				continue
+			var ve = e.chest() - from
+			var te = ve.dot(dir)
+			if te > 2.0 and te < L - 1.5 and (ve - dir * te).length() < 0.9:
+				early.append(e.chest())
 	# against the dead: the one he's aiming at, if it is one of them
 	var zt = s.target if G.mode == "horde" and not s.is_player and s.target != null and is_instance_valid(s.target) and s.target.zombie else null
 	for o in G.soldiers:
@@ -3333,6 +3345,9 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 		var c = o.chest()
 		if burst_r > 0.0 and (c.distance_to(end) < burst_r or c.distance_to(burst_at) < burst_r):
 			return o
+		for ep in early:
+			if c.distance_to(ep) < burst_r:
+				return o
 		# Nobody fires at one of the dead with a man of his own within arm's reach of it: at that range the
 		# two are one target. (The last men shot by their own side were all shot from under a metre.)
 		if zt != null and G.dist2d(o.pos, zt.pos) < 1.2 and absf(o.pos.y - zt.pos.y) < 1.2:

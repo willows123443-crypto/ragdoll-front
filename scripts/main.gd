@@ -209,6 +209,10 @@ func _ready() -> void:
 			_map_info()
 		if a == "--vstuck":
 			_vstuck()
+		if a == "--turntest":
+			_turn_test()
+		if a == "--boattest":
+			_boat_test()
 		if a == "--vtrace":
 			_vtrace()
 		if a == "--leveltest":
@@ -9031,7 +9035,165 @@ func _vstuck() -> void:
 					str(v.mission.get("stage", -1) if v.mission != null else -1), str(v.cmd != null), G.dist2d(v.goal, v.pos),
 					edge, str(G.world.inside_any(v.pos.x, v.pos.z, 1.0)), str(G.world.on_road(v.pos.x, v.pos.z)), ",".join(near), v.stuck_n, str(v.detour != null)] + " thr=%s yield=%.1f rev=%.1f fw=%.1f spd=%.2f hold=%s friends_front=%d" % [str(v._drive_cache), v.yield_t, v.reverse_t, v.get_meta("fw_t", 0.0), v.speed, v.hold_mode,
 					G.soldiers.filter(func(sx): return sx.team == v.team and sx.state == "alive" and sx.vehicle == null and G.dist2d(sx.pos, v.pos + v.forward() * 4.0) < 4.0).size()])
+	var circ = []
+	for v in G.vehicles:
+		if v.has_meta("circled"):
+			circ.append("%s x%d (now %.0f m from its goal)" % [v.kind, int(v.get_meta("circled")), G.dist2d(v.goal, v.pos)])
+	print("VSTUCK circling caught: ", ", ".join(circ) if not circ.is_empty() else "none")
 	print("VSTUCK episodes ", episodes, " vehicles ", G.vehicles.size())
+	get_tree().quit()
+
+# --boattest [--n=4]: landing craft called in on the beach one after another: does each come in and put
+# its men ashore, and how long does it take
+func _boat_test() -> void:
+	await _wait(0.5)
+	start_game({"map": "beach", "mode": "assault", "size": 0, "limit": 999, "reinforce": false, "armor": "none", "teams": 2, "armies": false})
+	await _wait(1.0)
+	var ok = 0
+	var n = int(_arg("n", "4"))
+	for k in range(n):
+		Reinforce.boat(0, 6)
+		var v = null
+		for o in G.vehicles:
+			if o.spec.get("boat", false) and not o.dead and o.mission != null and o.mission.get("stage", -1) == 0:
+				v = o
+		var t = 0.0
+		var landed = -1.0
+		var p0: Vector3 = v.pos
+		while t < 90.0 and v != null and is_instance_valid(v):
+			await _wait(0.5)
+			t += 0.5
+			if v.mission == null or v.mission.get("stage", 0) >= 1:
+				landed = t
+				break
+		var ashore = 0
+		for s2 in G.soldiers:
+			if s2.team == 0 and s2.state == "alive" and s2.vehicle == null and G.world.bounds.has_point(Vector2(s2.pos.x, s2.pos.z)) and not G.world.in_water(s2.pos.x, s2.pos.z):
+				ashore += 1
+		print("BOAT %d: from (%.0f,%.0f) %s, now at (%.0f,%.0f), %d men ashore in all" % [k, p0.x, p0.z, ("landed after %.0f s" % landed) if landed >= 0.0 else "NEVER LANDED", v.pos.x, v.pos.z, ashore])
+		if landed >= 0.0:
+			ok += 1
+		await _wait(8.0)
+	print("BOAT RESULT: %d of %d landed" % [ok, n])
+	get_tree().quit()
+
+# the middlemost spot with nothing a vehicle would have to steer round within r of it
+var _open_c = null
+func _open_ground(r: float) -> Vector3:
+	if _open_c != null:
+		return _open_c
+	var b: Rect2 = G.world.bounds
+	var mid = b.get_center()
+	var best = Vector3(mid.x, 0, mid.y)
+	var bd = 1e9
+	for ix in range(int(b.position.x + r), int(b.end.x - r), 6):
+		for iz in range(int(b.position.y + r), int(b.end.y - r), 6):
+			var d = Vector2(ix, iz).distance_to(mid)
+			if d >= bd:
+				continue
+			var clear = true
+			for dx in range(-int(r), int(r) + 1, 2):
+				for dz in range(-int(r), int(r) + 1, 2):
+					if dx * dx + dz * dz <= r * r and G.world.vastar.is_point_solid(G.world.vnav_cell(ix + dx, iz + dz)):
+						clear = false
+						break
+				if not clear:
+					break
+			if clear:
+				bd = d
+				best = Vector3(ix, G.world.ground_y(ix, iz), iz)
+	_open_c = best
+	var nsol = 0
+	for ix in range(G.world.VW):
+		for iz in range(G.world.VH):
+			if G.world.vastar.is_point_solid(Vector2i(ix, iz)):
+				nsol += 1
+	print("TURN bounds %s, grid %dx%d, %d solid cells" % [str(b), G.world.VW, G.world.VH, nsol])
+	print("TURN open ground at (%.0f, %.0f), %s" % [best.x, best.z, "found" if bd < 1e9 else "none found: the middle of the map"])
+	return best
+
+# --turntest [--kinds=jeep,truck,...] [--secs=30]: a wheeled vehicle alone on an open field, sent to
+# marks all round it near and far: how long each takes to get there, how far it drives doing it, and
+# whether it ever does (the long tests found lorries and jeeps circling a mark close by for a minute)
+func _turn_test() -> void:
+	await _wait(0.5)
+	var kinds = _arg("kinds", "jeep,truck,ammotruck,technical,ambulance").split(",")
+	var secs = float(_arg("secs", "30"))
+	var angs = [0, 45, 90, 135, 180, -90, -135]
+	var dists = [9, 14, 22, 40]
+	if _arg("case", "") != "":
+		angs = [int(_arg("case", "").split("@")[0])]
+		dists = [int(_arg("case", "").split("@")[1])]
+	var bad = 0
+	var total = 0
+	var tsum = 0.0
+	for k in kinds:
+		var line = "TURN %-10s" % k
+		for d in dists:
+			for a in angs:
+				start_game({"map": "field", "mode": "capture", "size": 0, "limit": 999, "reinforce": false, "armor": "none", "teams": 2, "armies": false})
+				await _wait(0.3)
+				var c: Vector3 = _free_spot(G.world.rally_point(0) + Vector3(40, 0, 0))
+				if _arg("open", "1") == "1":
+					c = _open_ground(float(_arg("room", "28")))
+				var v = spawn_vehicle(k, 0, c, 0.0, true)
+				await _wait(0.8)
+				if _arg("case", "") != "":
+					# (the ground round it: # solid on the vehicle grid and inside something, + solid on the grid
+					# only, o inside something only, S the vehicle)
+					for zz in range(10, -14, -1):
+						var row = "    %4d " % zz
+						for xx in range(-28, 10, 1):
+							var wx = c.x + xx
+							var wz = c.z + zz
+							var sol = G.world.vastar.is_point_solid(G.world.vnav_cell(wx, wz))
+							var ins = G.world.inside_any(wx, wz, 1.2)
+							var vb = G.world.veh_blocked_at(wx, wz, 1.2, G.world.vastar)
+							var inb = G.world.bounds.has_point(Vector2(wx, wz))
+							row += "S" if xx == 0 and zz == 0 else ("|" if not inb else ("X" if vb else ("+" if sol else ("o" if ins else "."))))
+						print(row)
+				var ra = deg_to_rad(float(a))
+				var tgt: Vector3 = v.pos + Vector3(sin(ra), 0, cos(ra)) * float(d)
+				v.command(tgt)
+				var r = 4.5 + v.spec["len"] * 0.35
+				var t = 0.0
+				var odo = 0.0
+				var lp: Vector3 = v.pos
+				var got = -1.0
+				while t < secs:
+					await _wait(0.25)
+					t += 0.25
+					odo += G.dist2d(v.pos, lp)
+					lp = v.pos
+					if _arg("case", "") != "" and int(t * 4) % 4 == 0:
+						var to = G.flat(tgt - v.pos)
+						StuckLog.dump = true
+						var pts = []
+						for q in v.path:
+							pts.append("(%.0f,%.0f)" % [q.x - c.x, q.z - c.z])
+						print("    path %s goal (%.0f,%.0f) | %s" % [" ".join(pts), v.goal.x - c.x, v.goal.z - c.z, str(v.get_meta("arc_dbg", ""))])
+						var fw = v.forward()
+						var why_b = "clear 8 m"
+						for kk in range(1, 17):
+							var q: Vector3 = v.pos + fw * (kk * 0.5 + v.spec["len"] * 0.35)
+							if G.world.veh_blocked_at(q.x, q.z, v.spec["wid"] * 0.5 + 0.2, G.world.vastar):
+								why_b = "blocked %.1f m ahead at (%.1f,%.1f): grid solid %s, inside %s" % [kk * 0.5, q.x - c.x, q.z - c.z, str(G.world.vastar.is_point_solid(G.world.vnav_cell(q.x, q.z))), str(G.world.inside_any(q.x, q.z, v.spec["wid"] * 0.5 + 0.2))]
+								break
+						print("    ahead: " + why_b)
+						print("  t%.0f pos (%.1f,%.1f) yaw %.0f ang-to-mark %.0f dist %.1f speed %.1f why %s drive %s path %d/%d cmd %s leg %s" % [t, v.pos.x - c.x, v.pos.z - c.z, rad_to_deg(v.yaw), rad_to_deg(wrapf(atan2(to.x, to.z) - v.yaw, -PI, PI)), to.length(), v.speed, v.why, str(v._drive_cache), v.path_i, v.path.size(), str(v.cmd != null), str(v.get_meta("leg", 0))])
+					if G.dist2d(v.pos, tgt) < r:
+						got = t
+						break
+				total += 1
+				if got < 0.0:
+					bad += 1
+					line += " [%d@%d: NO %.0fm/%.0fm off]" % [a, d, odo, G.dist2d(v.pos, tgt)]
+				else:
+					tsum += got
+					if got > 4.0 + d / 3.0 or odo > d * 2.5 + 8.0:
+						line += " [%d@%d: %.1fs %.0fm]" % [a, d, got, odo]
+		print(line)
+	print("TURN RESULT: %d of %d marks never reached, %.1f s on average for the rest" % [bad, total, tsum / maxf(1.0, total - bad)])
 	get_tree().quit()
 
 # troops getting off a truck: where each man is, what he's doing and how fast, for a few seconds afterwards
@@ -10736,6 +10898,34 @@ func _end_test() -> void:
 		while not G.over and t < cap:
 			await _wait(5.0)
 			t += 5.0
+			if int(t) % 60 == 0:
+				var own = []
+				for pt in Obj.points:
+					own.append(str(pt["owner"]))
+				if _arg("why", "") == "1" and t >= 240.0 and int(t) % 120 == 0:
+					for e in G.soldiers:
+						if e.team == 0 and e.state != "dead":
+							var ob = AI.objective_for(e)
+							print("ENDWHY  %s %s at (%.0f,%.0f,%.0f) task %s order %s | objective (%.0f,%.0f) %.0f m off | moving to %s | sees enemy %s | in cover %s | squad %s | path %d" % [e.cls, e.sname, e.pos.x, e.pos.y, e.pos.z, str(e.task), str(AI.order_of(e).get("mode", "")), ob.x, ob.z, G.dist2d(ob, e.pos), "-" if e.move_target == null else "(%.0f,%.0f)" % [e.move_target.x, e.move_target.z], str(e.vis_t != null), str(e.in_cover), str(e.squad.get("id", -1)) if e.squad != null else "-", e.path.size() if "path" in e else -1])
+					print("ENDWHY  bounds %s, water %s" % [str(G.world.bounds), str(not G.world.water.is_empty())])
+					for e in G.soldiers:
+						if e.team == 0 and e.state != "dead" and e.pos.x < -150.0:
+							var pth = G.world.find_path(e.pos, AI.objective_for(e))
+							print("ENDWHY  path from (%.0f,%.0f): %d points, in water %s, on nav solid %s, last state %s, decide_t %.1f, why %s" % [e.pos.x, e.pos.z, pth.size(), str(G.world.in_water(e.pos.x, e.pos.z)), str(G.world.astar.is_point_solid(G.world.nav_cell(e.pos.x, e.pos.z))), str(e.state), e.decide_t, str(e.get_meta("idle_why", ""))])
+							break
+					for v in G.vehicles:
+						if v.team == 0 and not v.dead and v.spec.get("boat", false):
+							var riders = 0
+							for st in v.seats:
+								if st != null:
+									riders += 1
+							var nf = v.forward()
+							var nz: Vector3 = v.pos + nf * v.spec["len"] * 0.4
+							print("ENDWHY  boat nose (%.0f,%.0f) wet %s ground %.2f water %.2f | yaw %.0f | water boxes %s | goal-dir %.0f" % [nz.x, nz.z, str(G.world.in_water(nz.x, nz.z)), G.world.ground_y(nz.x, nz.z), G.world.water_level(nz.x, nz.z), rad_to_deg(v.yaw), str(G.world.water), rad_to_deg(atan2(v.mission["drop"].x - v.pos.x, v.mission["drop"].z - v.pos.z)) if v.mission != null else 0.0])
+							print("ENDWHY  boat %s at (%.0f,%.0f) riders %d why %s mission %s goal (%.0f,%.0f) path %d/%d speed %.1f driver %s | %s | %s" % [v.kind, v.pos.x, v.pos.z, riders, v.why, str(v.mission), v.goal.x, v.goal.z, v.path_i, v.path.size(), v.speed, str(v.driver() != null), str(v.get_meta("prog_last", "")), Watch._veh_why(v)])
+					for i in range(Obj.points.size()):
+						print("ENDWHY  flag %d at (%.0f,%.0f) owner %d" % [i, Obj.points[i]["p"].x, Obj.points[i]["p"].z, Obj.points[i]["owner"]])
+				print("ENDTEST   %4.0f s: %s | flags %s | alive %d v %d | dead %d v %d" % [t, _obj_text(), ",".join(own), G.alive_count(0), G.alive_count(1), int(Stats.teams[0]["deaths"]), int(Stats.teams[1]["deaths"])])
 			# (the ones that end when a side is gone: after a while, that side is made to go)
 			if b.has("wipe") and t > 60.0:
 				wiped = true

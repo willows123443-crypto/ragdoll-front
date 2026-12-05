@@ -706,7 +706,8 @@ func step(dt: float) -> void:
 	if not G.world.water.is_empty():
 		var wet = G.world.in_water(np.x + f.x * spec["len"] * 0.4 * signf(speed if speed != 0.0 else 1.0), np.z + f.z * spec["len"] * 0.4 * signf(speed if speed != 0.0 else 1.0))
 		if spec.get("boat", false):
-			if not wet and G.world.ground_y(np.x, np.z) > G.world.water_level(np.x, np.z) - 0.2:
+			var nose = np + f * spec["len"] * 0.4 * signf(speed if speed != 0.0 else 1.0)
+			if not wet and not G.world.open_sea(nose.x, nose.z) and G.world.ground_y(np.x, np.z) > G.world.water_level(np.x, np.z) - 0.2:
 				np = pos       # run aground
 				speed = 0.0
 		elif wet:
@@ -2367,8 +2368,31 @@ func _arc_wrap(aim: Vector3, final: Vector3, dt: float) -> Array:
 		elif G.sim_time < float(get_meta("inf_pace", 0.0)):
 			r[0] = minf(r[0], 0.38)
 	prog_t += dt
+	circ_yaw += absf(wrapf(yaw - circ_last, -PI, PI))
+	circ_last = yaw
 	if prog_t > 10.0:
 		prog_t = 0.0
+		# going round in circles: more than a full turn in ten seconds and no nearer the goal. A mark inside
+		# its own turning circle can only be orbited (lorries with the wheel hard over went round one for a
+		# minute or more, far enough each lap that the check below never saw them as stuck): back straight
+		# out, so the mark is in front of it again, and look for the way afresh
+		var gd = G.dist2d(goal, pos)
+		if circ_yaw > TAU * 1.1 and gd > prog_gd - 6.0 and why == "drive" and gd > 8.0:
+			circ_n += 1
+			set_meta("circled", int(get_meta("circled", 0)) + 1)
+			arc_pick = [-0.7, 0.0]
+			arc_hold = 2.2
+			arc_t = 0.0
+			remove_meta("no_rev_t")
+			path_t = 0.0
+			if circ_n >= 2:
+				circ_n = 0
+				StuckLog.vehicle(self)
+				_plan_detour()
+		elif circ_yaw < TAU * 0.5:
+			circ_n = 0
+		circ_yaw = 0.0
+		prog_gd = gd
 		var moved_little = G.dist2d(pos, prog_p) < minf(3.0, spec["speed"] * 1.2) and why == "drive" and G.dist2d(goal, pos) > 12.0
 		set_meta("prog_last", "moved %.1f m, wheels %.0f m, why %s, goal %.0f m off, unwedged %d" % [G.dist2d(pos, prog_p), odo - odo_p, why, G.dist2d(goal, pos), int(get_meta("unw_n", 0))])
 		if moved_little and odo - odo_p < 30.0:
@@ -2392,6 +2416,10 @@ func _arc_wrap(aim: Vector3, final: Vector3, dt: float) -> Array:
 		odo_p = odo
 	return r
 var dither_n = 0
+var circ_yaw = 0.0        # how far it has turned since the last check
+var circ_last = 0.0
+var circ_n = 0
+var prog_gd = 0.0         # how far from its goal it was at the last check
 var arc_pick: Array = [0.0, 0.0]
 var brake_hard = false     # every way on is shut and it's still rolling: stand on the brake
 var arc_block = 0.0        # how long every way forward has been shut
@@ -2491,6 +2519,16 @@ func _arc_drive(aim: Vector3, final: Vector3, dt: float) -> Array:
 	# where it's making for: a point well down the path (as far as it could get in a couple of seconds),
 	# and the nearer point the path runs through on the way
 	var far: Vector3 = _path_point(clampf(spec["speed"] * 2.0, 10.0, 26.0)) if path_i < path.size() else final
+	# (but one it can see: a point well down a path that bends round the end of a bank or a building is
+	# on the far side of it, and aiming at that drags the nose into the bank - a jeep sent round the end
+	# of one went back and forth and round and round in front of it for a minute. The look is cut back
+	# until the way to it is open)
+	if use_grid and path_i < path.size():
+		var look = clampf(spec["speed"] * 2.0, 10.0, 26.0)
+		var pc = W.vnav_cell(pos.x, pos.z)
+		while look > 5.0 and not W._vwalk_line(pc, W.vnav_cell(far.x, far.z), g, false):
+			look *= 0.65
+			far = _path_point(look)
 	# on a road: keep to the right-hand side of it
 	var lane: Array = []
 	if not W.roads.is_empty() and G.dist2d(final, pos) > 18.0:
@@ -2658,6 +2696,11 @@ func _arc_drive(aim: Vector3, final: Vector3, dt: float) -> Array:
 		elif rev_ok and (best == null or ((fwd_best < -1.5 or tight) and rev_best > fwd_best + 1.0 and absf(speed) < 3.5)):
 			best = rev_cd
 			bs = rev_best
+	# (backing up is the better move but it's going too fast to: it pulls up first. A jeep sent to a mark
+	# round the end of a steep bank went round and round in front of it for a minute at 20 km/h, reverse
+	# scoring best every time and never allowed because it never slowed below 3.5 m/s)
+	var slow_for_rev = rev_cd != null and best != null and best[0] > 0.0 and rev_ok and not queued and arc_hold <= 0.0 \
+		and (fwd_best < -1.5 or tight) and rev_best > fwd_best + 1.0 and absf(speed) >= 3.5
 	# our own men in the road are told to clear it
 	for s in men:
 		var rel = G.flat(s.pos - pos)
@@ -2679,7 +2722,7 @@ func _arc_drive(aim: Vector3, final: Vector3, dt: float) -> Array:
 	# no way on, close to where it's going: near enough will do (the parking rules take it from there)
 	if (best == null or best[0] < 0.0) and G.dist2d(final, pos) < 22.0:
 		stuck_n = maxi(stuck_n, 1)
-	brake_hard = best == null and absf(speed) > 1.0
+	brake_hard = (best == null and absf(speed) > 1.0) or slow_for_rev
 	if best == null:
 		# every way is shut: stop, and if it stays shut find another way round. One of our own parked in
 		# the road is asked to pull over; only after a long wait does it squeeze by regardless
@@ -2704,6 +2747,8 @@ func _arc_drive(aim: Vector3, final: Vector3, dt: float) -> Array:
 			set_meta("no_rev_t", G.sim_time + 4.0)
 			set_meta("rev_herr", herr_n)
 	arc_pick = [best[0], best[1]]
+	if slow_for_rev:
+		arc_pick[0] = 0.0
 	# the way it's taking runs into something further on: no faster than it can pull up short of it
 	if best[0] > 0.0 and best_hit < 1e8:
 		var v_ok = sqrt(2.0 * 5.0 * maxf(best_hit - 2.5, 0.3))

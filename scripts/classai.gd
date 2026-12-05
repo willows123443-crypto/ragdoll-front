@@ -614,6 +614,11 @@ static func _rocket_structure(s) -> bool:
 	if es == null or G.dist2d(es[1], s.pos) < 12.0 or not Build.sees(s.head_pos(), es[0]):
 		return false
 	var aim = es[1] + Vector3(randf_range(-1.5, 1.5), randf_range(0.4, 1.4), randf_range(-1.5, 1.5))
+	# (not with his own men at the building or in the way: this shot never looked for them)
+	var rdir = (aim - s.head_pos()).normalized()
+	if AI.friendly_in_line(s, s.head_pos(), rdir, s.head_pos().distance_to(aim)) != null:
+		s.job_cd = 3.0
+		return false
 	s.aim_yaw = atan2(aim.x - s.pos.x, aim.z - s.pos.z)
 	Combat.launch_rocket(s, s.head_pos() + Vector3(0, 0.1, 0), (aim - s.head_pos()).normalized())
 	s.rockets -= 1

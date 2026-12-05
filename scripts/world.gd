@@ -138,6 +138,14 @@ func in_water(x: float, z: float) -> bool:
 			return true
 	return false
 
+# open sea past the end of the terrain: the ground there reads 0, which is above the sea's level, so
+# without this a landing craft coming in from off the map was aground before it had moved
+# (every boat of reinforcements on the beach sat out there with its men aboard for the whole battle)
+func open_sea(x: float, z: float) -> bool:
+	var fx = x - TX0
+	var fz = z - TZ0
+	return (fx < 0.0 or fz < 0.0 or fx >= TW or fz >= TH_) and water_level(x, z) > -90.0
+
 # close to the edge of a river or the sea (wet, muddy ground)
 func near_water(x: float, z: float, r: float) -> bool:
 	for w in water:

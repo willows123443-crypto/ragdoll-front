@@ -10293,15 +10293,20 @@ func _play_test() -> void:
 		if Support.COSTS.has(k) and Support.unlocked(0, k) and Faction.support_ok(0, k) and Rules.callin_ok(0, k):
 			vk = k
 			break
+	# (counted by its kind: one of the others knocked out while it was coming kept the total the same, and the
+	# test failed with the lorry on its way)
+	var kind_n = func(k): return G.vehicles.filter(func(o): return is_instance_valid(o) and o.team == 0 and o.kind == k).size()
+	var k0 = kind_n.call(vk) if vk != "" else 0
 	if vk != "":
 		G.ui._card_clicked("sup:" + vk)
 		_pt_click(rally + Vector3(8, 0, 0))
-		# (it comes from HQ, and without a radio a runner takes the request back first)
+		# (it comes from HQ, and without a radio a runner takes the request back first: in the build machine's
+		# battle he took more than a minute and a half)
 		var tw = 0.0
-		while G.vehicles.size() <= v0 and tw < 90.0:
+		while kind_n.call(vk) <= k0 and tw < 150.0:
 			await _wait(2.0)
 			tw += 2.0
-	_pt("commander: buy a vehicle (%s)" % vk, vk != "" and G.vehicles.size() > v0, "%d vehicles -> %d" % [v0, G.vehicles.size()])
+	_pt("commander: buy a vehicle (%s)" % vk, vk != "" and kind_n.call(vk) > k0, "%d %s -> %d (%d vehicles in all, %d before)" % [k0, vk, kind_n.call(vk) if vk != "" else 0, G.vehicles.size(), v0])
 	# order the newest squad to move up
 	var men = G.soldiers.filter(func(o): return o.team == 0 and o.state == "alive" and o.vehicle == null and not o.is_player)
 	G.pc.selection = men.slice(maxi(0, men.size() - 8))
@@ -10333,6 +10338,13 @@ func _play_test() -> void:
 		if m.team == 0 and m.state == "alive" and m.vehicle == null and m.wid == "rifle":
 			u = m
 			break
+	# (no rifleman left on his feet - they'd all been hit, or were in the back of a lorry - any man on foot
+	# with a gun will do)
+	if u == null:
+		for m in G.soldiers:
+			if m.team == 0 and m.state == "alive" and m.vehicle == null and not m.W["rocket"] and m.mag > 0:
+				u = m
+				break
 	G.pc.possess(u)
 	await _wait(1.0)
 	_pt("take control of a soldier", G.player == u and u != null)

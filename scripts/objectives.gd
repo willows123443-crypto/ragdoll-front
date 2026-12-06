@@ -241,7 +241,8 @@ static func capturable(i: int, team: int) -> bool:
 		return true
 	var n = points.size()
 	if G.mode == "assault" and team == 1:
-		return true          # defenders may always retake
+		# defenders may retake a flag, but only before the attackers have dug in on it (see _step_two)
+		return not points[i].get("secured", false)
 	if team == 0:
 		return i == 0 or points[i - 1]["owner"] == 0
 	return i == n - 1 or points[i + 1]["owner"] == 1
@@ -330,12 +331,25 @@ static func _step_multi(dt: float) -> void:
 				G.main.on_point_changed(i, -1, k)
 		pt["prog"] = pt["amt"] * (1.0 if (pt["owner"] if pt["owner"] >= 0 else pt["ct"]) % 2 == 0 else -1.0)
 
+const SECURE_T = 60.0
+
 static func _step_two(dt: float) -> void:
 	for i in range(points.size()):
 		var pt = points[i]
 		var a = pt["n"][0]
 		var b = pt["n"][1]
 		pt["contested"] = a > 0 and b > 0
+		# An assault flag the attackers have held for a minute with no defender on it is theirs for good.
+		# Before, Bravo could always take a flag back: in the valley one counter-attack on B after another
+		# kept the attack at the second flag for the last ten minutes of the battle.
+		if G.mode == "assault" and pt["owner"] == 0 and not pt.get("secured", false):
+			if b == 0:
+				pt["held_t"] = pt.get("held_t", 0.0) + dt
+				if pt["held_t"] >= SECURE_T:
+					pt["secured"] = true
+					G.ui.message("Point %s secured" % pt["name"])
+			else:
+				pt["held_t"] = maxf(0.0, pt.get("held_t", 0.0) - dt * 2.0)
 		var rate = 0.0
 		if a > 0 and b == 0 and capturable(i, 0):
 			rate = 0.09 * mini(a, 4)
@@ -354,6 +368,7 @@ static func _step_two(dt: float) -> void:
 		if owner != pt["owner"]:
 			var prev = pt["owner"]
 			pt["owner"] = owner
+			pt["held_t"] = 0.0
 			G.main.on_point_changed(i, prev, owner)
 
 static func _score(dt: float) -> void:

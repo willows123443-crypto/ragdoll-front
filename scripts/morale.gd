@@ -57,7 +57,7 @@ static func tick(s, dt: float) -> void:
 	if q != null and q.get("leader") == null and G.sim_time > q.get("promote_t", 0.0):
 		var best = null
 		for m in q["members"]:
-			if is_instance_valid(m) and m.state == "alive" and (best == null or m.morale > best.morale):
+			if is_instance_valid(m) and m.state == "alive" and (best == null or _lead_score(m) > _lead_score(best)):
 				best = m
 		if best != null:
 			q["leader"] = best
@@ -66,6 +66,22 @@ static func tick(s, dt: float) -> void:
 			boost(best, 15.0)
 			G.fx.callout(best, G.pick(["I'm taking command! On me!", "I've got the squad, follow me!", "Listen up, I'm in charge now!"]))
 			G.ui.radio(best.team, "%s taking command of the squad" % best.sname)
+	# A sniper or spotter keeping watch from a high window doesn't lead a squad: the men under him stood
+	# about below his window, 180 m behind the fight (a valley assault's attackers, half of them at the
+	# first flag eight minutes after it fell). The squad goes to the best of the others.
+	if q != null and q.get("leader") == s and not s.is_player and s.cls in ["sniper", "spotter"] and s.task == "post" \
+			and G.sim_time > q.get("hand_t", 0.0):
+		q["hand_t"] = G.sim_time + 20.0
+		var nb = null
+		for m in q["members"]:
+			if m != s and is_instance_valid(m) and m.state == "alive" and not m.is_player and not (m.cls in ["sniper", "spotter"]) \
+					and m.vehicle == null and (nb == null or _lead_score(m) > _lead_score(nb)):
+				nb = m
+		if nb != null:
+			s.set_leader(false)
+			q["leader"] = nb
+			nb.set_leader(true)
+			nb.flares = maxi(nb.flares, 2)
 	if s.is_player:
 		s.morale = maxf(s.morale, 60.0)
 		_leader_aura(s)
@@ -141,3 +157,8 @@ static func _leader_aura(s) -> void:
 	if rallied:
 		s.rally_cd = 12.0
 		G.fx.callout(s, G.pick(["Rally on me!", "Hold together, men!", "On me! Form up!"]))
+
+# who steps up to lead: the steadiest man, but not a sniper or spotter (they go off to a high window
+# and stay there), nor one sitting in a vehicle
+static func _lead_score(m) -> float:
+	return m.morale - (60.0 if m.cls in ["sniper", "spotter"] else 0.0) - (40.0 if m.vehicle != null else 0.0)

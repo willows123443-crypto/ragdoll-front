@@ -777,6 +777,8 @@ static func end_turn() -> Array:
 	# the strongest first
 	bravo.sort_custom(func(x, y): return x["str"] > y["str"])
 	for b in bravo:
+		if _holds_capital(b):
+			continue
 		var best = -1
 		var bs = -1e9
 		var here: int = b["region"]
@@ -856,6 +858,15 @@ static func _bravo_score(b: Dictionary, j: int, grabs: int, attacked_army: bool,
 				for pa in armies_at(k, 0):
 					danger += pa["str"]
 		sc = front * 1.5 - 2.0 if b["str"] >= 5 else (4.0 if net1.has(j) and front == 0 else -1.0)
+		# (the capital first, when we're near it: with nothing counting for that, Bravo marched everything to
+		# the front and a company of ours walked round the south - Mud Flats, the Great Forest - into an empty
+		# Capital and won the whole war on its third turn)
+		# (and standing in the way of a company of ours next door counts for something)
+		if mine == null:
+			for k in neighbours(j):
+				if army_at(k, 0) != null:
+					sc += 1.5
+					break
 		if mine != null:
 			# joining a company that's already there: worth it where the enemy next door outnumbers what's
 			# holding the place (and always to stand by the capital), otherwise spread out
@@ -863,7 +874,66 @@ static func _bravo_score(b: Dictionary, j: int, grabs: int, attacked_army: bool,
 			for ma in armies_at(j, 1):
 				held += ma["str"]
 			sc = (2.5 + front * 0.5 + (2.0 if j == HQ[1] else 0.0)) if (b["str"] >= 5 and danger > held * 1.1) else -1.0
+		# the capital, when companies of ours are close to it and what holds it is fewer than they are: that
+		# comes before anything else (scored last, so a garrison already there doesn't stop more joining it)
+		if _capital_threat():
+			var dcap = _steps(j, HQ[1])
+			if dcap == 0:
+				var held_c = 0.0
+				for ma in armies_at(HQ[1], 1):
+					held_c += ma["str"]
+				if held_c < _near_capital() * 1.2:
+					sc = maxf(sc, 0.0) + 14.0
+			elif dcap == 1:
+				sc += 2.0
 	return sc
+
+# one of our companies within two regions of Bravo's capital
+static func _capital_threat() -> bool:
+	for a in data["armies"]:
+		if a["team"] == 0 and _steps(a["region"], HQ[1]) <= 2:
+			return true
+	return false
+
+# how many regions apart (going by the links), 99 if not joined
+static func _steps(i: int, j: int) -> int:
+	if i == j:
+		return 0
+	var seen = {i: true}
+	var edge = [i]
+	var d = 0
+	while not edge.is_empty() and d < 30:
+		d += 1
+		var nxt = []
+		for x in edge:
+			for y in neighbours(x):
+				if seen.has(y):
+					continue
+				if y == j:
+					return d
+				seen[y] = true
+				nxt.append(y)
+		edge = nxt
+	return 99
+
+# a company in the capital doesn't leave it while companies of ours are close and the rest wouldn't be
+# enough without it. (Companies only ever weigh where to go next, never whether to stay, so two there would
+# both march out and a third come in: the capital was never held by more than one company at a time.)
+static func _holds_capital(b: Dictionary) -> bool:
+	if b["region"] != HQ[1] or not _capital_threat():
+		return false
+	var held_c = 0.0
+	for ma in armies_at(HQ[1], 1):
+		held_c += ma["str"]
+	return held_c - float(b["str"]) < _near_capital() * 1.2
+
+# how many of our men are within two regions of Bravo's capital
+static func _near_capital() -> float:
+	var n = 0.0
+	for a in data["armies"]:
+		if a["team"] == 0 and _steps(a["region"], HQ[1]) <= 2:
+			n += a["str"]
+	return n
 
 # What Bravo means to do next turn, as things stand now: your scouts report it, and it's drawn on the map.
 # (It can still change its mind if you move men in the way.)
@@ -875,6 +945,8 @@ static func _bravo_plan() -> Array:
 	var bravo = data["armies"].filter(func(x): return x["team"] == 1)
 	bravo.sort_custom(func(x, y): return x["str"] > y["str"])
 	for b in bravo:
+		if _holds_capital(b):
+			continue
 		var best = -1
 		var bs = -1e9
 		for j in neighbours(b["region"]):

@@ -1610,6 +1610,16 @@ static func decide(s) -> void:
 			if s.order != null and not s.order.has("arrived"):
 				s.order["arrived"] = G.sim_time
 			return
+		# A post with nothing to watch: an attacker left at a window far behind the fighting (an MG and a
+		# radioman sat upstairs at flag A for the whole valley assault, 200 m from the next flag) comes
+		# down and goes after his squad's objective once nothing has been seen for a while.
+		if s.task == "post" and s.cover != null and not s.is_player and not s.has_threat and G.sim_time - s.seen_t > 45.0 \
+				and G.mode in ["assault", "breakthrough"] and s.team == 0 and s.cls != "sniper" and G.dist2d(objective_for(s), s.pos) > 120.0:
+			release_cover(s)
+			s.task = null
+			s.tower = null
+			s.route = null
+			return
 		if s.task == "post" and s.cover != null and order["mode"] != "move" and order["mode"] != "charge":
 			if s.cover_bad < 2:
 				return

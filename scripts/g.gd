@@ -99,7 +99,7 @@ func soldiers_near(p: Vector3) -> Array:
 			if a != null:
 				out.append_array(a)
 	return out
-var settings = {"horde_best": {}, "horde_diff": 1, "horde_len": 0, "zed_vol": 1.0, "voice_vol": 1.0, "snd_ver": 2, "sens": 1.0, "invert_y": false, "volume": 0.6, "sfx": 1.0, "music": 0.4, "blood": true, "callouts": true, "shadows": true, "shadow_mode": "auto", "sandbox_ai_support": false, "grass": true, "time": "day", "weather": "clear", "difficulty": "normal", "ai_style": "random", "fps": true, "max_soldiers": 300, "lod_dist": 55.0, "voices": true, "finish_cam": true, "render_scale": 1.0, "ai_side": false, "keys": {}}
+var settings = {"horde_best": {}, "horde_diff": 1, "horde_len": 0, "zed_vol": 1.0, "voice_vol": 1.0, "snd_ver": 2, "sens": 1.0, "invert_y": false, "volume": 0.6, "sfx": 1.0, "music": 0.4, "blood": true, "callouts": true, "shadows": true, "shadow_mode": "auto", "sandbox_ai_support": false, "grass": true, "time": "day", "weather": "clear", "difficulty": "normal", "ai_style": "random", "fps": false, "tut_done": false, "ui_ver": 2, "max_soldiers": 300, "lod_dist": 55.0, "voices": true, "finish_cam": true, "render_scale": 1.0, "ai_side": false, "keys": {}}
 
 # ---------------------------------------------------------------- teams: names, armband colours and uniforms
 const UNIFORMS = {
@@ -164,6 +164,11 @@ func load_prefs() -> void:
 		settings[k] = cf.get_value("settings", k, settings[k])
 	# (the sounds were remade and everything had been too loud: settings saved before that are brought
 	# down once to the new starting levels, and are yours to put back up)
+	# (the frame-rate line used to be on for everyone from the start - a red line of figures in the corner of
+	# every first battle - and is now off unless asked for: switched off once for settings saved before)
+	if not cf.has_section_key("settings", "ui_ver"):
+		settings["fps"] = false
+		settings["ui_ver"] = 2
 	if not cf.has_section_key("settings", "snd_ver"):
 		settings["volume"] = minf(float(settings["volume"]), 0.6)
 		settings["music"] = minf(float(settings["music"]), 0.4)
@@ -290,7 +295,14 @@ func near_spawn(p: Vector3, r: float = 40.0) -> bool:
 	return false
 
 func size_of(t: int) -> int:
-	return team_caps[t] if t < team_caps.size() else team_size
+	if t < team_caps.size():
+		return team_caps[t]
+	# An assault's defenders hold four men in five of the attackers' number: they start dug in at their
+	# flags, behind wire and MG nests. With the same numbers on both sides the valley sat at its second
+	# flag for most of fourteen minutes, the attackers killing more than they lost and never getting ahead.
+	if mode == "assault" and t == 1:
+		return maxi(4, int(round(team_size * 0.8)))
+	return team_size
 
 func team_count() -> int:
 	return teams

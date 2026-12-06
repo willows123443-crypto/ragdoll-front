@@ -194,7 +194,10 @@ static func _bounding(q) -> void:
 static func posted(m) -> bool:
 	return m.task == "post" or m.cls == "sniper" or m.cls == "spotter" or m.climb != null
 
+static var SMART_FLANK = true      # (off only for the A/B in --flanktest: the old coin toss for the side)
+
 static func _flank(q) -> void:
+	_flank_outcome(q)
 	if G.sim_time < q.get("flank_cd", 0.0) or q["members"].size() < 3:
 		return
 	var L = leader_of(q)
@@ -206,21 +209,25 @@ static func _flank(q) -> void:
 	# the target is pinned: in cover and under fire
 	if not (tgt.in_cover or tgt.supp > 0.7) or G.dist2d(tgt.pos, L.pos) > 70.0:
 		return
-	var side = 1.0 if randf() < 0.5 else -1.0
 	var to = G.flat(tgt.pos - L.pos).normalized()
+	var side = _flank_side(L, tgt, to) if SMART_FLANK else (1.0 if randf() < 0.5 else -1.0)
 	var perp = Vector3(to.z, 0, -to.x) * side
 	var spot = tgt.pos + perp * 18.0 - to * 6.0
 	if G.world.inside_any(spot.x, spot.z, 0.6):
 		spot = tgt.pos + perp * 14.0
 	var n = 0
+	q["flankers"] = []
 	for m in q["members"]:
 		if m != L and not m.is_player and m.state == "alive" and fireteam(m) == 1 - q.get("bound", 0) and n < 2 and not posted(m):
 			AI.release_cover(m)
 			m.task = "flank_move"
 			AI.go_to(m, spot + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)), 5.2)
+			q["flankers"].append(m)
 			n += 1
 	if n > 0:
 		events["flank"] += 1
+		q["flank_tgt"] = tgt
+		q["flank_t"] = G.sim_time
 		q["flank_cd"] = G.sim_time + 30.0
 		# the rest of the squad keeps the target's head down while the flankers move
 		q["supp_until"] = G.sim_time + 14.0
@@ -233,6 +240,54 @@ static func _flank(q) -> void:
 				G.ui.radio(L.team, "%s: a pack of them at %s, we're cutting them down" % [L.sname, AI.grid_ref(tgt.pos)])
 		else:
 			G.ui.radio(L.team, "%s: pinned an enemy at %s, flanking %s" % [L.sname, AI.grid_ref(tgt.pos), "right" if side > 0.0 else "left"])
+
+# Which way round. It used to be a coin toss, so half the time the flankers went round the bare side,
+# or straight past a second enemy the squad already knew about. Now each side is weighed: cover at the
+# spot and along the way counts for it, known enemies near the spot or the route count against it, and
+# a spot in water or inside a wall is out.
+static func _flank_side(L, tgt, to: Vector3) -> float:
+	var best = 1.0 if randf() < 0.5 else -1.0
+	var bs = -1e9
+	for side in [1.0, -1.0]:
+		var perp = Vector3(to.z, 0, -to.x) * side
+		var spot = tgt.pos + perp * 18.0 - to * 6.0
+		var mid = (L.pos + spot) * 0.5
+		var sc = randf() * 0.5
+		if G.world.in_water(spot.x, spot.z):
+			sc -= 12.0
+		if G.world.inside_any(spot.x, spot.z, 0.6) and G.world.inside_any(tgt.pos.x + perp.x * 14.0, tgt.pos.z + perp.z * 14.0, 0.6):
+			sc -= 8.0
+		sc += minf(6.0, float(G.world.cover_near(spot, 6.0).size()))
+		sc += minf(4.0, float(G.world.cover_near(mid, 8.0).size()) * 0.5)
+		for e in L.intel:
+			if e == tgt or not is_instance_valid(e) or e.state == "dead" or G.sim_time - float(L.intel[e]["t"]) > 20.0:
+				continue
+			var ep: Vector3 = L.intel[e]["p"]
+			if G.dist2d(ep, spot) < 15.0:
+				sc -= 4.0
+			elif G.dist2d(ep, mid) < 20.0:
+				sc -= 3.0
+		if sc > bs:
+			bs = sc
+			best = side
+	return best
+
+# how the last flank went (for the --flanktest A/B): the man they went round for killed or broken
+# within 30 s counts as a success; each flanker shot on the way counts against it
+static func _flank_outcome(q) -> void:
+	if not q.has("flank_t"):
+		return
+	for m in q.get("flankers", []):
+		if is_instance_valid(m) and m.state == "dead" and not m.has_meta("flank_counted"):
+			m.set_meta("flank_counted", true)
+			events["flank_lost"] = events.get("flank_lost", 0) + 1
+	var tgt = q.get("flank_tgt")
+	if tgt == null or not is_instance_valid(tgt) or tgt.state != "alive" or tgt.broken:
+		events["flank_ok"] = events.get("flank_ok", 0) + 1
+		q.erase("flank_t")
+	elif G.sim_time - float(q["flank_t"]) > 30.0:
+		events["flank_fail"] = events.get("flank_fail", 0) + 1
+		q.erase("flank_t")
 
 # ---------------------------------------------------------------- base of fire
 # while part of the squad flanks, the rest keep shooting at where the enemy is, seen or not

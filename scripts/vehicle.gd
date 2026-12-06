@@ -429,6 +429,16 @@ func gunner():
 			return seats[i]
 	return null
 
+func _gun_far_behind() -> bool:
+	if not spec.get("static", false) or kind == "aagun" or Obj.points.is_empty():
+		return false
+	if not (G.mode in ["assault", "breakthrough"] and team == 0):
+		return false
+	var f = Obj.front(0)
+	if f < 0:
+		return false
+	return G.dist2d(pos, Obj.points[f]["p"]) > (230.0 if kind == "mortar" else (150.0 if kind == "atgun" else 115.0))
+
 func gunner_seat() -> int:
 	for i in range(seats.size()):
 		if spec["seats"][i]["role"] == "gunner":
@@ -1221,16 +1231,25 @@ func _ai_gun_target(g):
 		return null
 	var p = tgt.chest()
 	var d2 = p.distance_to(pos)
+	# (no shell where our own men are close to the target: the machine gun instead. An armoured car
+	# shelled an enemy among its own infantry in the town and killed two of them, 2 and 4 m from the burst)
 	if kind == "armoredcar":
-		return [p, true]
+		return [p, not _own_near(tgt.pos, 7.0)]
 	if kind == "tank":
 		# shell groups and soldiers in cover; machine gun the rest
 		var near = 0
 		for o in G.soldiers:
 			if o.team != team and o.state != "dead" and o.pos.distance_to(tgt.pos) < 6.0:
 				near += 1
-		return [p, d2 > 18.0 and (near >= 2 or tgt.in_cover or cannon_cd <= 0.0)]
+		return [p, d2 > 18.0 and (near >= 2 or tgt.in_cover or cannon_cd <= 0.0) and not _own_near(tgt.pos, 7.0)]
 	return [p, false]
+
+func _own_near(p: Vector3, r: float) -> bool:
+	var r2 = r * r
+	for o in G.soldiers:
+		if o.team == team and o.state != "dead" and o.vehicle == null and o.pos.distance_squared_to(p) < r2:
+			return true
+	return false
 
 # ---------------------------------------------------------------- crew
 func _crew_tick(dt: float) -> void:
@@ -1247,6 +1266,17 @@ func _crew_tick(dt: float) -> void:
 	if crew_t > 0.0 or burning or bailed or (mission != null and not mission.get("type", "") in ["escort", "ferry"]):
 		return
 	crew_t = 3.0 if mission == null else 1.5
+	# An attacker's gun pit left far behind the fighting (the defenders' own nests and mortars at a flag
+	# that has fallen): nobody sits in it waiting for an enemy that has gone. In the valley assault the
+	# men who took flag A sat in its three emplacements for the rest of the battle, 130-260 m from the
+	# next flag, while the attack on it ran short of riflemen.
+	if _gun_far_behind():
+		var gs = gunner()
+		if gs != null and is_instance_valid(gs) and not gs.is_player and gs.vis_t == null:
+			gs.no_board_t = G.sim_time + 60.0
+			gs.dismount(false)
+			gs.decide_t = 0.0
+		return
 	for role in ["driver", "gunner"]:
 		var si = -1
 		for i in range(seats.size()):

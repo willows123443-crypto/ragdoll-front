@@ -24,7 +24,7 @@ static func reset() -> void:
 		runner.append(null)
 		reinf_ok.append(0)
 		need_reinf.append(false)
-		had.append(true)
+		had.append(null)       # (not known until the first look: a side that starts without a radio isn't told it lost one)
 		wait_t.append(0.0)
 	tick_t = 0.0
 	delivered = 0
@@ -98,6 +98,8 @@ static func step(dt: float) -> void:
 			has = true
 		if not has and need_reinf[t]:
 			wait_t[t] += 1.0
+		if had[t] == null:
+			had[t] = has
 		if has != had[t]:
 			had[t] = has
 			if G.mode == "sandbox" or G.alive_count(t) == 0:

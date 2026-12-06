@@ -39,9 +39,13 @@ static func start() -> void:
 	Support.points[0] = 10
 	var home: Vector3 = G.world.rally_point(0)
 	var to = G.flat(G.world.capture - home).normalized()
+	# (one squad of six: "select your squad" with a second squad of one man beside it on the list was a puzzle
+	# on the first screen anyone sees)
+	AI.batch_begin()
 	for i in range(6):
 		var p: Vector3 = G.main._free_spot(home + to * 6.0 + Vector3(-to.z, 0, to.x) * (i - 2.5) * 1.6)
 		G.main.spawn_soldier(0, p.x, p.z, "rifle" if i != 3 else "")
+	AI.batch_end()
 	_stand_fast()
 	d["home"] = home
 	d["to"] = to
@@ -73,6 +77,12 @@ static func _stand_fast() -> void:
 		if s.team == 0 and s.state == "alive" and s.order == null:
 			s.order = {"mode": "hold", "point": s.pos}
 
+# the title screen stops leading with the lesson once it's been seen through (or left on purpose)
+static func _mark_done() -> void:
+	if not G.settings.get("tut_done", false):
+		G.settings["tut_done"] = true
+		G.save_prefs()
+
 static func stop() -> void:
 	on = false
 	G.tutorial = false
@@ -103,7 +113,9 @@ static func _build_panel() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var skip = G.ui._button("Skip this step", func(): Tutorial._next())
 	skip.custom_minimum_size = Vector2(120, 26)
-	var quit = G.ui._button("End the lesson", func(): Tutorial.stop())
+	var quit = G.ui._button("End the lesson", func():
+		_mark_done()
+		Tutorial.stop())
 	quit.custom_minimum_size = Vector2(120, 26)
 	row.add_child(sp)
 	row.add_child(quit)
@@ -196,6 +208,8 @@ static func _next() -> void:
 	t_step = 0.0
 	if step_i >= STEPS.size():
 		step_i = STEPS.size() - 1
+	if step_i == STEPS.size() - 1:
+		_mark_done()
 	head.text = "FIRST BATTLE  ·  %d of %d  ·  %s" % [step_i + 1, STEPS.size(), STEPS[step_i][0].to_upper()]
 	body.text = STEPS[step_i][1]
 	G.audio.order_tick(true)

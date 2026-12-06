@@ -2331,7 +2331,14 @@ func _build_title() -> void:
 	v.add_child(gap)
 	title_box = VBoxContainer.new()
 	title_box.add_theme_constant_override("separation", 4)
-	v.add_child(title_box)
+	# (in a scroller that takes the rest of the height: in a browser window on a laptop the list ran off the
+	# bottom of the screen, Settings and Controls with it)
+	var tsc = ScrollContainer.new()
+	tsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tsc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tsc.custom_minimum_size = Vector2(384, 0)
+	tsc.add_child(title_box)
+	v.add_child(tsc)
 	# a tip along the bottom of the screen
 	title_tip = _label("", 13, Color(0.86, 0.86, 0.8))
 	title_tip.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -2426,7 +2433,16 @@ func _fill_title() -> void:
 		_title_button("Battle report", "who killed whom, and how", func(): show_report())
 	else:
 		title_sub.text = "Battles that play themselves, until you step in: drop in soldiers, take over anyone, or command from above."
-		_title_button("Quick battle", "pick a map, a mode and your forces", func(): _open_setup(), true)
+		# (someone new is led to the lesson first: the setup screen behind Quick battle has a dozen choices on it)
+		var first_go = not G.settings.get("tut_done", false)
+		var lesson = func():
+			G.main.stop_attract()
+			title.visible = false
+			menu.visible = false
+			Tutorial.start()
+		if first_go:
+			_title_button("Start here: First battle", "a guided fight: learn to command in five minutes", lesson, true)
+		_title_button("Quick battle", "pick a map, a mode and your forces", func(): _open_setup(), not first_go)
 		# (one saved battle is carried on at a click; with more there's a list to pick from)
 		var used = Scenario.used_slots()
 		if used.size() == 1:
@@ -2446,16 +2462,13 @@ func _fill_title() -> void:
 				menu.visible = false
 				message(Scenario.load_battle(true)))
 		_title_header("PLAY")
-		_title_button("First battle", "a guided fight: learn to command in five minutes", func():
-			G.main.stop_attract()
-			title.visible = false
-			menu.visible = false
-			Tutorial.start())
+		if not first_go:
+			_title_button("First battle", "a guided fight: learn to command in five minutes", lesson)
 		_title_button("Commander", "fight a battle from above, RTS style", func(): _quick("commander"))
 		_title_button("Campaign", "three wars to choose from, one battle at a time", func(): _show_campaign())
 		var hb = maxi(Modes.horde_best("town"), Modes.horde_best("office"))
 		_title_button("Zombie horde", "hold the town or the Ministry against the waves" + ((" · best: wave %d" % hb) if hb > 0 else ""), func(): _show_horde())
-		_title_button("Play the horde", "you are the dead: take a town held by soldiers, or defend the hive", func(): _show_hive())
+		_title_button("Play the horde", "you are the dead: take a town, or defend the hive", func(): _show_hive())
 		_title_button("Battle builder", "set out both armies yourself, then press Start and watch", func():
 			builder_next = true
 			_quick("sandbox"))
@@ -2665,7 +2678,7 @@ func _show_horde() -> void:
 			G.settings["horde_len"] = li
 			G.save_prefs()
 			_show_horde())
-		lb.tooltip_text = ["Beat the tenth wave and you have won (you can keep fighting after)", "No end: each wave bigger than the last, a giant every tenth, for as long as you can stand"][li]
+		lb.tooltip_text = ["Beat the tenth wave and you have won (you can keep fighting after)", "No end: each wave bigger than the last, a giant every fifth, for as long as you can stand"][li]
 		wr.add_child(lb)
 	horde_wave_row = wr
 	v.add_child(dr)

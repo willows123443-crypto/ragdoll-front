@@ -251,6 +251,10 @@ func _ready() -> void:
 			_post_test()
 		if a == "--camptest":
 			_camp_test()
+		if a == "--campfull":
+			_camp_full()
+		if a.begins_with("--firstlook="):
+			_first_look(a.substr(12))
 		if a.begins_with("--merge="):
 			G.merge_boxes = a.substr(8) == "1"
 		if a.begins_with("--rails="):
@@ -983,6 +987,23 @@ func _rate(on: bool) -> void:
 	G.STEP = 1.0 / (30.0 if on else 60.0)
 	G.DT = G.STEP
 
+# the camera's view, worked out once a tick: is a point on the screen (or within `pad` metres of it)?
+var _scr_planes: Array = []
+var _scr_frame = -1
+func _on_screen(p: Vector3, pad: float = 4.0) -> bool:
+	var fr = Engine.get_physics_frames()
+	if fr != _scr_frame:
+		_scr_frame = fr
+		var cam = get_viewport().get_camera_3d()
+		_scr_planes = cam.get_frustum() if cam != null else []
+	if _scr_planes.is_empty():
+		return true
+	var q = p + Vector3(0, 1.0, 0)
+	for pl in _scr_planes:
+		if pl.distance_to(q) > pad:
+			return false
+	return true
+
 func _sim_step() -> void:
 	G.sim_time += G.DT
 	Prep.step(G.DT)
@@ -1025,6 +1046,11 @@ func _sim_step() -> void:
 				# the frames in between, which is most of what each one cost)
 				continue
 			if rem != 0:
+				# (off the screen, not even that: the glide is only for looks, and is taken back before his next
+				# full tick. Seen or not is judged with four metres to spare, so a man coming onto the screen is
+				# already moving smoothly)
+				if not _on_screen(s.pos):
+					continue
 				# (of the in-between frames, one in two gets a fresh pose; on the other he's carried along as he is)
 				if Soldier.PERF:
 					var g0 = Time.get_ticks_usec()
@@ -1347,6 +1373,14 @@ func on_point_changed(i: int, prev: int, owner: int) -> void:
 	if owner >= 0:
 		Support.earn(owner, 10)
 		G.ui.message("%s captured point %s" % [G.TEAM_NAMES[owner], pt["name"]])
+		# (an assault: each flag taken for the first time brings a quarter of the attackers' starting tickets
+		# back, so a push that's working keeps going. Without it a valley assault was a twelve-minute grind
+		# through five flags on the tickets it started with, and was lost at the second flag as often as not)
+		if G.mode == "assault" and owner == 0 and not pt.get("bonus_given", false) and Obj.tickets.size() > 0:
+			pt["bonus_given"] = true
+			var bonus = maxi(5, int(round(G.limit * 0.25))) if G.limit < 100000 else 25
+			Obj.tickets[0] += bonus
+			G.ui.message("Point %s taken: +%d tickets" % [pt["name"], bonus])
 		G.ui.radio(owner, "Point %s is ours!" % pt["name"])
 		for s in G.soldiers:
 			if s.state != "dead" and s.team < 2:
@@ -2899,6 +2933,166 @@ func _recruit_test() -> void:
 			parts.append("%s(%.0f,%.0f) spd%.1f %s st%s drop%.0f riders%d" % [v.kind, v.pos.x, v.pos.z, v.speed, v.why, str(m.get("stage", "-")) if m != null else "-", G.dist2d(v.pos, m["drop"]) if m != null and m.has("drop") else -1.0, v.seats.filter(func(x): return x != null).size()])
 		print("RECRUIT t%02d " % (k * 2) + " | ".join(parts))
 	get_tree().quit()
+
+# --campfull [--seed=3 --short=1 --play=3 --cap=240 --turns=40]: a whole campaign, start to finish. Each
+# turn every one of our companies goes for the weakest enemy region next to it; the first --play battles are
+# fought out (the AI commanding both sides, up to --cap seconds, then settled by who has more men standing),
+# the rest settled on paper; then the enemy's turn and any battle it brings. After every turn the campaign
+# is saved and loaded again and the two compared. Ends when one side has won, or after --turns turns.
+func _camp_full() -> void:
+	await _wait(0.5)
+	seed(int(_arg("seed", "3")))
+	Campaign.new_campaign(_arg("short", "1") == "1")
+	var play_n = int(_arg("play", "3"))
+	var cap = float(_arg("cap", "240"))
+	var turns = int(_arg("turns", "40"))
+	var fights = [0]
+	var bad = []
+	var nreg = Campaign.REGIONS.size()
+	print("CAMPFULL start: %d regions, we hold %d, %d companies of ours, %d of theirs" % [nreg, Campaign.data["owner"].count(0), Campaign.data["armies"].filter(func(a): return a["team"] == 0).size(), Campaign.data["armies"].filter(func(a): return a["team"] == 1).size()])
+	var turn = 0
+	while turn < turns and Campaign.over() < 0:
+		var D = Campaign.data
+		# (spend the war chest as a player would: men first, for the weakest company, then a new company)
+		if _arg("buy", "1") == "1":
+			var spent = true
+			while spent:
+				spent = false
+				var mine = D["armies"].filter(func(x): return x["team"] == 0)
+				mine.sort_custom(func(x, y): return int(x["str"]) < int(y["str"]))
+				for a in mine:
+					for pk in Campaign.PACKS.keys():
+						if not Campaign.PACKS[pk].has("veh") and Campaign.buy(a, pk) == "":
+							spent = true
+							break
+					if spent:
+						break
+			Campaign.raise_army(0)
+		for a in D["armies"].duplicate():
+			if a["team"] != 0 or a.get("moved", false) or Campaign.army(a["id"]) == null or Campaign.over() >= 0:
+				continue
+			var best = -1
+			var bs = -1e9
+			for j in Campaign.neighbours(a["region"]):
+				if not Campaign.can_move(a, j) or D["owner"][j] == 0:
+					continue
+				var f = Campaign.army_at(j, 1)
+				var sc = 10.0 - (float(f["str"]) if f != null else 0.0) * 0.5 + (20.0 if j == Campaign.HQ[1] else 0.0)
+				if sc > bs:
+					bs = sc
+					best = j
+			if best < 0:
+				continue
+			# (only with a fair chance: our company no weaker than three-quarters of what holds it)
+			var fb = Campaign.army_at(best, 1)
+			if _arg("careful", "1") == "1" and fb != null and float(a["str"]) < float(fb["str"]) * 0.75:
+				continue
+			var from_r = a["region"]
+			var r = Campaign.move(a, best)
+			print("CAMPFULL   move %s: %s -> %s (%s)" % [a["name"], Campaign.REGIONS[from_r]["name"], Campaign.REGIONS[best]["name"], r.substr(0, 80)])
+			if r == "battle":
+				var res = await _camp_fight(fights, play_n, cap)
+				if res != "":
+					bad.append("turn %d: %s" % [turn, res])
+		if Campaign.over() >= 0:
+			break
+		var lines = Campaign.end_turn()
+		var k = 0
+		while Campaign.pending_battle() != null and k < 4:
+			var res = await _camp_fight(fights, play_n, cap)
+			if res != "":
+				bad.append("turn %d (their move): %s" % [turn, res])
+			k += 1
+		if Campaign.pending_battle() != null:
+			bad.append("turn %d: a battle still waiting after four tries" % turn)
+			Campaign.data["battle"] = null
+		# saved and loaded again: nothing lost
+		Campaign.save()
+		var before = JSON.stringify(Campaign.data, "", true)
+		var ok = Campaign.load_saved()
+		var after = JSON.stringify(Campaign.data, "", true)
+		if not ok or before != after:
+			var i = 0
+			while i < mini(before.length(), after.length()) and before[i] == after[i]:
+				i += 1
+			bad.append("turn %d: the save didn't come back the same (load %s, first difference at %d: %s | %s)" % [turn, str(ok), i, before.substr(maxi(0, i - 60), 140), after.substr(maxi(0, i - 60), 140)])
+		var ours = Campaign.data["armies"].filter(func(a): return a["team"] == 0)
+		var theirs = Campaign.data["armies"].filter(func(a): return a["team"] == 1)
+		print("CAMPFULL turn %2d: we hold %2d of %d | our companies %d (%d men) v %d (%d men) | chest %d v %d | battles so far %d | %s" % [turn, Campaign.data["owner"].count(0), nreg, ours.size(), ours.reduce(func(t, a): return t + int(a["str"]), 0), theirs.size(), theirs.reduce(func(t, a): return t + int(a["str"]), 0), int(Campaign.data["funds"][0]), int(Campaign.data["funds"][1]), fights[0], " / ".join(lines).substr(0, 160)])
+		print("CAMPFULL   positions: ours %s | theirs %s | their capital threatened %s" % [", ".join(ours.map(func(a): return "%s %d@%s" % [a["name"].split(" ")[0], int(a["str"]), Campaign.REGIONS[a["region"]]["name"]])), ", ".join(theirs.map(func(a): return "%s %d@%s" % [a["name"].split(" ")[0], int(a["str"]), Campaign.REGIONS[a["region"]]["name"]])), str(Campaign._capital_threat())])
+		turn += 1
+	var ov = Campaign.over()
+	print("CAMPFULL over after %d turns: %s" % [turn, "we won" if ov == 0 else ("we lost" if ov == 1 else "not decided")])
+	for b in bad:
+		print("CAMPFULL PROBLEM " + b)
+	print("CAMPFULL RESULT: %s" % ("PASS" if bad.is_empty() and ov >= 0 else ("FAIL: " + str(bad.size()) + " problems" if not bad.is_empty() else "UNDECIDED")))
+	get_tree().quit()
+
+# --firstlook=DIR: what a new player sees - the title, the first tutorial step, a little way into it, and
+# the quick-battle screen - as pictures, with every button's text printed
+func _first_look(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	await _wait(4.0)
+	await _snap(dir, "1_title")
+	var bt = []
+	for b in G.ui.title.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree():
+			bt.append(b.text)
+	print("FIRSTLOOK title buttons: ", bt)
+	G.main.stop_attract()
+	G.ui.title.visible = false
+	G.ui.menu.visible = false
+	Tutorial.start()
+	await _wait(3.0)
+	await _snap(dir, "2_tutorial_start")
+	await _wait(12.0)
+	await _snap(dir, "3_tutorial_12s")
+	Tutorial.stop()
+	G.ui.title.visible = true
+	G.ui._open_setup()
+	await _wait(1.0)
+	await _snap(dir, "4_quick_battle")
+	print("FIRSTLOOK done")
+	get_tree().quit()
+
+# one battle of the campaign: fought (the first few) or settled on paper; "" if it went as it should
+func _camp_fight(fights: Array, play_n: int, cap: float) -> String:
+	var b = Campaign.data.get("battle")
+	if b == null:
+		return ""
+	var reg = Campaign.REGIONS[int(b["region"])]["name"]
+	fights[0] += 1
+	if fights[0] > play_n:
+		var txt = Campaign.auto_resolve()
+		# (the Capital taken leaves the Ministry to storm: a second battle, settled the same way)
+		if Campaign.data.get("battle") != null and int(Campaign.data["battle"].get("stage", 1)) == 2:
+			print("CAMPFULL   paper battle for %s: %s" % [reg, txt.split("\n")[0].substr(0, 120)])
+			txt = Campaign.auto_resolve()
+		if Campaign.data.get("battle") != null:
+			return "settling the battle for %s on paper left it waiting" % reg
+		print("CAMPFULL   paper battle for %s: %s" % [reg, txt.split("\n")[0].substr(0, 120)])
+		return ""
+	Campaign.start_battle("command")
+	G.settings["ai_side"] = true
+	await _wait(2.0)
+	var t = 0.0
+	var mode = G.mode
+	var mp = G.map_id
+	while not G.over and t < cap:
+		await _wait(5.0)
+		t += 5.0
+	var settled = G.over
+	if not G.over:
+		end_game(0 if G.alive_count(0) >= G.alive_count(1) else 1)
+	var w = 0.0
+	while Campaign.data.get("battle") != null and w < 30.0:
+		await _wait(1.0)
+		w += 1.0
+	print("CAMPFULL   fought %s (%s on %s): %s after %.0f s | %d v %d standing" % [reg, mode, mp, "ended by itself" if settled else "settled at the cap", t, G.alive_count(0), G.alive_count(1)])
+	G.settings["ai_side"] = false
+	if Campaign.data.get("battle") != null:
+		return "the battle for %s never handed back to the campaign" % reg
+	return ""
 
 func _camp_test2() -> void:
 	await _wait(0.5)
@@ -4824,7 +5018,7 @@ func _horde_play() -> void:
 				print("%s: wave %d beaten at %.1f min | men %d (fewest %d) | points %d | kills %d (+%d) | boarded %d windows %d doors, planks torn %d | up a floor %d times, back down %d | bought %s | stragglers dropped %d%s%s" % [tag, last_wave, (G.sim_time - t0) / 60.0, men, lowest, Support.points[0],
 					int(Stats.teams[0]["kills"]), int(Stats.teams[0]["kills"]) - kills0, Modes.boarded_n, Modes.doors_n, Modes.torn_n, Modes.ups, Modes.downs, str(Modes.bought), Modes.stragglers,
 					(" | floors: ground %d, first %d, second %d, outside %d" % st) if Levels.on else "",
-					(" | slams %d, rocks %d, brood %d" % [Modes.slams, Modes.throws, Modes.brood_n]) if last_wave % 10 == 0 else ""])
+					(" | slams %d, rocks %d, brood %d" % [Modes.slams, Modes.throws, Modes.brood_n]) if last_wave % 5 == 0 else ""])
 				print("%s:   so far: over the top %d, through the boards %d | grabbed %d: threw it off %d, hauled clear %d, borne down %d | legs shot off %d | over a low wall when stuck %d | sent to an upstairs window %d | sent to a place by the stairs %d | fed on a man %d, men who got up again %d, bodies shot through the head first %d (%d by a man making sure) | shoves %d | stairs barred %d times, %d barricades torn down | friendly fire %s" % [tag, Modes.piled, Modes.reached, Modes.grabs, Modes.shoved, Modes.pulled, Modes.dragged, Modes.legs_off, Modes.walls_over, Modes.duties, Modes.lobby_sent, Modes.feeds, Modes.turned_n, Modes.put_down, Modes.made_sure, Combat.shove_n, Modes.bars_n, Modes.bars_torn, str(Stats.tk_log)])
 				kills0 = int(Stats.teams[0]["kills"])
 				lowest = men
@@ -4984,9 +5178,9 @@ func _boss_test() -> void:
 	Modes.auto_board = false
 	Modes.auto_buy = false
 	var sched = []
-	for w in [10, 20, 30, 40, 50, 60]:
-		var tens = w / 10 - 1
-		sched.append("wave %d: %d x %s" % [w, 1 + tens / 3, Modes.ZOMBIES[Modes.BOSS_ORDER[tens % 3]]["name"]])
+	for w in [5, 10, 15, 20, 25, 30]:
+		var k = Modes.boss_slot(w)
+		sched.append("wave %d: %d x %s" % [w, 1 + k / 3, Modes.ZOMBIES[Modes.BOSS_ORDER[k % 3]]["name"]])
 	out.append("who comes when: " + ", ".join(sched))
 	var c = _free_spot(G.world.capture + Vector3(30.0, 0, 30.0))
 	var men = G.soldiers.filter(func(s): return s.team == 0 and s.state == "alive")
@@ -8241,8 +8435,22 @@ func _perf_run() -> void:
 				hn.visible = false
 				hn.set_process(false)
 				print("PERF hidden: ", hide)
+		var overview = "--overview" in OS.get_cmdline_user_args()
 		while G.sim_time - tw0 < secs_w:
 			await get_tree().process_frame
+			# (the commander view over the middle of the fighting, as a player watching it would have it)
+			if overview:
+				var oc = Vector3.ZERO
+				var on = 0
+				for m in G.soldiers:
+					if m.state == "alive":
+						oc += m.pos
+						on += 1
+				if on > 0:
+					G.pc.rts_focus = oc / on
+					G.pc.rcam_focus = oc / on
+					G.pc.rts_dist = float(_arg("odist", "110"))
+					G.pc.rcam_dist = float(_arg("odist", "110"))
 			if look_away:
 				G.pc.free_pitch = 1.35
 			if near_cam:
@@ -8310,6 +8518,20 @@ func _perf_run() -> void:
 				frozen += 1
 			if s.state == "alive":
 				alive += 1
+		var onscr = 0
+		var farn = 0
+		var godot_says = 0
+		var cam5 = get_viewport().get_camera_3d()
+		for m in G.soldiers:
+			if m.state == "alive" and m.lod_frozen:
+				farn += 1
+				if _on_screen(m.pos):
+					onscr += 1
+				if cam5 != null and cam5.is_position_in_frustum(m.pos + Vector3(0, 1, 0)):
+					godot_says += 1
+		print("PERF %d Godot's own frustum test: %d on the screen | viewport %s" % [k, godot_says, str(get_viewport().get_visible_rect().size)])
+		var cam4 = get_viewport().get_camera_3d()
+		print("PERF %d on the screen: %d of %d far-off men | camera at %s looking %s" % [k, onscr, farn, str(cam4.global_position.round()) if cam4 != null else "-", str((-cam4.global_transform.basis.z).snapped(Vector3(0.01, 0.01, 0.01))) if cam4 != null else "-"])
 		print("PERF %d other: before thinking %.2f ms, between thinking and posing (moving, colliding) %.2f ms" % [k, Soldier.pfx[0] / 1000.0 / n, Soldier.pfx[1] / 1000.0 / n])
 		print("PERF %d: men %d (alive %d, far %d) vehicles %d | tick %.2f ms = vehicles %.2f + soldiers %.2f (think %.2f, pose %.2f, body %.2f, glide %.2f, other %.2f) + combat %.2f + effects %.2f + squads %.2f + support/fog %.2f + commander %.2f" % [k, G.soldiers.size(), alive, frozen, G.vehicles.size(),
 			tick_us / 1000.0 / n, prof[0] / 1000.0 / n, prof[1] / 1000.0 / n, Soldier.pf[0] / 1000.0 / n, Soldier.pf[1] / 1000.0 / n, Soldier.pf[2] / 1000.0 / n,
@@ -11013,6 +11235,7 @@ func _end_test() -> void:
 	G.ui.title.visible = false
 	var cap = float(_arg("cap", "900"))
 	var only = _arg("only", "")
+	Squad.SMART_FLANK = _arg("flank", "smart") != "random"
 	var L = [
 		{"map": "field", "mode": "capture", "limit": 100}, {"map": "town", "mode": "capture", "limit": 100}, {"map": "factory", "mode": "capture", "limit": 100},
 		{"map": "valley", "mode": "assault", "limit": 50}, {"map": "beach", "mode": "assault", "limit": 50},
@@ -11049,6 +11272,11 @@ func _end_test() -> void:
 					for e in G.soldiers:
 						if e.team == int(_arg("whyside", "0")) and e.state != "dead":
 							var ob = AI.objective_for(e)
+							var ldr = e.squad.get("leader") if e.squad != null else null
+							var lt = "none"
+							if ldr != null and is_instance_valid(ldr):
+								lt = "%s %s at (%.0f,%.0f) task %s state %s%s" % [ldr.cls, ldr.sname, ldr.pos.x, ldr.pos.z, str(ldr.task), str(ldr.state), " (himself)" if ldr == e else ""]
+							print("ENDWHY  ...think %.1f decide_t %.1f state %s vehicle %s order %s board %s no_board %.0f | leader %s | slot %s" % [e.think, e.decide_t, str(e.state), e.vehicle.kind if e.vehicle != null else "-", str(e.order), str(e.board_target != null), e.no_board_t - G.sim_time, lt, str(Squad.slot(e))])
 							var ncp = G.world.cover_near(e.pos, 15.0).size()
 							print("ENDWHY  cover points within 15 m %d, in a building %s, prone %s" % [ncp, str(Doors.building_at(e.pos) >= 0), str(e.prone)])
 							print("ENDWHY  %s %s at (%.0f,%.0f,%.0f) task %s order %s | objective (%.0f,%.0f) %.0f m off | moving to %s | sees enemy %s | in cover %s | squad %s | path %d" % [e.cls, e.sname, e.pos.x, e.pos.y, e.pos.z, str(e.task), str(AI.order_of(e).get("mode", "")), ob.x, ob.z, G.dist2d(ob, e.pos), "-" if e.move_target == null else "(%.0f,%.0f)" % [e.move_target.x, e.move_target.z], str(e.vis_t != null), str(e.in_cover), str(e.squad.get("id", -1)) if e.squad != null else "-", e.path.size() if "path" in e else -1])
@@ -11103,6 +11331,8 @@ func _end_test() -> void:
 		var errs = BugBox.script_err_n - e0
 		var ok = over and back and errs == 0 and (screen == null or screen)
 		print("ENDTEST %-22s %s after %4.0f s%s, winner %d, end screen %s, back to the title %s, script errors %d | %s" % [name, "ENDED" if over else "DID NOT END", t_over, " (one side made to go)" if wiped else "", winner, str(screen), str(back), errs, _obj_text()])
+		print("ENDTEST %-22s tactics | squad %s | tac %s | ops %s" % [name, str(Squad.events), str(Tactics.events), str(Ops.events)])
+		print("ENDTEST %-22s friendly fire %s | %s" % [name, str(Stats.teams.map(func(x): return int(x["teamkills"]))), "; ".join(Stats.tk_log.slice(-12))])
 		if not ok:
 			fails.append(name)
 		stop_attract()

@@ -1441,13 +1441,14 @@ static func _horde(dt: float) -> void:
 		G.ui.radio(0, "It's dark: there'll be more of them, and they're faster")
 	horde_t = BREAK
 	new_men(maxi(0, G.team_size - G.alive_count(0)))
-	# Every tenth wave something much bigger comes with them: the Goliath at ten, the Hurler at twenty,
-	# the Brood mother at thirty, then round again with one more of them each time.
+	# Every fifth wave something much bigger comes with them: the Hurler at five (halfway through a
+	# ten-wave game, which had been ten waves of more of the same until the Goliath at the very end), the
+	# Goliath at ten, the Brood mother at fifteen, then round again with one more of them each time.
 	boss_due = 0
-	if horde_wave % 10 == 0:
-		var tens = horde_wave / 10 - 1
-		boss_kind_due = BOSS_ORDER[tens % 3]
-		boss_due = 1 + tens / 3
+	if horde_wave % 5 == 0:
+		var k = boss_slot(horde_wave)
+		boss_kind_due = BOSS_ORDER[k % 3]
+		boss_due = 1 + k / 3
 		horde_left += boss_due
 	G.ui.message("Wave %d: %d of them, most from the %s%s" % [horde_wave, horde_left, SIDE_NAMES[horde_side], "" if boss_due == 0 else (". %s is with them" % BOSS_SAY[boss_kind_due][0] if boss_due == 1 else ". %d of the big ones are with them" % boss_due)])
 	if boss_due > 0:
@@ -1477,6 +1478,12 @@ static func wave_size(w: int) -> int:
 		n *= lerpf(0.5, 0.72, clampf((w - 1) / 4.0, 0.0, 1.0))
 		return int(round(n * [0.75, 1.0, 1.0][diff()]))
 	n += 0.5 * w * w
+	# A defence that has grown gets a bigger horde. Self-played on the town at Normal, the men went from
+	# 11 to 30 by the fifth wave on what the dead paid for, the fewest left at any moment rose every wave,
+	# and the last waves were never a danger. Each man over the starting number brings one or two more.
+	if G.mode == "horde" and Hive.on == "":
+		var extra = maxi(0, G.alive_count(0) - G.team_size)
+		n += extra * (1.0 + 0.15 * w)
 	# (Hard in the open was nearly half as many again, each nearly half as tough again: left to
 	# themselves the men were never in danger, 25 of 30 left at the worst moment of any wave, and the
 	# battle was simply long: 1,150 of the dead and still in the tenth wave after 45 minutes on the
@@ -1551,7 +1558,11 @@ const ZOMBIES = {
 static var boss = null
 static var boss_due = 0
 static var boss_kind_due = "boss"
-const BOSS_ORDER = ["boss", "hurler", "mother"]
+const BOSS_ORDER = ["hurler", "boss", "mother"]
+
+# which of the big ones a fifth wave brings: 0 at wave 5, 1 at 10, ...
+static func boss_slot(w: int) -> int:
+	return w / 5 - 1
 const BOSS_SIZE = {"boss": 1.5, "hurler": 1.4, "mother": 1.38}     # how much bigger than a man, all through
 const BOSS_SAY = {
 	"boss": ["A giant", "There's a giant in that lot. It'll stamp flat anything near it: keep back from it, and everything you've got on it"],

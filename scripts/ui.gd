@@ -573,7 +573,7 @@ func _cards(t: String) -> Array:
 		"armoury":
 			for k in Modes.SHOP:
 				var sh = Modes.SHOP[k]
-				out.append(["h:" + k, Modes.shop_name(k), ("%d pts" % sh["cost"]) if sh["cost"] > 0 else "free"])
+				out.append(["h:" + k, Modes.shop_name(k), ("%d pts" % Modes.shop_cost(k)) if sh["cost"] > 0 else "free"])
 			# (the guns and the bombers, which had a tab to themselves)
 			for k in Support.COSTS.keys():
 				if k != "supplytruck" and Faction.support_ok(0, k) and Rules.callin_ok(0, k) and Support.unlocked(0, k):
@@ -821,7 +821,7 @@ func _cost(id: String) -> int:
 	if id.begins_with("u:"):
 		return Prod.UPGRADES[id.substr(2)]["cost"]
 	if id.begins_with("h:"):
-		return Modes.SHOP[id.substr(2)]["cost"]
+		return Modes.shop_cost(id.substr(2))
 	if id.begins_with("zs:"):
 		return int(Hive.PACKS[id.substr(3)]["cost"])
 	if id.begins_with("zg:"):

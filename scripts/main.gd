@@ -11331,7 +11331,7 @@ func _end_test() -> void:
 		var errs = BugBox.script_err_n - e0
 		var ok = over and back and errs == 0 and (screen == null or screen)
 		print("ENDTEST %-22s %s after %4.0f s%s, winner %d, end screen %s, back to the title %s, script errors %d | %s" % [name, "ENDED" if over else "DID NOT END", t_over, " (one side made to go)" if wiped else "", winner, str(screen), str(back), errs, _obj_text()])
-		print("ENDTEST %-22s tactics | squad %s | tac %s | ops %s" % [name, str(Squad.events), str(Tactics.events), str(Ops.events)])
+		print("ENDTEST %-22s tactics | squad %s | tac %s | ops %s | cmd %s" % [name, str(Squad.events), str(Tactics.events), str(Ops.events), str(Commander.events)])
 		print("ENDTEST %-22s friendly fire %s | %s" % [name, str(Stats.teams.map(func(x): return int(x["teamkills"]))), "; ".join(Stats.tk_log.slice(-12))])
 		if not ok:
 			fails.append(name)

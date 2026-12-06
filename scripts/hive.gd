@@ -31,6 +31,8 @@ static var q_t = 0.0
 static var relief_t = 0.0          # attack: seconds until the relief column
 static var wave = 0                # defend
 static var wave_t = 0.0
+static var last_left = 0.0         # defend: how long the heart must hold once the last party is out
+const LAST_HOLD = 150.0
 static var waves = 8
 static var men0 = 0
 static var men_killed = 0
@@ -104,6 +106,7 @@ static func start(kind: String, map: String) -> void:
 	spawned = 0
 	lost = 0
 	said = {}
+	last_left = 0.0
 	t0 = G.sim_time
 	free_t = 4.0
 	q_t = 0.0
@@ -586,6 +589,11 @@ static func _next_party() -> void:
 			men.append(s)
 	_send_party(men, side)
 	men0 += men.size()
+	if wave >= waves:
+		last_left = LAST_HOLD
+		G.ui.message("The last party: %d of them, from the %s. Hold the heart %d:%02d and they break" % [men.size(), SIDE_NAMES[side], int(LAST_HOLD) / 60, int(LAST_HOLD) % 60])
+		G.audio.radio_click()
+		return
 	G.ui.message("Party %d of %d: %d of them, from the %s" % [wave, waves, men.size(), SIDE_NAMES[side]])
 	G.audio.radio_click()
 
@@ -660,6 +668,19 @@ static func step(dt: float) -> void:
 			G.ui.message("That was the last of them. The hive feeds")
 			G.main.end_game(1)
 			return
+		# The last party doesn't fight to the last man: hold the heart for two and a half minutes after it
+		# comes and what is left of the army gives up and goes. (Self-played, the last party spent seven
+		# minutes grinding at the heart, a few men at a time, until either side ran out.)
+		if wave >= waves and last_left > 0.0:
+			last_left -= dt
+			if last_left <= 0.0:
+				G.ui.message("What is left of them falls back and does not come again. The hive feeds")
+				G.main.end_game(1)
+				return
+			for mark in [90.0, 30.0]:
+				if last_left < mark and not said.has("last%d" % int(mark)):
+					said["last%d" % int(mark)] = true
+					G.ui.message("Hold the heart %d seconds more and they break" % int(mark))
 		if wave < waves and (wave_t <= 0.0 or (men <= 1 and wave_t < 100.0)):
 			wave_t = 120.0
 			_next_party()
@@ -690,7 +711,8 @@ static func status() -> String:
 		var hp = 0.0
 		if heart != null and is_instance_valid(heart):
 			hp = clampf(heart.hp / maxf(1.0, float(heart.get_meta("hp0", heart.hp))), 0.0, 1.0)
-		return "biomass %d · the dead %d · party %d of %d, %d soldiers on the field · the heart %d%%" % [int(bio), up(), wave, waves, G.alive_count(0), int(hp * 100.0)]
+		var brk = (" · they break in %d:%02d" % [int(last_left) / 60, int(last_left) % 60]) if last_left > 0.0 else ""
+		return "biomass %d · the dead %d · party %d of %d, %d soldiers on the field · the heart %d%%%s" % [int(bio), up(), wave, waves, G.alive_count(0), int(hp * 100.0), brk]
 	return ""
 
 static func win_text(team: int) -> String:

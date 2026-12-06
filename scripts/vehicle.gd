@@ -668,7 +668,9 @@ func step(dt: float) -> void:
 	if G.sim_time - float(get_meta("wtrail_t", -9.0)) >= 1.0:
 		set_meta("wtrail_t", G.sim_time)
 		var wt: Array = get_meta("wtrail", [])
-		wt.append([Vector3(pos.x, rad_to_deg(wrapf(yaw, -PI, PI)), pos.z), why, thr, steer, speed])
+		# (zr: the line in _ai_drive that last stopped it, for a stuck report that shows "drive" at no throttle)
+		wt.append([Vector3(pos.x, rad_to_deg(wrapf(yaw, -PI, PI)), pos.z), why if zr == 0 else "%s@%d" % [why, zr], thr, steer, speed])
+		zr = 0
 		# (held at a standstill while it means to drive: what the driver saw, for the watchdog)
 		if why == "drive" and thr == 0.0 and absf(speed) < 0.3 and StuckLog.dump:
 			set_meta("held_dbg", "%.0f s: block %.1f q_wait %.1f | %s" % [G.sim_time, arc_block, float(get_meta("q_wait", 0.0)), str(get_meta("arc_dbg", "")).substr(0, 600)])
@@ -1934,6 +1936,7 @@ func _ai_drive(dt: float) -> Array:
 		target = _mission_target(dt)
 		if target == null:
 			why = "w1"
+			zr = 1937
 			return [0.0, 0.0]
 		if spec.get("boat", false):
 			return _steer_to(target, dt)
@@ -1946,6 +1949,7 @@ func _ai_drive(dt: float) -> Array:
 		var CL = convoy["lead"]
 		if gap < 4.0 or (G.dist2d(CL.pos, pos) < 9.0 + 4.0 * convoy["k"] and absf(CL.speed) < 1.0):
 			why = "convoy"
+			zr = 1949
 			return [0.0, 0.0]
 		if gap < 30.0 and G.world.vseg_clear(pos, target):
 			var rr = _steer_to(target, dt)
@@ -1963,11 +1967,13 @@ func _ai_drive(dt: float) -> Array:
 			if cmd_near_t > 7.0 and not has_meta("parked_at"):
 				set_meta("parked_at", pos)
 			why = "w2"
+			zr = 1966
 			return [0.0, 0.0]
 	elif kind == "ambulance":
 		target = VehExt.medevac(self, dt)
 		if target == null:
 			why = "w3"
+			zr = 1971
 			return [0.0, 0.0]
 	elif kind == "ammotruck" or kind == "supplytruck":
 		var want_c = VehExt.ammo_spot(self) if kind == "ammotruck" else G.world.rally_point(team)
@@ -1980,21 +1986,25 @@ func _ai_drive(dt: float) -> Array:
 		target = get_meta("park") if has_meta("park") and get_meta("park") != null else want_c
 		if _parked(target, 4.5):
 			why = "w4"
+			zr = 1983
 			return [0.0, 0.0]
 	elif kind == "radar":
 		target = VehExt.radar_spot(self)
 		if _parked(target, 6.0):
 			why = "w4"
+			zr = 1988
 			return [0.0, 0.0]
 	elif fuel < 0.15 and VehExt.fuel_stop(self) != null and G.dist2d(VehExt.fuel_stop(self), pos) > 12.0:
 		target = VehExt.fuel_stop(self)
 	elif kind == "bridger":
 		if bridge_laid:
 			why = "w5"
+			zr = 1994
 			return [0.0, 0.0]
 		var bsite = VehExt.bridge_site(self)
 		if bsite == null:
 			why = "w6"
+			zr = 1998
 			return [0.0, 0.0]
 		var bank: Vector3 = bsite[0]
 		var bst: float = get_meta("bstuck", 0.0)
@@ -2012,14 +2022,17 @@ func _ai_drive(dt: float) -> Array:
 			if not bridge_laid and res.begins_with("Drive"):
 				return [0.5, 0.0]       # creep up to the edge
 			why = "w7"
+			zr = 2015
 			return [0.0, 0.0]
 		target = bank
 	elif kind == "atgun" and G.sim_time - get_meta("fire_t", -99.0) < 25.0:
 		why = "w8"
+		zr = 2019
 		return [0.0, 0.0]
 	elif kind == "atgun" and _at_post() != null and G.dist2d(_at_post(), pos) < 5.0:
 		# dug in at its post covering the approach: it waits there for armour rather than driving into the fight
 		why = "w8"
+		zr = 2023
 		return [0.0, 0.0]
 	elif kind == "atgun" and _at_post() != null:
 		target = _at_post()
@@ -2060,7 +2073,9 @@ func _ai_drive(dt: float) -> Array:
 					var to_a = G.flat(armour.pos - pos)
 					var da = wrapf(atan2(to_a.x, to_a.z) - yaw, -PI, PI)
 					if absf(da) > 0.22:
+						zr = 2063
 						return [0.0, clampf(da * 1.8, -1.0, 1.0)]
+				zr = 2064
 				return [0.0, 0.0]        # in a good firing position: hold
 			else:
 				hold_mode = ""
@@ -2086,12 +2101,14 @@ func _ai_drive(dt: float) -> Array:
 				if kind == "truck":
 					cmd = G.main._free_spot(G.world.rally_point(team))
 				why = "w10"
+				zr = 2089
 				return [0.0, 0.0]
 		# there (or near enough): stay put until the target has moved well away, not the moment it shifts a metre
 		var dt_ = G.dist2d(target, pos)
 		if dt_ < 8.0 or (hold_mode == "there" and dt_ < 15.0):
 			hold_mode = "there"
 			why = "w11"
+			zr = 2095
 			return [0.0, 0.0]
 		if hold_mode == "there":
 			hold_mode = ""
@@ -2103,6 +2120,7 @@ func _ai_drive(dt: float) -> Array:
 				enter_t = G.sim_time + (6.0 if may_enter else 4.0)
 			if not may_enter:
 				why = "w12"
+				zr = 2106
 				return [0.0, 0.0]
 	_set_goal(target)
 	# follow the path, aiming a little way ahead on it
@@ -2181,6 +2199,7 @@ func _ai_drive(dt: float) -> Array:
 				if fw_t > 3.0:
 					set_meta("fw_t", 0.0)
 					_plan_detour()
+				zr = 2184
 				return [0.0, r[1]]
 	# other vehicles (and wrecks) in the way: steer round them; nose to nose, one of them gives way
 	var lv = Vector3(cos(yaw), 0, -sin(yaw))
@@ -2233,6 +2252,7 @@ func _ai_drive(dt: float) -> Array:
 				var rel2 = G.flat(s2.pos - pos)
 				if rel2.dot(f) < 0.0 and rel2.dot(f) > -(spec["len"] * 0.5 + 4.0) and absf(rel2.dot(lv)) < spec["wid"] * 0.5 + 1.0:
 					reverse_t = 0.0
+					zr = 2236
 					return [0.0, r[1]]
 		if has_meta("rev_steer") and reverse_t > 0.0:
 			return [-1.0, get_meta("rev_steer")]
@@ -2444,6 +2464,7 @@ func _arc_wrap(aim: Vector3, final: Vector3, dt: float) -> Array:
 	if _on_rails():
 		prog_t = 0.0
 		prog_p = pos
+		odo_p = odo         # (else the report's "since its last check" counted everything driven on rails)
 		stuck_t = 0.0
 		bump_t = 0.0
 		return _rail_drive(final, dt)
@@ -2884,6 +2905,7 @@ func _arc_drive(aim: Vector3, final: Vector3, dt: float) -> Array:
 	return _arc_out(dt)
 
 var arc_bumps: Array = []     # [where, radius, until]
+var zr = 0                    # (for the watchdog: which early stop in _ai_drive it last took)
 var odo = 0.0                 # ground covered (a wide turn that comes back on itself isn't being stuck)
 var odo_p = 0.0
 var bump_t = 0.0

@@ -1028,6 +1028,15 @@ static func kill_pay(z) -> int:
 	var f: float = float({"brute": 4, "armored": 3, "bloater": 2, "spitter": 2}.get(z.ztype, 1)) * [1.4, 1.0, 0.85 if Levels.on else 0.6][diff()]
 	if Levels.on:
 		f *= 1.25
+	elif G.mode == "horde" and Hive.on == "":
+		# later waves pay less a head: a twentieth less for each wave after the first, down to 0.6 at
+		# the ninth (the waves get bigger faster than that, so the points still go up, only not as fast)
+		f *= maxf(0.6, 1.0 - 0.05 * float(maxi(0, horde_wave - 1)))
+		# and a big team earns less a head (the bigger horde it brings pays for itself otherwise: 272
+		# points unspent at the end of a game where the men had bought themselves up to thirty)
+		var men = G.alive_count(0)
+		if men > G.team_size and G.team_size > 0:
+			f *= maxf(0.5, float(G.team_size) / float(men))
 	return int(f) + (1 if randf() < f - floorf(f) else 0)
 
 static func _record_wave() -> void:
@@ -1480,10 +1489,10 @@ static func wave_size(w: int) -> int:
 	n += 0.5 * w * w
 	# A defence that has grown gets a bigger horde. Self-played on the town at Normal, the men went from
 	# 11 to 30 by the fifth wave on what the dead paid for, the fewest left at any moment rose every wave,
-	# and the last waves were never a danger. Each man over the starting number brings one or two more.
+	# and the last waves were never a danger. Each man over the starting number brings two to four more.
 	if G.mode == "horde" and Hive.on == "":
 		var extra = maxi(0, G.alive_count(0) - G.team_size)
-		n += extra * (1.0 + 0.15 * w)
+		n += extra * (1.5 + 0.25 * w)
 	# (Hard in the open was nearly half as many again, each nearly half as tough again: left to
 	# themselves the men were never in danger, 25 of 30 left at the worst moment of any wave, and the
 	# battle was simply long: 1,150 of the dead and still in the tenth wave after 45 minutes on the
@@ -1849,6 +1858,18 @@ const SHOP = {
 	"keep": {"name": "To the keep", "cost": 0, "tip": "Everyone runs to the house in the middle and the houses beside it, as many to each as it has room for, and holds them"},
 }
 
+# What a card costs now. Men cost more the bigger the team already is: as much again for every
+# starting team's worth of men over the starting number (5 extra men at 32 points for a team of ten,
+# 64 once there are twenty, 96 at thirty). Self-played on the town at Normal the men had bought
+# themselves up from 11 to 30 by the fifth wave, still had points left over, and the later waves
+# were no danger to them at all.
+static func shop_cost(k: String) -> int:
+	var c: int = SHOP[k]["cost"]
+	if (k == "man" or k == "men5") and G.mode == "horde" and Hive.on == "" and G.team_size > 0:
+		var over = maxi(0, G.alive_count(0) - G.team_size)
+		c = int(round(c * (1.0 + float(over) / float(G.team_size))))
+	return c
+
 static func shop_instant(k: String) -> bool:
 	return k in ["ammo", "heal", "man", "men5", "keep", "board", "buy"]
 
@@ -1869,7 +1890,7 @@ static func shop_tip(k: String) -> String:
 
 # buy something; p is where the player clicked (for the ones that need a place)
 static func shop(k: String, p: Vector3) -> String:
-	var c: int = SHOP[k]["cost"]
+	var c: int = shop_cost(k)
 	if Support.points[0] < c:
 		return "Not enough points: %s costs %d, you have %d (kills earn points)" % [SHOP[k]["name"], c, Support.points[0]]
 	match k:
@@ -2412,7 +2433,7 @@ static var buy_t = 0.0
 static var bought = {}                # what they have bought this battle
 
 static func _buy(k: String, at: Vector3, why: String) -> void:
-	var c: int = SHOP[k]["cost"]
+	var c: int = shop_cost(k)
 	var msg = shop(k, at)
 	bought[k] = int(bought.get(k, 0)) + 1
 	G.ui.radio(0, "Quartermaster: %s (%d points). %s" % [why, c, msg])
@@ -2471,9 +2492,9 @@ static func _quartermaster(dt: float) -> void:
 	# (besieged by a horde that somebody is playing, nobody gets in to join them: guns, not men)
 	var siege = Hive.on != ""
 	if not siege and (n < (G.team_size * 3 + 4) / 5 or (n < want and not guns_due)):
-		if free >= 32 and want - n >= 4:
+		if free >= shop_cost("men5") and want - n >= 4:
 			_buy("men5", mid, "we're %d and want to be %d" % [n, want])
-		elif free >= 7:
+		elif free >= shop_cost("man"):
 			_buy("man", mid, "we're %d and want to be %d" % [n, want])
 		return
 	if lmgs < n / 4:
@@ -2482,7 +2503,7 @@ static func _quartermaster(dt: float) -> void:
 	elif Levels.on and shotguns < n / 5:
 		if free >= 8:
 			_buy("shotgun", mid, "shotguns for the corridors")
-	elif free >= 60 and n < MEN_CAP - 4 and not siege:
+	elif free >= shop_cost("men5") + 28 and n < MEN_CAP - 4 and not siege:
 		_buy("men5", mid, "points to spare")
 	elif free >= 40 and lmgs < n / 2:
 		_buy("lmg", mid, "points to spare: more machine guns")

@@ -22,8 +22,12 @@ static var feint_cd: Array = []
 static var regroup: Array = []      # per side: the second line it has pulled back to, or null
 static var events = {"feint": 0, "feint_go": 0, "regroup": 0, "counter": 0, "form": 0, "assault": 0, "reserve": 0, "reform": 0}
 static var plans: Array = []        # per side: the battle plan in a commander battle: {"phase", "t", "n0", ...}
+static var push = {}                # an assault's attackers: the push on the next flag {"pt", "stage", "t0", "go_t"}
+static var push_t = 0.0
 
 static func reset() -> void:
+	push = {}
+	push_t = 0.0
 	timers = []
 	style = []
 	sightings = []
@@ -140,6 +144,11 @@ static func officer(team: int):
 static func step(dt: float) -> void:
 	if G.over:
 		return
+	push_t -= dt
+	if push_t <= 0.0:
+		push_t = 2.0
+		if G.mode == "assault" and G.orders.size() > 0 and G.orders[0]["mode"] == "free" and not G.tutorial:
+			_push_tick(0)
 	for t in range(timers.size()):
 		timers[t] -= dt
 		if t < feints.size() and feints[t] != null:
@@ -293,6 +302,9 @@ static func _spread_over_points(team: int, qs: Array, home: Vector3) -> void:
 			v = 0.0
 		if G.mode == "assault" and team == 1 and pt["owner"] == 1:
 			v = 2.6 if i == Obj.front(0) else 1.0
+		# (a secured flag can't be lost: nobody needs to stay and hold it)
+		if G.mode == "assault" and team == 0 and pt.get("secured", false):
+			v = 0.0
 		# what the commander believes is there (scout reports included) bends the choice
 		if v > 0.0 and pt["owner"] != team:
 			var est = strength(team, pt["p"], 30.0)
@@ -343,7 +355,7 @@ static func _spread_over_points(team: int, qs: Array, home: Vector3) -> void:
 		if pts[i]["owner"] != team and count[i] > mc:
 			mc = count[i]
 			most = i
-	if most >= 0 and style_of(team) != "cautious" and strength(team, pts[most]["p"], 30.0) > 0.5:
+	if most >= 0 and style_of(team) != "cautious" and strength(team, pts[most]["p"], 30.0) > 0.5 and not (G.mode == "assault" and team == 0):
 		Ops.coordinated(team, pts[most]["p"], home)
 
 # destroy base: most squads go for the nearest enemy HQ or FOB, one stays home to guard the HQ
@@ -666,9 +678,93 @@ static func target_for(s):
 				bd = d
 				best = oc["p"]
 		return best
+	if q.get("gather", false) and q.has("fup"):
+		return q["fup"]   # waiting at the forming-up point for the rest (see _push_tick)
 	var c = q.get("cmd")
 	if c == null or G.sim_time > c["t"] + 10.0:
 		return null
 	if c["job"] == "flank" and G.dist2d(s.pos, c["p"]) < 12.0:
 		return null     # made it round the side: now fight normally
 	return c["p"]
+
+# ---------------------------------------------------------------- an assault's push on the next flag
+# The attackers used to arrive at the next flag a squad at a time, as each one got there, and each was
+# beaten off on its own: in the valley the attack sat at the second flag for ten minutes. Now the squads
+# sent at it stop at a forming-up point 60 m short and wait for each other (half the men going for
+# it, or 45 s at most: at three in five and 75 s the waiting cost more time than the push saved); then the guns or the mortars fire on the flag, smoke goes down in front
+# of it, and everyone goes in together. A push that hasn't taken the flag two minutes later forms up again.
+static func _push_tick(team: int) -> void:
+	var f = Obj.front(0)
+	if f < 0:
+		push = {}
+		return
+	var tp: Vector3 = Obj.points[f]["p"]
+	var home: Vector3 = G.world.spawn[team]
+	if push.get("pt", -1) != f:
+		for q in G.squads:
+			q.erase("gather")
+		push = {"pt": f, "stage": "gather", "t0": G.sim_time}
+	# the squads going for it: sent there by the commander, or (the player's side, with nobody giving
+	# them orders) making for it by themselves
+	var att = []
+	for q in G.squads:
+		if q["team"] != team or q.get("guard", false) or q.get("crew", false) or q.get("escorting") != null:
+			continue
+		var L = Squad.leader_of(q)
+		if L == null or not is_instance_valid(L) or L.is_player or q["members"].any(func(m): return is_instance_valid(m) and m.is_player):
+			continue
+		var c = q.get("cmd")
+		if c != null and G.sim_time <= c["t"] + 10.0:
+			if c["job"] in ["attack", "flank"] and G.dist2d(c.get("aim", c["p"]), tp) < 45.0:
+				att.append(q)
+		elif AI.squad_point(L) == f:
+			att.append(q)
+	if att.size() < 2:
+		for q in att:
+			q.erase("gather")
+		return
+	var to = G.flat(tp - home).normalized()
+	var fup = tp - to * 60.0
+	if G.world.inside_any(fup.x, fup.z, 0.8):
+		fup = tp - to * 70.0
+	if push["stage"] == "gather":
+		var tot = 0
+		var ready = 0
+		for q in att:
+			for m in q["members"]:
+				if is_instance_valid(m) and m.state == "alive":
+					tot += 1
+					if G.dist2d(m.pos, fup) < 30.0 or G.dist2d(m.pos, tp) < 45.0:
+						ready += 1
+		if tot == 0:
+			return
+		if ready * 2 >= tot or G.sim_time - push["t0"] > 45.0:
+			push["stage"] = "go"
+			push["go_t"] = G.sim_time
+			events["push"] = events.get("push", 0) + 1
+			Ops.ops[team]["next"] = 0.0
+			Ops.coordinated(team, tp, home)
+			for q in att:
+				q.erase("gather")
+				var c = q.get("cmd")
+				if c != null and c.has("aim"):
+					c["p"] = c["aim"]
+					c.erase("aim")
+					c["t"] = G.sim_time + 20.0
+				var L = Squad.leader_of(q)
+				if L != null:
+					L.decide_t = 0.0
+					for m in q["members"]:
+						if is_instance_valid(m):
+							m.decide_t = 0.0
+			return
+		for q in att:
+			var L = Squad.leader_of(q)
+			# (a squad already at the flag stays in the fight; the rest wait at the forming-up point)
+			if L != null and G.dist2d(L.pos, tp) > 45.0 and not q.get("gather", false):
+				q["gather"] = true
+				q["fup"] = G.main._free_spot(fup + Vector3(randf_range(-10, 10), 0, randf_range(-10, 10)))
+				if randf() < 0.4:
+					G.fx.callout(L, G.pick(["Hold here, wait for the others.", "Form up! We go in together.", "Wait for the rest of them."]))
+	elif G.sim_time - push["go_t"] > 120.0:
+		push = {"pt": f, "stage": "gather", "t0": G.sim_time}

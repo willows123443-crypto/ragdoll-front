@@ -654,6 +654,8 @@ You don't need to install anything else. Every mesh, texture and sound is genera
 
 - **The AI driver thinks on its own schedule.** A vehicle's AI driver thinks every other tick; which ticks used to be worked out from the number of the physics frame. A stuck jeep's report showed its driver hadn't thought at all in its last eight seconds, sitting at no throttle, so now each vehicle keeps its own count and its driver never goes more than a quarter of a second without thinking. Only one jeep got stuck in the latest run of all 49 test battles (it didn't happen again when that battle was run again), so this is the most likely cause but not yet a proven one. Stuck reports now also show how many times the driver thought each second and whether it still had a driver.
 
+- **Fixed: asking a general's bodyguard to follow you stopped a script.** A general's guard squad is marked as following the general, and the "follow me" order compared that mark with a soldier. Now the guard squad just tells you it goes where the general goes.
+
 ## Controls
 **Free camera:** WASD fly, Space/E up, Q/C down, Shift faster, right-drag look, wheel zoom. 1–9 pick a tool, left-click uses it, F takes control of the soldier at the centre of the screen.
 **Command tab:** click a soldier (double-click for his squad) or drag a box to select, right-click the ground to send them there, a vehicle or mortar to get them in it, or a structure going up to have them build it. In the commander view right-drag draws a line for them to form up on (middle-drag turns the camera), and Shift + right-click adds stops to their route. Home jumps to the heaviest fighting and End to the next of your squads in contact; the wheel zooms toward the pointer.

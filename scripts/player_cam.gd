@@ -91,11 +91,11 @@ func _wheel_do(s, i: int) -> void:
 	at.y = G.world.ground_y(at.x, at.z)
 	match id:
 		"follow":
-			if s.squad.get("follow") != s:
+			if not _follows(s.squad, s):
 				_toggle_follow(s)
 			return
 		"free":
-			if s.squad.get("follow") == s:
+			if _follows(s.squad, s):
 				_toggle_follow(s)
 			for m in men:
 				m.order = null
@@ -2115,12 +2115,22 @@ func clear_selection() -> void:
 	sel_vehicle = null
 	G.ui.hide_info()
 
+# is this squad following this man? ("follow" is the man followed, or true on a general's guard squad)
+static func _follows(q, s) -> bool:
+	var f = q.get("follow")
+	return f is Object and f == s
+
 # when you're a squad leader (or anyone, really): your squad follows you around
 func _toggle_follow(s) -> void:
 	var q = s.squad
 	if q == null:
 		return
-	var on = q.get("follow") != s
+	# (a general's guard squad has "follow" set to true: it follows the general, not whoever asks. Asking
+	# one of them to follow compared a man with true and stopped the script)
+	if typeof(q.get("follow")) == TYPE_BOOL:
+		G.ui.message("They guard the general: they go where he goes")
+		return
+	var on = not _follows(q, s)
 	q["follow"] = s if on else null
 	for m in q["members"]:
 		if is_instance_valid(m) and m != s and m.state != "dead":

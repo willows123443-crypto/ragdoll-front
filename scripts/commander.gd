@@ -758,6 +758,9 @@ static func _push_tick(team: int) -> void:
 						if is_instance_valid(m):
 							m.decide_t = 0.0
 			return
+		if not push.get("breach", false):
+			push["breach"] = true
+			_breach(att, tp, fup)
 		for q in att:
 			var L = Squad.leader_of(q)
 			# (a squad already at the flag stays in the fight; the rest wait at the forming-up point)
@@ -768,3 +771,36 @@ static func _push_tick(team: int) -> void:
 					G.fx.callout(L, G.pick(["Hold here, wait for the others.", "Form up! We go in together.", "Wait for the rest of them."]))
 	elif G.sim_time - push["go_t"] > 120.0:
 		push = {"pt": f, "stage": "gather", "t0": G.sim_time}
+
+# While the others form up, an engineer (or an assault trooper) from the squads waiting goes forward to
+# each stretch of enemy wire in front of the flag and cuts it, so the push doesn't stop at it under fire.
+static func _breach(att: Array, tp: Vector3, fup: Vector3) -> void:
+	var wires = []
+	for st in Build.sites:
+		if st["kind"] == "wire" and st["team"] != 0 and not st["dead"] and G.dist2d(st["p"], tp) < 50.0 \
+				and G.dist2d(st["p"], fup) < G.dist2d(tp, fup) + 10.0:
+			wires.append(st)
+	wires.sort_custom(func(a, b): return G.dist2d(a["p"], fup) < G.dist2d(b["p"], fup))
+	var used = {}
+	for st in wires.slice(0, 3):
+		var best = null
+		var bd = 1e9
+		for q in att:
+			for m in q["members"]:
+				if not is_instance_valid(m) or m.state != "alive" or m.is_player or m.vehicle != null or used.has(m):
+					continue
+				if not (m.cls in ["engineer", "assault"]) or ClassAI.busy(m):
+					continue
+				var d = G.dist2d(m.pos, st["p"])
+				if d < bd:
+					bd = d
+					best = m
+		if best == null:
+			break
+		used[best] = true
+		best.task = "breach"
+		best.set_meta("breach_st", st)
+		var tw = G.flat(fup - st["p"]).normalized()
+		AI.go_to(best, st["p"] + tw * 1.2, 4.6)
+		G.fx.callout(best, G.pick(["I'll get the wire!", "Going for the wire!", "Cutters! Cover me!"]))
+		events["breach"] = events.get("breach", 0) + 1

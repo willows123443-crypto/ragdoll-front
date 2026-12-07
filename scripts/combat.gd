@@ -6,6 +6,7 @@ static var rockets: Array = []
 static var strikes: Array = []
 static var shake = 0.0
 static var flares: Array = []
+static var beams = {}                # searchlights that are on: vehicle -> [lens, direction, how far the beam gets]
 static var mines: Array = []
 static var arty = false            # the blast going off is an artillery or mortar shell
 static var fires: Array = []       # burning hedges, crates and huts
@@ -789,6 +790,13 @@ static func lit(p: Vector3) -> bool:
 	for f in flares:
 		if f["lit"] and G.dist2d(f["node"].global_position, p) < 60.0:
 			return true
+	# in a searchlight's beam
+	for v in beams:
+		var b = beams[v]
+		var w: Vector3 = p + Vector3(0, 1.2, 0) - b[0]
+		var dist = w.length()
+		if dist < b[2] + 2.0 and dist > 0.5 and w.dot(b[1]) > dist * 0.988:
+			return true
 	return false
 
 # ---------------------------------------------------------------- mortar strikes
@@ -1514,6 +1522,7 @@ static func clear_all() -> void:
 		if is_instance_valid(f["node"]):
 			f["node"].queue_free()
 	flares = []
+	beams = {}
 	for r in rockets:
 		if is_instance_valid(r["mesh"]):
 			r["mesh"].queue_free()

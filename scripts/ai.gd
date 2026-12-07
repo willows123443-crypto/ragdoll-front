@@ -1064,7 +1064,10 @@ static func perceive(s) -> void:
 		var rng = G.view_range
 		if rng < 100.0:
 			# in the dark you see what's lit by flares, or the flash of someone firing
-			if Combat.lit(o.pos) or G.sim_time - o.fired_t < 1.2 or o.light_on or (o.vehicle != null and is_instance_valid(o.vehicle) and o.vehicle.lights_on):
+			# (a searchlight gives its man away only to those it's shining towards: lit up on every side
+			# at once, both lights in a test battle had lost their crews in the first ten seconds)
+			if Combat.lit(o.pos) or G.sim_time - o.fired_t < 1.2 or o.light_on or (o.vehicle != null and is_instance_valid(o.vehicle) and o.vehicle.lights_on \
+					and (o.vehicle.kind != "searchlight" or o.vehicle._gun_dir().dot(G.flat(s.pos - o.vehicle.pos).normalized()) > 0.8)):
 				rng = 150.0
 		if d > rng:
 			continue
@@ -1236,6 +1239,23 @@ static func wire_tick(s) -> bool:
 			s.hand_t = null
 			Build.dismantle(st)
 			G.fx.callout(s, "Wire's cut! Through!")
+		return true
+	# (sent to breach the wire before a push: he cuts it even under fire, and gives up if it's gone)
+	if s.task == "breach":
+		var bst = s.get_meta("breach_st", null)
+		if bst == null or bst["dead"] or not Build.sites.has(bst):
+			s.task = null
+			s.remove_meta("breach_st")
+			return false
+		if G.dist2d(bst["p"], s.pos) < 4.5:
+			s.remove_meta("breach_st")
+			s.task = null
+			s.set_meta("cut_st", bst)
+			s.set_meta("cut_t", G.sim_time + 2.5)
+			G.fx.callout(s, G.pick(["Cutting the wire!", "Cutters out, cover me!"]))
+			return true
+		if s.move_target == null:
+			go_to(s, bst["p"], 4.6)
 		return true
 	if not (s.cls in ["engineer", "assault"] or s.has_meta("knife")) or s.vis_t != null or s.move_target == null:
 		return false

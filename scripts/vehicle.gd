@@ -104,6 +104,9 @@ const SPECS = {
 	"mortar": {"name": "Mortar", "len": 1.6, "wid": 1.6, "speed": 0.0, "rev": 0.0, "accel": 0.0, "turn": 0.0, "hp": 260.0,
 		"bullet": 0.5, "tracked": false, "standoff": 0.0, "static": true,
 		"seats": [{"o": Vector3(0.75, 0.95, -0.2), "role": "gunner", "pose": "stand", "face": 0.0}]},
+	"searchlight": {"name": "Searchlight", "len": 1.8, "wid": 1.8, "speed": 0.0, "rev": 0.0, "accel": 0.0, "turn": 0.0, "hp": 160.0,
+		"bullet": 0.6, "tracked": false, "standoff": 0.0, "static": true, "gun": "light",
+		"seats": [{"o": Vector3(-0.55, 0.0, -0.75), "role": "gunner", "pose": "stand", "face": 0.0, "turret": true}]},
 	"aagun": {"name": "Anti-aircraft gun", "len": 3.0, "wid": 3.0, "speed": 0.0, "rev": 0.0, "accel": 0.0, "turn": 0.0, "hp": 700.0,
 		"bullet": 0.1, "tracked": false, "standoff": 0.0, "static": true, "gun": "aa",
 		"seats": [{"o": Vector3(0.0, 1.35, -0.55), "role": "gunner", "pose": "stand", "face": 0.0, "turret": true}]},
@@ -202,6 +205,11 @@ var stop_t = 0.0
 var wake_t = 0.0
 var burn_t = 0.0
 var lamps: Node3D = null
+var sl_lamp: Node3D = null       # a searchlight's beam (see _searchlight)
+var sl_spot: SpotLight3D = null
+var sl_tgt = null
+var sl_scan = 0.0
+var sl_len = 90.0
 var exh_t = 0.0
 var cmd_near_t = 0.0
 var squeal_t = 0.0
@@ -846,7 +854,7 @@ func _gun_dir() -> Vector3:
 func muzzle() -> Vector3:
 	if gun_pivot == null:
 		return center()
-	return gun_pivot.global_transform * Vector3(0, 0.02, {"jeep": 1.45, "nest": 1.3, "mortar": 1.15, "halftrack": 1.35, "motorbike": 0.65, "armoredcar": 1.7, "artillery": 3.4, "gunship": 0.95, "atgun": 2.7, "technical": 1.45}.get(kind, 3.7))
+	return gun_pivot.global_transform * Vector3(0, 0.02, {"jeep": 1.45, "nest": 1.3, "mortar": 1.15, "searchlight": 0.42, "halftrack": 1.35, "motorbike": 0.65, "armoredcar": 1.7, "artillery": 3.4, "gunship": 0.95, "atgun": 2.7, "technical": 1.45}.get(kind, 3.7))
 
 func _weapons(dt: float) -> void:
 	if G.builder:
@@ -860,6 +868,9 @@ func _weapons(dt: float) -> void:
 	var drv = driver()
 	if g == null and drv != null and is_instance_valid(drv) and drv.is_player and kind in ["tank", "gunship", "armoredcar"]:
 		controller = drv          # a lone player in a tank works the gun too
+	if kind == "searchlight":
+		_searchlight(controller if controller != null and is_instance_valid(controller) and controller.state == "riding" else null, dt)
+		return
 	if controller == null or not is_instance_valid(controller) or controller.state != "riding":
 		return
 	var want = null
@@ -985,6 +996,112 @@ func _weapons(dt: float) -> void:
 			G.fx.muzzle(muzzle(), false)
 			G.audio.shot(muzzle(), W)
 
+# ---------------------------------------------------------------- the searchlight
+# At night its crew sweeps the ground in front of it, slowly, back and forth. Anyone caught in the beam
+# is lit up for both sides to see, and the light stays on him while it can; it also swings to where the
+# crew last saw or heard the enemy. It gives itself away: the man working it can be seen from far off, so
+# the other side shoots him and the light goes out. A player at it points it with the mouse.
+const SL_REACH = 95.0
+const SL_CONE = 0.09            # (about 5 degrees each side of the middle of the beam)
+
+func _searchlight(c, dt: float) -> void:
+	var on = c != null and not dead and G.main.is_night()
+	if on != lights_on:
+		lights_on = on
+		if on and sl_lamp == null:
+			sl_lamp = Lamp.make(gun_pivot, SL_REACH, 0.07, 0.3, false)
+			sl_lamp.position = Vector3(0, 0, 0.42)
+			sl_lamp.set_meta("mask", G.L_WORLD | G.L_VEH)
+			sl_spot = SpotLight3D.new()
+			sl_spot.spot_range = SL_REACH
+			sl_spot.spot_angle = 6.0
+			sl_spot.spot_attenuation = 0.6
+			sl_spot.light_energy = 16.0
+			sl_spot.light_color = Color(0.92, 0.95, 1.0)
+			sl_spot.shadow_enabled = false
+			sl_spot.rotation.y = PI
+			sl_spot.position = Vector3(0, 0, 0.45)
+			gun_pivot.add_child(sl_spot)
+		if sl_lamp != null:
+			sl_lamp.visible = on
+			sl_spot.visible = on
+		if not on:
+			sl_tgt = null
+			Combat.beams.erase(self)
+	if not on:
+		return
+	var o = muzzle()
+	var want = null
+	if c.is_player:
+		want = player_inputs["aim"]
+	else:
+		sl_scan -= dt
+		if sl_scan <= 0.0:
+			sl_scan = 0.3
+			sl_tgt = _sl_find(o)
+			if sl_tgt == null and c.has_threat and G.sim_time - c.seen_t < 20.0 and G.dist2d(c.threat, pos) < SL_REACH:
+				set_meta("sl_look", c.threat)
+		if sl_tgt != null and is_instance_valid(sl_tgt):
+			want = sl_tgt.chest() if sl_tgt is Soldier else sl_tgt.center()
+		elif has_meta("sl_look"):
+			want = get_meta("sl_look")
+			if G.sim_time - c.seen_t > 20.0:
+				remove_meta("sl_look")
+	var ty: float
+	var tp: float
+	if want == null:
+		# the sweep: back and forth across the front, the beam landing 40-70 m out
+		ty = sin(G.sim_time * 0.32 + float(get_instance_id() % 97)) * 0.95
+		tp = -atan2(o.y - G.world.ground_y(o.x, o.z), 55.0 + 30.0 * (0.5 + 0.5 * sin(G.sim_time * 0.11 + float(get_instance_id() % 31)))) - pitch * cos(turret_yaw)
+	else:
+		var local = global_transform.affine_inverse() * want
+		ty = atan2(local.x, local.z)
+		tp = atan2(want.y - o.y, G.dist2d(want, o)) - pitch * cos(turret_yaw)
+	var rate = 2.2 if c.is_player or sl_tgt != null else 0.7
+	turret_yaw = turret_yaw + clampf(wrapf(ty - turret_yaw, -PI, PI), -rate * dt, rate * dt)
+	gun_pitch = clampf(gun_pitch + clampf(tp - gun_pitch, -rate * dt, rate * dt), -0.45, 0.6)
+	_apply_turret()
+	# how far the beam gets before a wall stops it (a few times a second), for who it lights up
+	if not Combat.beams.has(self) or Engine.get_physics_frames() % 8 == get_instance_id() % 8:
+		var d = _gun_dir()
+		var hit = G.ray(o + d * 0.5, o + d * SL_REACH, G.L_WORLD)
+		sl_len = SL_REACH if hit.is_empty() else o.distance_to(hit.position)
+		Combat.beams[self] = [o, d, sl_len]
+	var cam = get_viewport().get_camera_3d()
+	if cam != null:
+		Lamp.update(sl_lamp, cam)
+
+# an enemy in the beam (or very near it) that the light can see: it stays on him
+func _sl_find(o: Vector3):
+	var d = _gun_dir()
+	if sl_tgt != null and is_instance_valid(sl_tgt) and (sl_tgt is Soldier and sl_tgt.state != "dead" or not (sl_tgt is Soldier) and not sl_tgt.dead):
+		var p = sl_tgt.chest() if sl_tgt is Soldier else sl_tgt.center()
+		if o.distance_to(p) < SL_REACH + 5.0 and G.ray(o, p, G.L_WORLD).is_empty():
+			return sl_tgt
+	var best = null
+	var bd = 1e9
+	for s in G.soldiers:
+		if s.team == team or s.state == "dead" or s.pos.distance_squared_to(o) > SL_REACH * SL_REACH:
+			continue
+		var p = s.chest()
+		var v = p - o
+		var dist = v.length()
+		if dist < 2.0 or dist > sl_len + 3.0:
+			continue
+		if v.normalized().dot(d) < cos(SL_CONE * 1.6):
+			continue
+		if dist < bd and G.ray(o, p, G.L_WORLD).is_empty():
+			bd = dist
+			best = s
+	if best == null:
+		for v in G.vehicles:
+			if v.team == team or v.dead or v == self or v.pos.distance_squared_to(o) > SL_REACH * SL_REACH or v.spec.get("air", false):
+				continue
+			var w = v.center() - o
+			if w.length() < sl_len + 4.0 and w.normalized().dot(d) > cos(SL_CONE * 2.0) and G.ray(o, v.center(), G.L_WORLD).is_empty():
+				return v
+	return best
+
 # the anti-tank gun: only fires from a standstill, armour-piercing at tanks, high explosive at groups of infantry
 func _atgun(g, dt: float, want, shoot: bool) -> void:
 	if want == null:
@@ -1075,6 +1192,27 @@ func _mortar(g, dt: float, want, shoot: bool) -> void:
 	else:
 		cannon_cd = 1.0      # look for a target about once a second
 		var best = 0
+		# An enemy machine-gun nest (or anti-tank gun) whose crew someone on our side has
+		# seen comes first: worth five men. In the valley the defenders' MG nests at each flag shot up
+		# one attack after another, while the mortar behind the attackers dropped its rounds on riflemen.
+		for v in G.vehicles:
+			if v.team == team or v.dead or not (v.kind in ["nest", "atgun"]) or v.gunner() == null:
+				continue
+			var dv = G.dist2d(v.pos, pos)
+			if dv < 30.0 or dv > (900.0 if kind == "artillery" else 240.0):
+				continue
+			var gn = v.gunner()
+			var seen_v = false
+			for f in G.soldiers:
+				if f.team == team and f.state != "dead" and f.intel.has(gn) and G.sim_time - f.intel[gn]["t"] < 20.0:
+					seen_v = true
+					break
+			if not seen_v:
+				continue
+			if not _own_near(v.pos, 14.0):
+				best = 5
+				target = v.pos
+				break
 		for o in G.soldiers:
 			if o.team == team or o.state == "dead" or o.hidden_in_vehicle or G.near_spawn(o.pos):
 				continue
@@ -1383,6 +1521,11 @@ func destroy(attacker) -> void:
 	dead = true
 	hp = 0.0
 	burning = false
+	if sl_lamp != null:
+		sl_lamp.visible = false
+		sl_spot.visible = false
+		Combat.beams.erase(self)
+		lights_on = false
 	G.fx.explosion(center(), 1.4)
 	G.audio.boom(center())
 	if smoke_node == null:
@@ -1939,6 +2082,7 @@ func _ai_drive(dt: float) -> Array:
 			zr = 1937
 			return [0.0, 0.0]
 		if spec.get("boat", false):
+			zr = 2085
 			return _steer_to(target, dt)
 	elif detour != null and G.sim_time < detour_t and G.dist2d(detour, pos) > 6.0:
 		target = detour
@@ -1955,6 +2099,7 @@ func _ai_drive(dt: float) -> Array:
 			var rr = _steer_to(target, dt)
 			if gap < 9.0:
 				rr[0] = minf(rr[0], 0.35)
+			zr = 2101
 			return rr
 	elif cmd != null:
 		target = cmd
@@ -2017,9 +2162,11 @@ func _ai_drive(dt: float) -> Array:
 			var want_yaw = atan2(bsite[1].x, bsite[1].z)
 			var dy = wrapf(want_yaw - yaw, -PI, PI)
 			if absf(dy) > 0.12:
+				zr = 2163
 				return [0.25, clampf(dy * 2.0, -1.0, 1.0)]
 			var res = VehExt.lay_bridge(self)
 			if not bridge_laid and res.begins_with("Drive"):
+				zr = 2166
 				return [0.5, 0.0]       # creep up to the edge
 			why = "w7"
 			zr = 2015
@@ -2068,6 +2215,7 @@ func _ai_drive(dt: float) -> Array:
 				var armour = _armour_near(stand * 1.6) if spec["tracked"] else null
 				if armour != null:
 					if G.sim_time < get_meta("scoot_until", 0.0):
+						zr = 2214
 						return [-0.6, 0.0]
 					# thick front plate toward the enemy tank: swing the hull to face it
 					var to_a = G.flat(armour.pos - pos)
@@ -2142,6 +2290,7 @@ func _ai_drive(dt: float) -> Array:
 	# the arc-scoring driver (below) does the driving; the older pile of rules after this line is kept
 	# for comparison runs (--arc=0)
 	if ARC_DRIVER:
+		zr = 2288
 		return _arc_wrap(aim, target, dt)
 	var r = _steer_to(aim, dt)
 	# ease off for a bend ahead (only when we're more or less lined up; a hard turn already goes slow),
@@ -2190,6 +2339,7 @@ func _ai_drive(dt: float) -> Array:
 						s.pos += Vector3(f.z, 0, -f.x) * (1.0 if sd >= 0.0 else -1.0) * 0.07
 						s.pos = G.world.push_out_circle(s.pos, 0.33)[0]
 					if a < spec["len"] * 0.5 + 1.5:
+						zr = 2336
 						return [minf(r[0], 0.15), r[1]]
 					continue
 				# a man who can't move out of the way (lying down, climbing, carrying someone, you): wait a
@@ -2255,8 +2405,10 @@ func _ai_drive(dt: float) -> Array:
 					zr = 2236
 					return [0.0, r[1]]
 		if has_meta("rev_steer") and reverse_t > 0.0:
+			zr = 2401
 			return [-1.0, get_meta("rev_steer")]
 		remove_meta("rev_steer")
+		zr = 2403
 		return [-1.0, -r[1]]
 	if absf(r[0]) > 0.12 and absf(speed) < 0.6 and yield_t <= 0.0:
 		stuck_t += dt
@@ -2300,6 +2452,7 @@ func _ai_drive(dt: float) -> Array:
 			_plan_detour()
 		elif moved >= 5.0:
 			stuck_n = 0
+	zr = 2446
 	return r
 
 # ---------------------------------------------------------------- the driver's brain
@@ -2325,6 +2478,7 @@ var rail_static = false
 var rail_parked = false     # what's in the way has stopped there on purpose
 
 func _on_rails() -> bool:
+	zr = 2471
 	return RAILS and mission != null and mission.get("type", "") == "supply" and (kind == "supplytruck" or kind == "ammotruck") \
 		and G.sim_time >= rail_off_t and path.size() > 0 and not ghosting()
 
@@ -2432,6 +2586,7 @@ func _rail_drive(final: Vector3, dt: float) -> Array:
 	var thr = 0.0 if (held or v_ok < 0.35) else clampf(v_ok / top, 0.12, 1.0)
 	arc_pick = [thr, clampf(herr * 2.4, -1.0, 1.0)]
 	arc_block = 0.0
+	zr = 2578
 	return [arc_pick[0], arc_pick[1]]
 
 # A supply lorry that hasn't got anywhere: it's taken off its line and left to the ordinary driver, with
@@ -2467,6 +2622,7 @@ func _arc_wrap(aim: Vector3, final: Vector3, dt: float) -> Array:
 		odo_p = odo         # (else the report's "since its last check" counted everything driven on rails)
 		stuck_t = 0.0
 		bump_t = 0.0
+		zr = 2613
 		return _rail_drive(final, dt)
 	var r = _arc_drive(aim, final, dt)
 	# with infantry, in close country: wait for them to come up, then go in at their pace
@@ -2477,6 +2633,7 @@ func _arc_wrap(aim: Vector3, final: Vector3, dt: float) -> Array:
 			prog_p = pos
 			stuck_t = 0.0
 			bump_t = 0.0
+			zr = 2623
 			return r
 		elif G.sim_time < float(get_meta("inf_pace", 0.0)):
 			r[0] = minf(r[0], 0.38)
@@ -2542,6 +2699,7 @@ func _arc_wrap(aim: Vector3, final: Vector3, dt: float) -> Array:
 			dither_n = 0
 		prog_p = pos
 		odo_p = odo
+	zr = 2688
 	return r
 var dither_n = 0
 var circ_yaw = 0.0        # how far it has turned since the last check
@@ -2564,6 +2722,7 @@ func _arc_drive(aim: Vector3, final: Vector3, dt: float) -> Array:
 	if arc_hold > 0.0:
 		arc_hold -= dt
 	if arc_t > 0.0:
+		zr = 2710
 		return _arc_out(dt)
 	arc_t = 0.13
 	var W = G.world
@@ -2880,6 +3039,7 @@ func _arc_drive(aim: Vector3, final: Vector3, dt: float) -> Array:
 					G.bal_add("ghost")
 					arc_block = 0.0
 					break
+		zr = 3026
 		return _arc_out(dt)
 	if best[0] > 0.0:
 		arc_block = maxf(0.0, arc_block - 0.26)
@@ -2902,6 +3062,7 @@ func _arc_drive(aim: Vector3, final: Vector3, dt: float) -> Array:
 	var dfin = G.dist2d(final, pos)
 	if dfin < 7.0 and arc_pick[0] > 0.0:
 		arc_pick[0] = minf(arc_pick[0], maxf(0.35, dfin / 7.0))
+	zr = 3048
 	return _arc_out(dt)
 
 var arc_bumps: Array = []     # [where, radius, until]
@@ -2937,6 +3098,7 @@ func _arc_out(dt: float) -> Array:
 			stuck_n += 1
 	else:
 		stuck_t = 0.0
+	zr = 3083
 	return r
 
 var stuck_n = 0
@@ -3385,6 +3547,8 @@ func _riders_tick() -> void:
 
 # headlights at night while driving out of contact; dark again as soon as there's shooting about
 func _lights_tick() -> void:
+	if kind == "searchlight":
+		return          # (its own beam: see _searchlight)
 	var want = G.main.is_night() and not dead and driver() != null and not spec.get("air", false) and not spec.get("static", false) \
 		and not spec.get("boat", false) and G.sim_time - hit_t > 25.0
 	if has_meta("force_light"):

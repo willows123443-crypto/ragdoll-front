@@ -1024,6 +1024,34 @@ static func _build_main(v) -> void:
 			cyl(v.gun_pivot, 0.07, 1.2, Vector3(0, 0, 0.55), Color(0.2, 0.22, 0.18), "z", {"seg": 10})
 			for x in [0.18, -0.18]:
 				cyl(v.turret, 0.02, 0.6, Vector3(x, 0.2, 0.55), METAL, "y", {"rot": Vector3(0.3, 0, -signf(x) * 0.2), "seg": 4})
+		"searchlight":
+			# a big drum lamp on a pedestal, behind a low ring of sandbags
+			col(v, Vector3(1.2, 1.4, 1.2), Vector3(0, 0.7, 0))
+			if not bare:
+				var pts = []
+				for k in range(5):
+					var a0 = k * TAU / 7.0 - 0.9
+					var a1 = (k + 1) * TAU / 7.0 - 0.9
+					pts.append([Vector3(sin(a0), 0, cos(a0)) * 1.25, Vector3(sin(a1), 0, cos(a1)) * 1.25])
+				sandbag_ring(v, hull, pts, 2, Color(0.66, 0.6, 0.45))
+			cyl(hull, 0.42, 0.12, Vector3(0, 0.06, 0), METAL.darkened(0.3), "y", {"seg": 12})
+			cyl(hull, 0.09, 0.95, Vector3(0, 0.55, 0), METAL, "y", {"seg": 8})
+			box(v, hull, Vector3(0.4, 0.3, 0.3), Vector3(0.45, 0.15, -0.45), dark, {"b": 0.03})
+			cyl(hull, 0.03, 1.4, Vector3(0.45, 0.02, -0.0), Color(0.08, 0.08, 0.08), "z", {"seg": 4, "rot": Vector3(0, 0.4, 0)})
+			v.turret = Node3D.new()
+			v.turret.position = Vector3(0, 1.1, 0)
+			hull.add_child(v.turret)
+			for x in [0.46, -0.46]:
+				box(v, v.turret, Vector3(0.06, 0.5, 0.12), Vector3(x, 0.05, 0), dark, {"b": 0.02})
+			box(v, v.turret, Vector3(0.98, 0.06, 0.16), Vector3(0, -0.2, 0), dark, {"b": 0.02})
+			v.gun_pivot = Node3D.new()
+			v.gun_pivot.position = Vector3(0, 0.15, 0)
+			v.turret.add_child(v.gun_pivot)
+			cyl(v.gun_pivot, 0.4, 0.75, Vector3(0, 0, 0.0), base.darkened(0.1), "z", {"seg": 16})
+			cyl(v.gun_pivot, 0.43, 0.06, Vector3(0, 0, 0.38), METAL, "z", {"seg": 16})
+			cyl(v.gun_pivot, 0.36, 0.02, Vector3(0, 0, 0.41), Color(0.85, 0.88, 0.8), "z", {"seg": 16, "m": glass()})
+			cyl(v.gun_pivot, 0.12, 0.25, Vector3(0, 0.0, -0.48), dark, "z", {"seg": 10})
+			box(v, v.gun_pivot, Vector3(0.08, 0.06, 0.5), Vector3(0.0, 0.43, -0.05), METAL, {"b": 0.01})
 		"aagun":
 			col(v, Vector3(2.4, 0.5, 2.4), Vector3(0, 0.25, 0))
 			cyl(hull, 1.2, 0.35, Vector3(0, 0.18, 0), dark, "y", {"seg": 16})

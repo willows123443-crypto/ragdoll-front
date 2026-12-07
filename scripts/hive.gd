@@ -99,7 +99,7 @@ static func start(kind: String, map: String) -> void:
 	G.main.start_game({"map": map, "mode": "horde", "size": ([12, 16, 22][diff()] if kind == "attack" else 4), "limit": 999, "reinforce": false, "armor": "none", "teams": 2})
 	starting = false
 	on = kind
-	bio = 30.0 if kind == "attack" else 50.0
+	bio = 25.0 if kind == "attack" else 50.0
 	hive_k = 0
 	alarm_t = 0.0
 	men_killed = 0
@@ -371,7 +371,10 @@ static func man_lost(_s) -> void:
 	if on == "":
 		return
 	men_killed += 1
-	bio += (8.0 if on == "attack" else 10.0) * (1.0 + 0.5 * grown_n("feed"))
+	# (attacking: 5 a man. At 8 every soldier killed paid for more of the dead to kill the next, and the
+	# house fell in under five minutes of a thirteen-minute clock, two self-played games in a row; at 4,
+	# with 24 to start, the relief got there with half of them still alive)
+	bio += (5.0 if on == "attack" else 10.0) * (1.0 + 0.5 * grown_n("feed"))
 
 static func dead_lost(_z) -> void:
 	if on != "":

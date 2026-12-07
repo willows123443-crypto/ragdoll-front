@@ -272,6 +272,8 @@ func _ready() -> void:
 			_tutorial_test()
 		if a == "--drawtest":
 			_draw_test()
+		if a == "--nighttest":
+			_night_test()
 		if a.begins_with("--weather="):
 			G.settings["weather"] = a.substr(10)
 		if a.begins_with("--polishshot="):
@@ -764,6 +766,12 @@ func start_game(o: Dictionary) -> void:
 		elif not (G.mode == "escort" and t == 0) and o.get("armies", true) and not (Campaign.active and t == 0) and not o.get("armies_veh", false):
 			_starting_vehicles(t)
 	Modes.setup()
+	# (an assault in the dark: one more searchlight for the defenders, just behind their first flag)
+	if G.mode == "assault" and G.settings["time"] in ["night", "dawn", "cycle"] and G.armor != "none" and Obj.points.size() > 1 \
+			and not Faction.militia(1) and not Campaign.active:
+		var fp: Vector3 = Obj.points[0]["p"]
+		var tw = G.flat(G.world.spawn[0] - fp).normalized()
+		spawn_vehicle("searchlight", 1, _free_spot(fp - tw * 12.0), atan2(tw.x, tw.z))
 	Ferry.setup()
 	Medical.reset_hospitals()
 	Faction.setup()
@@ -893,6 +901,9 @@ func _starting_vehicles(t: int) -> void:
 		for k in [-1.0, 1.0]:
 			var np = _free_spot(home + fwd * minf(40.0, G.dist2d(home, enemy) * 0.3) + side * k * 14.0)
 			spawn_vehicle("nest", t, np, yaw)
+	# a battle that is or will be fought in the dark: a searchlight behind the nests
+	if G.settings["time"] in ["night", "dawn", "cycle"] and not Faction.militia(t):
+		spawn_vehicle("searchlight", t, _free_spot(home + fwd * minf(28.0, G.dist2d(home, enemy) * 0.2) + side * 4.0), yaw)
 
 func _free_spot(p: Vector3) -> Vector3:
 	for k in range(20):
@@ -3564,6 +3575,73 @@ func _pose_shot(dir: String) -> void:
 	var offL = G.dist2d(s.foot_w[0], s.pos - r * 0.13)
 	var offR = G.dist2d(s.foot_w[1], s.pos + r * 0.13)
 	print("POSESHOT half turn: body turned %.2f rad, steps taken %d, feet end %.2fm and %.2fm from under him" % [absf(G.wrap_a(s.body_yaw - y0)), swings, offL, offR])
+	get_tree().quit()
+
+# --nighttest [--map= --mode= --secs= --pic=DIR]: a battle at night. Every 5 s: each searchlight (crewed,
+# on, what it has in its beam, how far the beam gets), and how many men are lit up by a beam or a flare;
+# at the end, how often each side's lights caught someone. With --pic (under xvfb): a picture from behind
+# each side's searchlight and one from above.
+func _night_test() -> void:
+	await _wait(0.5)
+	G.settings["ai_side"] = true
+	G.settings["time"] = "night"
+	seed(int(_arg("seed", "5")))
+	start_game({"map": _arg("map", "field"), "mode": _arg("mode", "capture"), "size": int(_arg("size", "12")), "limit": 999, "reinforce": true, "armor": "light", "teams": 2})
+	var secs = float(_arg("secs", "180"))
+	var caught = [0, 0]
+	var lit_n = 0
+	var samples = 0
+	var t0 = G.sim_time
+	var pic = _arg("pic", "")
+	var shot = false
+	if pic != "":
+		for o in G.soldiers:
+			o.flares = 0          # (no flares for the pictures: they light the whole field)
+	while G.sim_time - t0 < secs and not G.over:
+		await _wait(5.0)
+		samples += 1
+		var lines = []
+		for v in G.vehicles:
+			if v.kind != "searchlight":
+				continue
+			var tg = "-"
+			if v.sl_tgt != null and is_instance_valid(v.sl_tgt):
+				tg = ("man %d m" % int(v.pos.distance_to(v.sl_tgt.pos))) if v.sl_tgt is Soldier else "vehicle"
+				caught[v.team] += 1
+			lines.append("T%d %s crew %s on %s beam %d m target %s" % [v.team, "dead" if v.dead else "ok", str(v.gunner() != null), str(v.lights_on), int(v.sl_len), tg])
+		var n = 0
+		for o in G.soldiers:
+			if o.state == "alive" and Combat.lit(o.pos):
+				n += 1
+		lit_n += n
+		print("NIGHTTEST %4.0f s: %s | men lit %d | flares up %d" % [G.sim_time - t0, " ; ".join(lines), n, Combat.flares.size()])
+		if pic != "" and not shot and G.sim_time - t0 > 30.0:
+			shot = true
+			G.pc.set_rts(true)
+			for v in G.vehicles:
+				if v.kind == "searchlight" and not v.dead:
+					var f = v.forward()
+					G.pc.rts_focus = v.pos + f * 14.0
+					G.pc.rcam_focus = G.pc.rts_focus
+					G.pc.rts_dist = 30.0
+					G.pc.rcam_dist = 30.0
+					await _wait(1.5)
+					get_tree().paused = true
+					for i in range(4):
+						await get_tree().process_frame
+					await RenderingServer.frame_post_draw
+					get_viewport().get_texture().get_image().save_png("%s/night_T%d.png" % [pic, v.team])
+					get_tree().paused = false
+			G.pc.rts_dist = 110.0
+			G.pc.rcam_dist = 110.0
+			await _wait(1.5)
+			get_tree().paused = true
+			for i in range(4):
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(pic + "/night_above.png")
+			get_tree().paused = false
+	print("NIGHTTEST RESULT: %d s | searchlight samples with someone in the beam: Alpha %d, Bravo %d | men lit per sample %.1f " % [int(G.sim_time - t0), caught[0], caught[1], float(lit_n) / maxf(1.0, samples)])
 	get_tree().quit()
 
 # --drawtest --map=: what the picture costs to draw in a commander battle: how many separate draws a

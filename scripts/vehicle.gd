@@ -438,7 +438,19 @@ func gunner():
 	return null
 
 func _gun_far_behind() -> bool:
-	if not spec.get("static", false) or kind == "aagun" or Obj.points.is_empty():
+	if Obj.points.is_empty():
+		return false
+	# (an empty lorry or the command truck left at the back with nothing to do: a rifleman who climbed in
+	# to drive it sat there for the rest of the battle. Two of the attackers' twelve men, at the third
+	# flag in the valley)
+	if kind in ["truck", "radar"] and mission == null and cmd == null and not has_meta("fleet") and G.mode in ["assault", "breakthrough"] and team == 0:
+		var f0 = Obj.front(0)
+		var riders = 0
+		for i in range(1, seats.size()):
+			if seats[i] != null:
+				riders += 1
+		return f0 >= 0 and riders == 0 and G.dist2d(pos, Obj.points[f0]["p"]) > 150.0
+	if not spec.get("static", false) or kind == "aagun":
 		return false
 	if not (G.mode in ["assault", "breakthrough"] and team == 0):
 		return false
@@ -568,7 +580,10 @@ func _suspension(dt: float) -> void:
 	sus_r = clampf(sus_r + sus_rv * dt, -0.1, 0.1)
 
 # ---------------------------------------------------------------- per physics tick
+var step_n = 0                # (for the watchdog: steps taken, to tell a vehicle that isn't being stepped at all)
+
 func step(dt: float) -> void:
+	step_n += 1
 	_lod_tick(dt)
 	if not doors.is_empty():
 		_doors_tick(dt)
@@ -1421,7 +1436,7 @@ func _crew_tick(dt: float) -> void:
 	# men who took flag A sat in its three emplacements for the rest of the battle, 130-260 m from the
 	# next flag, while the attack on it ran short of riflemen.
 	if _gun_far_behind():
-		var gs = gunner()
+		var gs = driver() if not spec.get("static", false) else gunner()
 		if gs != null and is_instance_valid(gs) and not gs.is_player and gs.vis_t == null:
 			gs.no_board_t = G.sim_time + 60.0
 			gs.dismount(false)
@@ -3503,6 +3518,11 @@ func _self_repair() -> void:
 	if fix_by != null and is_instance_valid(fix_by) and fix_by.state == "alive" and fix_by.task == "fixwheel":
 		return
 	fix_by = null
+	# (not again straight after a repair was given up under fire: a jeep's driver was sent out, came under
+	# fire, gave up, climbed back in and was sent out again three seconds later, over and over, so the jeep
+	# sat with nobody at the wheel for two minutes)
+	if G.sim_time < float(get_meta("fix_cd", 0.0)):
+		return
 	if G.sim_time - get_meta("broke_t", G.sim_time) < 0.0:
 		return
 	if not has_meta("broke_t"):
@@ -3523,6 +3543,19 @@ func _self_repair() -> void:
 	if pick == null:
 		return
 	remove_meta("broke_t")
+	if ClassAI.threatened(pick):
+		set_meta("fix_cd", G.sim_time + 20.0)     # nobody gets out to change a wheel with the enemy on him
+		return
+	# Two tries in a minute and a half, then it drives on as it is for a minute. (The next stuck jeep in
+	# the test battles, at 37% with a flat, had nobody at the wheel at any of its last eight one-second
+	# looks: the driver kept being sent out to it and coming back in, without the repair ever finishing.)
+	var tries: Array = get_meta("fix_tries", []).filter(func(tt): return G.sim_time - tt < 90.0)
+	if tries.size() >= 2:
+		set_meta("fix_tries", [])
+		set_meta("fix_cd", G.sim_time + 60.0)
+		return
+	tries.append(G.sim_time)
+	set_meta("fix_tries", tries)
 	pick.dismount(false)
 	pick.task = "fixwheel"
 	pick.board_target = self

@@ -405,7 +405,7 @@ func _build_environment() -> void:
 	add_child(sun)
 	apply_time()
 
-const NIGHT_OP_T = 720.0      # the night assault: twelve minutes to first light
+const NIGHT_OP_T = 600.0      # the night assault: ten minutes to first light
 const NIGHT_OP_C0 = 0.76
 const NIGHT_OP_C1 = 1.115
 
@@ -790,9 +790,10 @@ func start_game(o: Dictionary) -> void:
 	# (an assault in the dark: one more searchlight for the defenders, just behind their first flag)
 	if G.mode == "assault" and G.tod() in ["night", "dawn", "cycle"] and G.armor != "none" and Obj.points.size() > 1 \
 			and not Faction.militia(1) and not Campaign.active:
-		var fp: Vector3 = Obj.points[0]["p"]
-		var tw = G.flat(G.world.spawn[0] - fp).normalized()
-		spawn_vehicle("searchlight", 1, _free_spot(fp - tw * 12.0), atan2(tw.x, tw.z))
+		for k in range(2 if G.night_op else 1):
+			var fp: Vector3 = Obj.points[k]["p"]
+			var tw = G.flat(G.world.spawn[0] - fp).normalized()
+			spawn_vehicle("searchlight", 1, _free_spot(fp - tw * 12.0), atan2(tw.x, tw.z))
 	Ferry.setup()
 	Medical.reset_hospitals()
 	Faction.setup()

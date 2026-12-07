@@ -189,6 +189,9 @@ static func work(s) -> void:
 	# and nobody carries on with any of it with the enemy on top of him: tools down, rifle up
 	if s.task in ["build", "construct", "repair", "fixwheel", "salvage", "mine"] and not s.is_player and threatened(s):
 		var was: String = s.task
+		# (a wheel change given up under fire: the vehicle doesn't send anyone out to it again for a while)
+		if was == "fixwheel" and s.board_target is Vehicle and is_instance_valid(s.board_target):
+			s.board_target.set_meta("fix_cd", G.sim_time + 45.0)
 		s.task = null
 		s.build_site = null
 		s.decide_t = 0.0

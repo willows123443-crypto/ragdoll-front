@@ -24,6 +24,14 @@ class Catcher extends Logger:
 		if error_type == ERROR_TYPE_WARNING or code.contains("resources still in use") or code.contains("ObjectDB instances leaked"):
 			return
 		var where = "%s:%d" % [file.get_file(), line]
+		# An error raised on one of the engine's own threads: only the text is filed, under the lock, and
+		# nothing else is touched (not the battle clock, not the script backtraces, which belong to the
+		# main thread). Script running here at the same time as the game's own was the likeliest cause of a
+		# rare crash in the test runs ("malloc(): corrupted top size", or a crash just after an engine
+		# complaint that a thread had called into the scene).
+		if OS.get_thread_caller_id() != OS.get_main_thread_id():
+			BugBox._caught_off_thread("%s%s in %s (%s) [on another thread]" % ["SCRIPT ERROR: " if error_type == ERROR_TYPE_SCRIPT else "ERROR: ", code if rationale == "" else rationale + " (" + code + ")", function, where])
+			return
 		var bt = ""
 		# (an error inside the engine, met while one of the game's scripts was running: where in the
 		# script it was. Without it a report says only "a rectangle had a negative size")
@@ -51,6 +59,12 @@ static func _caught(text: String, scripted: bool) -> void:
 		script_err_n += 1
 	if errors.size() < 200:
 		errors.append([_now(), text])
+	_pending.append(text)
+	_mutex.unlock()
+
+static func _caught_off_thread(text: String) -> void:
+	_mutex.lock()
+	err_n += 1
 	_pending.append(text)
 	_mutex.unlock()
 

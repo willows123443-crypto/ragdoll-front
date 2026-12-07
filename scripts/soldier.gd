@@ -4208,6 +4208,11 @@ func dismount(eject: bool) -> void:
 	var start: Vector3 = pos
 	if is_instance_valid(v) and seat >= 0 and seat < v.seats.size() and v.seats[seat] == self:
 		v.seats[seat] = null
+		# (for the watchdog: who took the driver out, and how often - a stuck jeep's driver was in his
+		# seat whenever the watchdog looked and never when the jeep itself did)
+		if seat == 0 and not is_player and not v.spec.get("static", false):
+			var bts = Engine.capture_script_backtraces(false)
+			v.set_meta("drv_out", [G.sim_time, int(v.get_meta("drv_out", [0, 0])[1]) + 1, bts[0].format(0, 2).strip_edges().replace("\n", " < ").substr(0, 300) if not bts.is_empty() and bts[0] != null else "?"])
 		if not v.dead:
 			v.open_door(seat)
 	var out: Vector3 = pos

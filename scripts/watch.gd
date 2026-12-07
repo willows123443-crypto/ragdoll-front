@@ -351,7 +351,16 @@ static func _veh_why(v) -> String:
 	var dtxt = "none"
 	if dv != null and is_instance_valid(dv):
 		dtxt = "%s state %s hp %.0f vehicle-is-this %s" % [BugBox.who(dv), str(dv.state), float(dv.hp), str(dv.vehicle == v)]
-	pushed = "driver %s | towed %s | pos (%.1f,%.1f) node (%.1f,%.1f) | " % [dtxt, str(v.towed_by != null), v.pos.x, v.pos.z, v.global_position.x, v.global_position.z] + pushed
+	var seat_txt = []
+	for i in range(v.seats.size()):
+		var c = v.seats[i]
+		seat_txt.append("-" if c == null else ("%s/%s" % [str(c.cls) if is_instance_valid(c) else "freed", str(c.task) if is_instance_valid(c) else ""]))
+	var dout = v.get_meta("drv_out", [])
+	if not dout.is_empty():
+		pushed += "driver taken out %d times, last %.1f s ago by: %s | " % [int(dout[1]), G.sim_time - float(dout[0]), str(dout[2])]
+	pushed = "steps %d, last trail look %.1f s ago | driver %s | seats %s | hull %.0f%% tyres %d tracks %s fix_by %s fix_cd %.0f | towed %s | pos (%.1f,%.1f) node (%.1f,%.1f) | " % [v.step_n, G.sim_time - float(v.get_meta("wtrail_t", -99.0)), dtxt, ",".join(seat_txt),
+		100.0 * v.hp / maxf(1.0, v.spec["hp"]), v.tyres, str(v.tracks_broken), "yes" if v.fix_by != null and is_instance_valid(v.fix_by) else "no",
+		maxf(0.0, float(v.get_meta("fix_cd", 0.0)) - G.sim_time), str(v.towed_by != null), v.pos.x, v.pos.z, v.global_position.x, v.global_position.z] + pushed
 	pushed += "ARC block %.1f pick %s brake %s | %s | " % [float(v.arc_block), str(v.arc_pick), str(v.brake_hard), str(v.get_meta("arc_dbg", "")).substr(0, 400)]
 	if v.has_meta("held_dbg"):
 		pushed += "HELD AT %s | " % str(v.get_meta("held_dbg"))

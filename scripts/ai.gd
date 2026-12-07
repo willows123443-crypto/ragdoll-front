@@ -198,8 +198,9 @@ static func squad_point(s) -> int:
 					qi = k
 				k += 1
 	if G.mode == "assault" and team == 1:
-		# defenders: most squads hold the point under attack, the rest the next one back
-		var f = Obj.front(0)
+		# defenders: most squads hold the flag they still have that's nearest the attackers, the rest the
+		# next one back
+		var f = Obj.def_front()
 		pick = f if qi % 3 != 2 or f >= n - 1 else f + 1
 	else:
 		# hold a point of ours that has enemies on it

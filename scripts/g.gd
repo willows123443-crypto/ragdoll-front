@@ -58,6 +58,12 @@ var reinforce = true
 var limit = 50
 var started = false
 var attract = false       # the little battle playing behind the title screen
+var night_op = false      # the night assault: dark at the start, first light at the deadline (see Main._cycle_step)
+var night_op_t0 = 0.0
+var time_over = ""        # this battle's time of day, over the one in the settings ("" = the settings')
+
+func tod() -> String:
+	return time_over if time_over != "" else settings["time"]
 var nav_mid = false       # the route grid shuts a cell by its middle on every map, not only in the Ministry (off: see --navtest)
 var builder = false       # battle builder: both armies being set out, holding still until Start
 var bal = {}              # counts of things that happen in a battle, for balance testing

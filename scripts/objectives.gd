@@ -68,6 +68,9 @@ static func reset() -> void:
 		src = _siege_points()
 	elif G.mode in ["destroy", "sabotage"]:
 		src = []
+	# (the night assault is after the first three flags only: the ridge, before first light)
+	if G.night_op and src.size() > 3:
+		src = src.slice(0, 3)
 	# no flags at all in modes that aren't about holding ground
 	if not uses_points():
 		src = []
@@ -112,6 +115,7 @@ static func reset() -> void:
 	siege_t = 480.0
 	sab_targets = []
 	mode_t = 0.0
+	night_said = {}
 	tickets = [G.limit, G.limit] if G.limit < 100000 else [200, 200]
 	bleed_t = 0.0
 	wave = 0
@@ -241,8 +245,9 @@ static func capturable(i: int, team: int) -> bool:
 		return true
 	var n = points.size()
 	if G.mode == "assault" and team == 1:
-		# defenders may retake a flag, but only before the attackers have dug in on it (see _step_two)
-		return not points[i].get("secured", false)
+		# defenders may retake a flag, but only before the attackers have dug in on it (see _step_two),
+		# and not in the first 40 s after it fell: the attackers get a moment to take it over
+		return not points[i].get("secured", false) and G.sim_time - float(points[i].get("taken_t", -999.0)) > GRACE_T
 	if team == 0:
 		return i == 0 or points[i - 1]["owner"] == 0
 	return i == n - 1 or points[i + 1]["owner"] == 1
@@ -331,7 +336,19 @@ static func _step_multi(dt: float) -> void:
 				G.main.on_point_changed(i, -1, k)
 		pt["prog"] = pt["amt"] * (1.0 if (pt["owner"] if pt["owner"] >= 0 else pt["ct"]) % 2 == 0 else -1.0)
 
+static var night_said = {}
 const SECURE_T = 60.0
+const GRACE_T = 40.0
+
+# an assault's defenders: the first flag they still hold. They fall back to it rather than go back for
+# one the attackers have taken (or half taken): with the "first flag the attackers don't own" as their
+# goal, a flag the defenders had started to win back pulled every defending squad back to it, and in
+# the valley the battle turned into ten minutes of counter-attacks on the second flag.
+static func def_front() -> int:
+	for i in range(points.size()):
+		if points[i]["owner"] == 1:
+			return i
+	return front(0)
 
 static func _step_two(dt: float) -> void:
 	for i in range(points.size()):
@@ -354,7 +371,8 @@ static func _step_two(dt: float) -> void:
 		if a > 0 and b == 0 and capturable(i, 0):
 			rate = 0.09 * mini(a, 4)
 		elif b > 0 and a == 0 and capturable(i, 1):
-			rate = -0.09 * mini(b, 4)
+			# (winning back a flag the attackers took goes at half speed)
+			rate = -0.09 * mini(b, 4) * (0.5 if G.mode == "assault" and pt["owner"] == 0 else 1.0)
 		elif a == 0 and b == 0 and pt["owner"] >= 0:
 			rate = 0.03 if pt["owner"] == 0 else -0.03     # an owned, empty point drifts back to its owner
 		pt["prog"] = clampf(pt["prog"] + rate * dt, -1.0, 1.0)
@@ -369,6 +387,8 @@ static func _step_two(dt: float) -> void:
 			var prev = pt["owner"]
 			pt["owner"] = owner
 			pt["held_t"] = 0.0
+			if owner == 0:
+				pt["taken_t"] = G.sim_time
 			G.main.on_point_changed(i, prev, owner)
 
 static func _score(dt: float) -> void:
@@ -415,7 +435,19 @@ static func _score(dt: float) -> void:
 				if pt["owner"] != 0:
 					all_taken = false
 			if all_taken:
+				if G.night_op:
+					G.ui.message("All three flags are ours, and it isn't light yet. The night assault has worked")
 				G.main.end_game(0)
+			elif G.night_op:
+				var left = G.main.NIGHT_OP_T - (G.sim_time - G.night_op_t0)
+				for mark in [300.0, 120.0, 60.0]:
+					if left < mark and not night_said.has(mark):
+						night_said[mark] = true
+						for t in range(2):
+							G.ui.radio(t, ("%d minutes to first light. Get those flags!" % int(mark / 60.0)) if t == 0 else ("%d minutes to first light. Hold on!" % int(mark / 60.0)))
+				if left <= 0.0:
+					G.ui.message("First light. The attackers are caught in the open: the night assault has failed")
+					G.main.end_game(1)
 		"laststand":
 			_waves(dt)
 		"breakthrough":
@@ -545,6 +577,9 @@ static func status_text() -> String:
 		"frontline":
 			return "tickets %d : %d" % [tickets[0], tickets[1]]
 		"assault":
+			if G.night_op:
+				var left = maxf(0.0, G.main.NIGHT_OP_T - (G.sim_time - G.night_op_t0))
+				return "attackers' tickets %d · first light in %d:%02d" % [tickets[0], int(left) / 60, int(left) % 60]
 			return "attackers' tickets %d" % tickets[0]
 		"laststand":
 			return "wave %d" % wave

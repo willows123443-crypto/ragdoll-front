@@ -274,6 +274,8 @@ func _ready() -> void:
 			_draw_test()
 		if a == "--nighttest":
 			_night_test()
+		if a == "--edtest":
+			_ed_test()
 		if a.begins_with("--weather="):
 			G.settings["weather"] = a.substr(10)
 		if a.begins_with("--polishshot="):
@@ -403,6 +405,10 @@ func _build_environment() -> void:
 	add_child(sun)
 	apply_time()
 
+const NIGHT_OP_T = 720.0      # the night assault: twelve minutes to first light
+const NIGHT_OP_C0 = 0.76
+const NIGHT_OP_C1 = 1.115
+
 # day, dusk or night: sky, light and how far soldiers can see
 var clock = 0.25          # 0.25 = midday ... 0.6 = dusk ... 0.8 = night ... 1.25 = midday again
 var clock_t = 0.0
@@ -410,10 +416,16 @@ var clock_t = 0.0
 var was_night = false
 
 func _cycle_step(dt: float) -> void:
-	var tm = G.settings["time"]
+	var tm = G.tod()
 	if tm != "cycle" and tm != "dawn":
 		return
-	if tm == "dawn":
+	if G.night_op:
+		# the night assault: dark when it starts, the first grey of dawn at the deadline
+		clock = NIGHT_OP_C0 + (NIGHT_OP_C1 - NIGHT_OP_C0) * clampf((G.sim_time - G.night_op_t0) / NIGHT_OP_T, 0.0, 1.0)
+		tm = "night_op"
+	if tm == "night_op":
+		pass
+	elif tm == "dawn":
 		# one long day: first light to full dark over about eighteen minutes, then it stays night
 		if clock < 0.8:
 			clock = minf(0.8, clock + dt * 0.72 / 1500.0)     # first light to dark in about twenty-five minutes
@@ -440,7 +452,7 @@ func hour_text() -> String:
 	return "%02d:%02d" % [int(h), int(fposmod(h, 1.0) * 60.0)]
 
 func apply_time() -> void:
-	var t = G.settings["time"]
+	var t = G.tod()
 	if t == "cycle" or t == "dawn":
 		_blend_time(fposmod(clock, 1.0))
 		return
@@ -524,7 +536,8 @@ func _storm_tint() -> void:
 	G.view_range *= 0.72
 
 func is_night() -> bool:
-	return G.settings["time"] == "night" or ((G.settings["time"] == "cycle" or G.settings["time"] == "dawn") and G.view_range < 80.0)
+	var tm = G.tod()
+	return tm == "night" or ((tm == "cycle" or tm == "dawn") and G.view_range < 80.0)
 
 # the cycle mixes the three looks: day (0.25), dusk (0.55), night (0.75), dawn back to day
 func _blend_time(c: float) -> void:
@@ -662,6 +675,10 @@ func start_game(o: Dictionary) -> void:
 	G.attract = false
 	G.bal = {}
 	G.win_team = -2
+	G.night_op = o.get("night_op", false) and o.get("mode", "") == "assault"
+	G.time_over = "cycle" if G.night_op else ""
+	if G.night_op:
+		clock = NIGHT_OP_C0
 	# the battle builder: an empty sandbox where both sides are set out by hand
 	var bld = G.ui.builder_next
 	G.ui.builder_next = false
@@ -709,7 +726,7 @@ func start_game(o: Dictionary) -> void:
 		G.settings["time"] = "night"
 		apply_time()
 		G.settings["time"] = keep_t
-	if G.settings["time"] == "dawn":
+	if G.tod() == "dawn":
 		clock = 0.08
 		apply_time()
 	was_night = is_night()
@@ -766,8 +783,12 @@ func start_game(o: Dictionary) -> void:
 		elif not (G.mode == "escort" and t == 0) and o.get("armies", true) and not (Campaign.active and t == 0) and not o.get("armies_veh", false):
 			_starting_vehicles(t)
 	Modes.setup()
+	if G.night_op:
+		G.night_op_t0 = G.sim_time
+		apply_time()
+		G.ui.message("Night assault: take all three flags before first light, in %d minutes. Engineers cut the wire, leaders put up flares; watch for Bravo's searchlights" % int(NIGHT_OP_T / 60.0))
 	# (an assault in the dark: one more searchlight for the defenders, just behind their first flag)
-	if G.mode == "assault" and G.settings["time"] in ["night", "dawn", "cycle"] and G.armor != "none" and Obj.points.size() > 1 \
+	if G.mode == "assault" and G.tod() in ["night", "dawn", "cycle"] and G.armor != "none" and Obj.points.size() > 1 \
 			and not Faction.militia(1) and not Campaign.active:
 		var fp: Vector3 = Obj.points[0]["p"]
 		var tw = G.flat(G.world.spawn[0] - fp).normalized()
@@ -902,7 +923,7 @@ func _starting_vehicles(t: int) -> void:
 			var np = _free_spot(home + fwd * minf(40.0, G.dist2d(home, enemy) * 0.3) + side * k * 14.0)
 			spawn_vehicle("nest", t, np, yaw)
 	# a battle that is or will be fought in the dark: a searchlight behind the nests
-	if G.settings["time"] in ["night", "dawn", "cycle"] and not Faction.militia(t):
+	if G.tod() in ["night", "dawn", "cycle"] and not Faction.militia(t):
 		spawn_vehicle("searchlight", t, _free_spot(home + fwd * minf(28.0, G.dist2d(home, enemy) * 0.2) + side * 4.0), yaw)
 
 func _free_spot(p: Vector3) -> Vector3:
@@ -3642,6 +3663,67 @@ func _night_test() -> void:
 			get_viewport().get_texture().get_image().save_png(pic + "/night_above.png")
 			get_tree().paused = false
 	print("NIGHTTEST RESULT: %d s | searchlight samples with someone in the beam: Alpha %d, Bravo %d | men lit per sample %.1f " % [int(G.sim_time - t0), caught[0], caught[1], float(lit_n) / maxf(1.0, samples)])
+	get_tree().quit()
+
+# --edtest [--pic=DIR]: the map editor from start to finish, as a player would use it: a new map, houses,
+# a two-storey, walls, sandbags, trees, a road, a trench, the two spawns and three control points; save
+# it, open it again, then play a capture battle on it for a minute and check both sides are fighting
+func _ed_test() -> void:
+	await _wait(0.5)
+	G.settings["ai_side"] = true
+	G.settings["time"] = "day"
+	var e0 = BugBox.script_err_n
+	var E = G.editor
+	E.new_map(Vector2(220, 160))
+	await _wait(0.5)
+	var place = func(t: String, p: Vector3):
+		E.tool = t
+		E._click(p)
+	for p in [Vector3(-20, 0, 20), Vector3(10, 0, -25), Vector3(30, 0, 18)]:
+		place.call("house", p)
+	place.call("tower", Vector3(0, 0, 0))
+	for p in [Vector3(-40, 0, -10), Vector3(40, 0, 10)]:
+		place.call("wall", p)
+	for k in range(6):
+		place.call("sandbags", Vector3(-15 + k * 6, 0, 8))
+		place.call("tree", Vector3(-60 + k * 9, 0, 45))
+	E.tool = "road"
+	E._drag_done(Vector3(-90, 0, -3), Vector3(90, 0, 3))
+	E.tool = "trench"
+	E._drag_done(Vector3(-30, 0, -40), Vector3(-30, 0, -20))
+	E.tool = "spawnA"
+	E._click(Vector3(-85, 0, 0))
+	E.tool = "spawnB"
+	E._click(Vector3(85, 0, 0))
+	E.data["points"] = []
+	E.tool = "point"
+	for p in [Vector3(-30, 0, 0), Vector3(0, 0, 25), Vector3(30, 0, -10)]:
+		E._click(p)
+	var n_items = E.data["items"].size()
+	E.name_edit.text = "edtest"
+	E.save()
+	var saved = E.list_maps().has("edtest")
+	E.open_saved("edtest")
+	await _wait(0.5)
+	var reopened = E.data["items"].size()
+	if _arg("pic", "") != "":
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(_arg("pic", "") + "/editor.png")
+	E.mode_opt.selected = 2      # capture
+	E.play()
+	await _wait(60.0)
+	var alive = [G.alive_count(0), G.alive_count(1)]
+	var kills = Stats.teams.map(func(x): return int(x.get("kills", 0)))
+	print("EDTEST map made with %d items (%d after saving and opening it again), saved %s | battle on it: map %s, mode %s, started %s, %d flags, alive %d v %d, kills %s | script errors %d" % [
+		n_items, reopened, str(saved), G.map_id, G.mode, str(G.started), Obj.points.size(), alive[0], alive[1], str(kills), BugBox.script_err_n - e0])
+	var ok = saved and reopened == n_items and G.map_id == "custom" and G.started and Obj.points.size() == 3 and alive[0] > 0 and alive[1] > 0 and BugBox.script_err_n == e0
+	if _arg("pic", "") != "":
+		G.pc.set_rts(true)
+		await _wait(1.5)
+		get_viewport().get_texture().get_image().save_png(_arg("pic", "") + "/edbattle.png")
+	print("EDTEST RESULT: %s" % ("PASS" if ok else "FAIL"))
+	DirAccess.remove_absolute("user://maps/edtest.map")
 	get_tree().quit()
 
 # --drawtest --map=: what the picture costs to draw in a commander battle: how many separate draws a
@@ -11317,6 +11399,7 @@ func _end_test() -> void:
 	var L = [
 		{"map": "field", "mode": "capture", "limit": 100}, {"map": "town", "mode": "capture", "limit": 100}, {"map": "factory", "mode": "capture", "limit": 100},
 		{"map": "valley", "mode": "assault", "limit": 50}, {"map": "beach", "mode": "assault", "limit": 50},
+		{"map": "valley", "mode": "assault", "limit": 50, "night": true},
 		{"map": "river", "mode": "frontline", "limit": 50}, {"map": "front", "mode": "frontline", "limit": 50},
 		{"map": "trenches", "mode": "breakthrough", "limit": 50}, {"map": "pass", "mode": "breakthrough", "limit": 50},
 		{"map": "forest", "mode": "general", "limit": 999999}, {"map": "city", "mode": "destroy", "limit": 999999},
@@ -11324,7 +11407,7 @@ func _end_test() -> void:
 		{"map": "town", "mode": "horde", "limit": 999999, "wipe": 0}, {"map": "town", "mode": "hive", "hive": "attack", "wipe": 0}, {"map": "office", "mode": "hive", "hive": "defend", "wipe": 1}]
 	var fails = []
 	for b in L:
-		var name = "%s %s%s" % [b["map"], b["mode"], (" " + b["hive"]) if b.has("hive") else ""]
+		var name = "%s%s %s%s" % [b["map"], " night" if b.get("night", false) else "", b["mode"], (" " + b["hive"]) if b.has("hive") else ""]
 		if only != "" and not name.contains(only):
 			continue
 		seed(int(_arg("seed", "77")))
@@ -11335,7 +11418,7 @@ func _end_test() -> void:
 		else:
 			if b["mode"] == "horde":
 				G.settings["horde_diff"] = 1
-			start_game({"map": b["map"], "mode": b["mode"], "size": 12, "limit": b["limit"], "reinforce": true, "reinf_mode": "truck", "armor": "light", "teams": 2})
+			start_game({"map": b["map"], "mode": b["mode"], "size": 12, "limit": b["limit"], "reinforce": true, "reinf_mode": "truck", "armor": "light", "teams": 2, "night_op": b.get("night", false)})
 		await _wait(2.0)
 		var t = 0.0
 		var wiped = false

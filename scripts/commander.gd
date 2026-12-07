@@ -301,7 +301,10 @@ static func _spread_over_points(team: int, qs: Array, home: Vector3) -> void:
 		else:
 			v = 0.0
 		if G.mode == "assault" and team == 1 and pt["owner"] == 1:
-			v = 2.6 if i == Obj.front(0) else 1.0
+			v = 2.6 if i == Obj.def_front() else 1.0
+		# (no going back for a flag that's lost or half lost: fall back to the next one; see Obj.def_front)
+		if G.mode == "assault" and team == 1 and pt["owner"] != 1 and i < Obj.def_front():
+			v = 0.0
 		# (a secured flag can't be lost: nobody needs to stay and hold it)
 		if G.mode == "assault" and team == 0 and pt.get("secured", false):
 			v = 0.0

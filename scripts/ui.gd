@@ -2360,6 +2360,14 @@ func _tip_tick(dt: float) -> void:
 		title_tip.text = "TIP  ·  " + TITLE_TIPS[tip_i]
 
 # a menu entry: a title and a line under it, with a coloured bar down the left edge that lights up on hover
+# the night assault: Alpha attacks the valley's first three flags in the dark, against wire, MG nests and
+# searchlights, and has to take them all before first light (see Main._cycle_step and Obj)
+func night_assault() -> void:
+	G.main.stop_attract()
+	Campaign.active = false
+	G.main.start_game({"map": "valley", "mode": "assault", "size": 12, "limit": G.default_limit("assault"), "reinforce": true,
+		"reinf_mode": "truck", "armor": "light", "teams": 2, "night_op": true})
+
 func _title_button(text: String, sub: String, cb: Callable, big: bool = false) -> void:
 	var b = Button.new()
 	b.focus_mode = Control.FOCUS_NONE
@@ -2395,6 +2403,9 @@ func _title_button(text: String, sub: String, cb: Callable, big: bool = false) -
 	lv.add_child(tl)
 	if sub != "":
 		var sl = _label(sub, 13 if big else 12, Color(0.22, 0.18, 0.1) if big else Color(0.66, 0.68, 0.65))
+		# (a line too long for the button ends in "…" instead of running out past its edge)
+		sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		sl.clip_text = true
 		if big:
 			sl.add_theme_constant_override("outline_size", 0)
 		lv.add_child(sl)
@@ -2466,6 +2477,7 @@ func _fill_title() -> void:
 			_title_button("First battle", "a guided fight: learn to command in five minutes", lesson)
 		_title_button("Commander", "fight a battle from above, RTS style", func(): _quick("commander"))
 		_title_button("Campaign", "three wars to choose from, one battle at a time", func(): _show_campaign())
+		_title_button("Night assault", "three flags in the dark, before first light", func(): night_assault())
 		var hb = maxi(Modes.horde_best("town"), Modes.horde_best("office"))
 		_title_button("Zombie horde", "hold the town or the Ministry against the waves" + ((" · best: wave %d" % hb) if hb > 0 else ""), func(): _show_horde())
 		_title_button("Play the horde", "you are the dead: take a town, or defend the hive", func(): _show_hive())
@@ -3076,7 +3088,7 @@ func update_hud(dt: float) -> void:
 	lbl_sb.get_parent().visible = counts
 	var t = int(G.game_time)
 	lbl_clock.text = "%02d:%02d" % [t / 60, t % 60]
-	if G.settings["time"] == "dawn" or G.settings["time"] == "cycle":
+	if G.tod() == "dawn" or G.tod() == "cycle":
 		lbl_clock.text += "  ·  " + G.main.hour_text()
 	if get_tree().paused:
 		lbl_mode.text = "paused"

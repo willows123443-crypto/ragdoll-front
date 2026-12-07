@@ -667,8 +667,15 @@ func step(dt: float) -> void:
 			# a lot of vehicles about, and nobody can tell
 			if G.builder:
 				_drive_cache = [0.0, 0.0]
-			elif _drive_cache.is_empty() or (Engine.get_physics_frames() + get_instance_id()) % 2 == 0:
-				_drive_cache = _ai_drive(dt * (1.0 if _drive_cache.is_empty() else 2.0))
+			else:
+				# (on alternate calls, kept by the vehicle itself, and never left more than a quarter of a
+				# second: it used to go by the parity of the physics frame, and a stuck jeep's driver was
+				# found not to have thought at all for its last eight seconds, sitting at no throttle)
+				_drive_flip = not _drive_flip
+				if _drive_cache.is_empty() or _drive_flip or G.sim_time - _drive_t > 0.25:
+					_drive_t = G.sim_time
+					drive_n += 1
+					_drive_cache = _ai_drive(dt * (1.0 if _drive_cache.is_empty() else 2.0))
 			thr = _drive_cache[0]
 			steer = _drive_cache[1]
 	_trail_tick()
@@ -677,8 +684,11 @@ func step(dt: float) -> void:
 		set_meta("wtrail_t", G.sim_time)
 		var wt: Array = get_meta("wtrail", [])
 		# (zr: the line in _ai_drive that last stopped it, for a stuck report that shows "drive" at no throttle)
-		wt.append([Vector3(pos.x, rad_to_deg(wrapf(yaw, -PI, PI)), pos.z), why if zr == 0 else "%s@%d" % [why, zr], thr, steer, speed])
+		var dd = driver()
+		var dtag = "" if dd != null and is_instance_valid(dd) and dd.state == "riding" else ("/nodriver" if dd == null or not is_instance_valid(dd) else "/drv:" + str(dd.state))
+		wt.append([Vector3(pos.x, rad_to_deg(wrapf(yaw, -PI, PI)), pos.z), (why if zr == 0 else "%s@%d" % [why, zr]) + "#%d%s" % [drive_n, dtag], thr, steer, speed])
 		zr = 0
+		drive_n = 0
 		# (held at a standstill while it means to drive: what the driver saw, for the watchdog)
 		if why == "drive" and thr == 0.0 and absf(speed) < 0.3 and StuckLog.dump:
 			set_meta("held_dbg", "%.0f s: block %.1f q_wait %.1f | %s" % [G.sim_time, arc_block, float(get_meta("q_wait", 0.0)), str(get_meta("arc_dbg", "")).substr(0, 600)])
@@ -3067,6 +3077,9 @@ func _arc_drive(aim: Vector3, final: Vector3, dt: float) -> Array:
 
 var arc_bumps: Array = []     # [where, radius, until]
 var zr = 0                    # (for the watchdog: which early stop in _ai_drive it last took)
+var drive_n = 0               # (for the watchdog: how many times the driver thought since the last trail sample)
+var _drive_flip = false
+var _drive_t = -9.0
 var odo = 0.0                 # ground covered (a wide turn that comes back on itself isn't being stuck)
 var odo_p = 0.0
 var bump_t = 0.0

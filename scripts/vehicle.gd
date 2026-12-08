@@ -1425,12 +1425,19 @@ func _crew_tick(dt: float) -> void:
 	for i in range(seats.size()):
 		var s = seats[i]
 		if s != null and (not is_instance_valid(s) or s.vehicle != self):
+			if i == 0:
+				# (for the watchdog: a driver dropped here, not by dismount - and why)
+				var sv = s.vehicle if is_instance_valid(s) else null
+				set_meta("drv_clean", [G.sim_time, int(get_meta("drv_clean", [0, 0])[1]) + 1, "freed" if not is_instance_valid(s) else "%s state %s seat %d, his vehicle %s" % [BugBox.who(s), str(s.state), s.seat, "none" if sv == null else ("%s #%d" % [str(sv.kind), sv.get_instance_id() % 100000])]])
 			seats[i] = null
 	# empty driver or gunner seats: a nearby friendly soldier with nothing better to do climbs in
 	crew_t -= dt
 	if crew_t > 0.0 or burning or bailed or (mission != null and not mission.get("type", "") in ["escort", "ferry"]):
 		return
-	crew_t = 3.0 if mission == null else 1.5
+	# (quicker, and from further away, when it's the wheel that's empty: a jeep whose driver had been shot sat
+	# 15-25 s waiting for someone to wander within 30 m)
+	var no_drv = not spec.get("static", false) and seats.size() > 0 and seats[0] == null and spec["seats"][0]["role"] == "driver"
+	crew_t = 1.5 if mission != null or no_drv else 3.0
 	# An attacker's gun pit left far behind the fighting (the defenders' own nests and mortars at a flag
 	# that has fallen): nobody sits in it waiting for an enemy that has gone. In the valley assault the
 	# men who took flag A sat in its three emplacements for the rest of the battle, 130-260 m from the
@@ -1462,7 +1469,7 @@ func _crew_tick(dt: float) -> void:
 		if moved:
 			continue
 		var best = null
-		var bd = 30.0
+		var bd = 50.0 if role == "driver" else 30.0
 		for s in G.soldiers:
 			if s.team == team and s.state == "alive" and not s.is_player and s.vehicle == null and s.task != "board" and s.task != "fixwheel" and not s.broken and s.vis_t == null and G.sim_time > s.no_board_t and s.order == null:
 				var dd = G.dist2d(s.pos, pos)

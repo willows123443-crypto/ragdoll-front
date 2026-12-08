@@ -11198,8 +11198,9 @@ func _matrix_test() -> void:
 			odd.append("the objective never moved (%s)" % st1)
 		if cost_n > 0 and cost / cost_n > 25.0:
 			odd.append("slow: %.1f ms a step" % (cost / cost_n))
-		print("MATRIX %2d %-26s %3.0f s in %3.0f s | %s | objective '%s' -> '%s' | %.1f ms a step | idle %d/%d | watchdogs: %s%s" % [i, name, t, (Time.get_ticks_msec() - t0) / 1000.0,
-			"; ".join(fight), st0, st1, cost / maxi(cost_n, 1), idle_n, idle_of, Watch.summary(), " | OVER, winner %d" % G.win_team if G.over else ""])
+		print("MATRIX %2d %-26s %3.0f s in %3.0f s | %s | objective '%s' -> '%s' | %.1f ms a step | idle %d/%d | physics %d active, %d pairs, %d islands | watchdogs: %s%s" % [i, name, t, (Time.get_ticks_msec() - t0) / 1000.0,
+			"; ".join(fight), st0, st1, cost / maxi(cost_n, 1), idle_n, idle_of, PhysicsServer3D.get_process_info(PhysicsServer3D.INFO_ACTIVE_OBJECTS),
+			PhysicsServer3D.get_process_info(PhysicsServer3D.INFO_COLLISION_PAIRS), PhysicsServer3D.get_process_info(PhysicsServer3D.INFO_ISLAND_COUNT), Watch.summary(), " | OVER, winner %d" % G.win_team if G.over else ""])
 		for kx in Watch.examples:
 			for ex in Watch.examples[kx].slice(0, 3):
 				print("     %s: %s" % [kx, str(ex).substr(0, 1800)])

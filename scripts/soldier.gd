@@ -4166,6 +4166,8 @@ func mount(v, i: int) -> bool:
 	vehicle = v
 	seat = i
 	v.seats[i] = self
+	if i == 0:
+		v.set_meta("drv_in", int(v.get_meta("drv_in", 0)) + 1)
 	lod_wake()
 	v.open_door(i)
 	state = "riding"

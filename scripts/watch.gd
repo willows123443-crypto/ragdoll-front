@@ -290,6 +290,13 @@ static func step(dt: float) -> void:
 			_vtrack[vid] = [vp, now, 0, 0]
 			vt = _vtrack[vid]
 		var drv = v.driver()
+		# (nobody at the wheel - the driver shot dead, a new one on his way over - isn't stuck: the clock starts
+		# when someone is driving it. Before, the time it stood empty counted, because "why" still said "drive"
+		# from before the driver died, and every jeep reported stuck had lost its driver to a bullet 20-30 s
+		# earlier, the new driver had just climbed in, and the report fired the moment he sat down.)
+		if drv == null or not is_instance_valid(drv):
+			_vtrack[vid] = [vp, now, 0, 0]
+			vt = _vtrack[vid]
 		# (only when it's trying to drive: parked in its bay, waiting for the infantry before a built-up street,
 		# holding at its stand-off, unloading - those set why to "w1".."w12" or "convoy" and are meant)
 		var going = str(v.why) == "drive" and not v.path.is_empty() and G.dist2d(v.goal, vp) > 6.0 and G.sim_time >= float(v.get_meta("inf_wait", 0.0))
@@ -355,6 +362,10 @@ static func _veh_why(v) -> String:
 	for i in range(v.seats.size()):
 		var c = v.seats[i]
 		seat_txt.append("-" if c == null else ("%s/%s" % [str(c.cls) if is_instance_valid(c) else "freed", str(c.task) if is_instance_valid(c) else ""]))
+	var dcl = v.get_meta("drv_clean", [])
+	if not dcl.is_empty():
+		pushed += "driver dropped from the seat list %d times, last %.1f s ago: %s | " % [int(dcl[1]), G.sim_time - float(dcl[0]), str(dcl[2])]
+	pushed += "drivers climbed in %d times (this jeep #%d) | " % [int(v.get_meta("drv_in", 0)), v.get_instance_id() % 100000]
 	var dout = v.get_meta("drv_out", [])
 	if not dout.is_empty():
 		pushed += "driver taken out %d times, last %.1f s ago by: %s | " % [int(dout[1]), G.sim_time - float(dout[0]), str(dout[2])]

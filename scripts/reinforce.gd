@@ -7,6 +7,7 @@ static var timers: Array = []
 static var planes: Array = []
 
 static func reset() -> void:
+	last_said = false
 	timers = []
 	for t in range(G.team_count()):
 		timers.append(0.0)
@@ -33,6 +34,11 @@ static func step(dt: float) -> void:
 		if G.mode == "laststand" or (G.mode == "horde" and t == 1) or (G.mode == "commander" and t == 0 and not G.ai_runs(0)):
 			continue          # waves are handled by the game mode (an AI-run Alpha gets them like any AI side)
 		# men crewing guns and vehicles don't count toward the infantry strength
+		# An assault's defenders down to their last flag get nobody more: it's a last stand. (In the valley
+		# the attack reached the fifth flag and sat in front of it for ten minutes while the men lost there
+		# kept being replaced; it couldn't end.)
+		if G.mode == "assault" and t == 1 and not G.night_op and _last_stand():
+			continue
 		var missing = G.size_of(t) - foot_count(t)
 		if not Campaign.reinforce_ok(t):
 			continue
@@ -427,3 +433,16 @@ static func _plane_mesh(t: int) -> Node3D:
 	holder.add_child(n)
 	G.main.add_child(holder)
 	return holder
+
+static var last_said = false
+
+static func _last_stand() -> bool:
+	var held = 0
+	for pt in Obj.points:
+		if pt["owner"] == 1:
+			held += 1
+	var on = Obj.points.size() > 1 and held == 1 and Obj.points[Obj.points.size() - 1]["owner"] == 1
+	if on and not last_said:
+		last_said = true
+		G.ui.message("Bravo is down to its last position: no more men are coming to it")
+	return on

@@ -307,7 +307,16 @@ func size_of(t: int) -> int:
 	# flags, behind wire and MG nests. With the same numbers on both sides the valley sat at its second
 	# flag for most of fourteen minutes, the attackers killing more than they lost and never getting ahead.
 	if mode == "assault" and t == 1:
-		return maxi(4, int(round(team_size * 0.8)))
+		# and fewer still as the flags fall: they're being pushed back on their last positions, with less
+		# coming up to them (from four in five with every flag down to about half with only the last one).
+		# In the valley the attack used to reach the fifth flag and run out of time there, with plenty of
+		# men and tickets left, while Bravo was still at full strength behind it.
+		var held = 0
+		for pt in Obj.points:
+			if pt["owner"] == 1:
+				held += 1
+		var frac = 1.0 if Obj.points.is_empty() else 0.6 + 0.4 * float(held) / float(Obj.points.size())
+		return maxi(4, int(round(team_size * 0.8 * frac)))
 	return team_size
 
 func team_count() -> int:

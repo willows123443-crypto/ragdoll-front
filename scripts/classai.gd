@@ -443,6 +443,29 @@ static func _radio(s) -> void:
 
 # where enemies bunch up, as far as the team knows, and nowhere near friends
 static func artillery_target(team: int, from: Vector3, min_d: float):
+	# Destroy their base: six minutes in, everyone knows where the enemy HQ is, and the guns turn on it
+	# more often than not. Two AI sides of equal strength met in the middle of the city and fought there
+	# for fifteen minutes and 190 dead without either HQ taking a scratch; the shells now wear an HQ down
+	# while the infantry fight it out, so the battle comes to an end.
+	if G.mode == "destroy" and Obj.mode_t > 360.0 and randf() < 0.6:
+		var bh = null
+		var bd = 1e9
+		for t2 in range(G.team_count()):
+			if t2 == team:
+				continue
+			var eh = Build.hq(t2)
+			if eh == null or not Build.alive(eh) or G.dist2d(eh["p"], from) < min_d:
+				continue
+			var mine_near = false
+			for f in G.soldiers:
+				if f.team == team and f.state != "dead" and G.dist2d(f.pos, eh["p"]) < 22.0:
+					mine_near = true
+					break
+			if not mine_near and G.dist2d(eh["p"], from) < bd:
+				bd = G.dist2d(eh["p"], from)
+				bh = eh["p"]
+		if bh != null:
+			return bh
 	var best = null
 	var bn = 2
 	for o in G.soldiers:

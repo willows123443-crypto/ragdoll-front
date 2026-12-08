@@ -618,6 +618,31 @@ static func _step_for_shot(s, point: Vector3, dir: Vector3) -> void:
 		s.set_meta("noshot_t", G.sim_time + 9.0)
 		s.decide_t = 0.0
 
+# A friend in his line of fire: the nearest spot a step or two to the side (or back) where he can walk to,
+# still sees the target, and has nobody of his own in the way. The old side-step was a coin toss for
+# which side, never looked at whether the new spot was any better, and wasn't tried at all by a man in
+# cover - so in a crowded room men stood behind each other for half a minute at a time: of the men
+# against the dead in the office who could see one of them and hadn't fired in 30 s, two in three had
+# a friend in the way.
+static func _step_past_friend(s, point: Vector3, dir: Vector3, ff) -> bool:
+	var side = Vector3(-dir.z, 0, dir.x)
+	# (away from the friend first)
+	var away = -1.0 if ff is Node3D and side.dot(ff.global_position - s.pos) > 0.0 else 1.0
+	var mh: float = s.muzzle.y - s.pos.y
+	for off in [side * 1.5 * away, side * 2.5 * away, side * -1.5 * away, side * -2.5 * away, side * 2.0 * away - dir * 1.5, side * -2.0 * away - dir * 1.5, side * 3.5 * away, side * -3.5 * away]:
+		var q: Vector3 = s.pos + off
+		var from: Vector3 = q + Vector3(0, mh, 0)
+		if not G.ray(s.pos + Vector3(0, 0.9, 0), q + Vector3(0, 0.9, 0), G.L_WORLD).is_empty():
+			continue
+		if not G.ray(from, point, G.L_WORLD).is_empty():
+			continue
+		var d2 = point - from
+		if friendly_in_line(s, from, d2.normalized(), d2.length()) != null:
+			continue
+		go_to(s, q, 3.0)
+		return true
+	return false
+
 # Told to hold fire (1) or lying in ambush (2): no shooting until he's shot at, or the enemy is close.
 # An ambush is sprung for the whole squad by the first man who fires, and then it's over.
 static func _held(s, point: Vector3) -> bool:
@@ -2756,8 +2781,10 @@ static func aim_and_fire(s) -> void:
 		if s.reload_t <= 0.0:
 			s.finish_reload()
 	s.fire_cd -= G.DT
+	s.nf_t = G.sim_time
 	if s.swim or s.dragging != null or (s.task == "medic" and s.patient != null and is_instance_valid(s.patient) and G.dist2d(s.patient.pos, s.pos) < 1.3):
 		s.burst = 0
+		s.nf_why = "hands busy"
 		return
 	# hands full with a job (building, mending, sweeping): no shooting. An enemy close enough to matter
 	# makes him drop the job and fight
@@ -2766,6 +2793,7 @@ static func aim_and_fire(s) -> void:
 			s.task = null
 		else:
 			s.burst = 0
+			s.nf_why = "busy with a job"
 			return
 	var tgt = null
 	if s.vis_t != null and is_instance_valid(s.vis_t) and s.vis_t.state != "dead" and s.task != "medic":
@@ -2825,9 +2853,11 @@ static func aim_and_fire(s) -> void:
 	# enemy forty metres away in plain view with a slung rifle. Close in, seen or shot at, a scout fights
 	if tgt != null and s.has_meta("scout") and G.dist2d(tgt.pos, s.pos) > 42.0 and s.supp < 0.3 and s.hurt_t <= 0.0 and tgt.vis_t != s:
 		tgt = null
+		s.nf_why = "scout lying low"
 	if tgt != null and ambush_hold(s, tgt):
 		tgt = null
 		s.want_peek = false
+		s.nf_why = "ambush: holding fire"
 	var veh_t = s.vis_veh
 	if veh_t != null and (not is_instance_valid(veh_t) or veh_t.dead or not (W["rocket"] or W["ap"]) or s.task == "medic"):
 		veh_t = null
@@ -2858,11 +2888,16 @@ static func aim_and_fire(s) -> void:
 		var at = atan2(point.x - s.pos.x, point.z - s.pos.z)
 		if absf(G.wrap_a(at - mv)) > 1.2:
 			point = null
+			s.nf_why = "walking away from the enemy"
 	if point != null:
 		s.ready_ = true
 		var err = aim_at(s, point, 5.5)
 		s.want_peek = s.in_cover and (s.burst > 0 or s.burst_cd < 0.35) and s.reload_t <= 0.0
+		var nfw = "reloading" if s.reload_t > 0.0 else ("turning to aim" if err >= 0.12 else ("not exposed (in cover)" if not exposed_for_shot(s) else ""))
+		if nfw != "":
+			s.nf_why = nfw
 		if s.reload_t <= 0.0 and err < 0.15 and s.gun_blocked and tgt != null:
+			s.nf_why = "gun in the wall"
 			# the barrel's in the wall (leaning into it, a doorframe, a window jamb): no use standing
 			# there aiming at plaster. Step back from it, or give up this bit of cover for another
 			s.block_t += G.DT
@@ -2880,6 +2915,7 @@ static func aim_and_fire(s) -> void:
 			if s.burst > 0 and (_held(s, point) or (s.W["rocket"] and not s.is_player and s.has_meta("launcher") and tgt != null and tgt.vehicle == null)):
 				# (no rockets at a man on foot: that's what the carbine is for)
 				s.burst = 0
+				s.nf_why = "held (no rocket at a man)" if not _held(s, point) else "held"
 			elif s.burst > 0:
 				if s.fire_cd <= 0.0:
 					var dist = s.pos.distance_to(point)
@@ -2896,6 +2932,7 @@ static func aim_and_fire(s) -> void:
 					if clear:
 						ff = friendly_in_line(s, s.muzzle, dir, L)
 					if not clear:
+						s.nf_why = "barrel blocked"
 						s.block_t += 0.15
 						s.fire_cd = 0.15
 						s.force_peek = true
@@ -2912,13 +2949,27 @@ static func aim_and_fire(s) -> void:
 							release_cover(s)
 							s.decide_t = 0.0
 					elif ff != null:
+						s.nf_why = "friend in the line of fire"
 						s.ff_t += 0.15
 						s.fire_cd = 0.15
-						if s.ff_t > 1.2 and s.move_target == null and not s.in_cover:
+						if s.ff_t > 1.2 and s.move_target == null and not s.in_cover and not s.is_player:
 							s.ff_t = 0.0
-							go_to(s, s.pos + Vector3(-dir.z, 0, dir.x) * (1.6 if randf() < 0.5 else -1.6), 3.0)
+							if not _step_past_friend(s, point, dir, ff):
+								go_to(s, s.pos + Vector3(-dir.z, 0, dir.x) * (1.6 if randf() < 0.5 else -1.6), 3.0)
+						elif s.ff_t > 3.0 and s.in_cover and s.move_target == null and not s.is_player:
+							# (in cover with a friend in front of it for three seconds: a spot of his own, cover or no)
+							s.ff_t = 0.0
+							var cp0 = s.cover
+							var sp = s.pos
+							if _step_past_friend(s, point, dir, ff):
+								if cp0 != null:
+									cp0.ban = G.sim_time + 10.0
+								release_cover(s)
+								go_to(s, s.move_target if s.move_target != null else sp, 3.0)
 					else:
 						s.block_t = maxf(0.0, s.block_t - 0.1)
+						s.ff_t = maxf(0.0, s.ff_t - 0.1)
+						s.nf_why = "fired"
 						var moving = s.vel.length() > 0.6
 						# A man on the move with an enemy in plain view and in range stops for a moment to
 						# shoot properly instead of firing as he walks (more than half the AI's shots were
@@ -2958,6 +3009,7 @@ static func aim_and_fire(s) -> void:
 			elif s.fire_cd <= 0.0:
 				s.burst_cd -= G.DT
 				if s.burst_cd <= 0.0:
+					s.nf_why = "between bursts (chose none)"
 					var far = W["id"] != "sniper" and s.pos.distance_to(point) > W["range"][1] * 1.4
 					if W["rocket"] and tgt == null and veh_t == null and s.task != "raze":
 						s.burst = 0
@@ -2975,6 +3027,8 @@ static func aim_and_fire(s) -> void:
 						s.burst = 0
 					s.burst_cd = (randf_range(0.35, 1.1) if W["auto"] else randf_range(0.2, 0.6)) * (1.0 + s.supp) * (3.0 if far else 1.0)
 	else:
+		if s.nf_why in ["", "fired", "turning to aim", "reloading", "not exposed (in cover)", "barrel blocked", "friend in the line of fire", "gun in the wall", "between bursts (chose none)"] or s.nf_why.begins_with("held"):
+			s.nf_why = "no target in sight" if tgt == null else "no aim point"
 		s.burst = 0
 		s.want_peek = false
 		s.force_peek = false
@@ -3378,6 +3432,20 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 			var te = ve.dot(dir)
 			if te > 2.0 and te < L - 1.5 and (ve - dir * te).length() < 0.9:
 				early.append(e.chest())
+	# (a rocket doesn't go exactly where it's pointed - the launcher's spread, his nerves, a step as he
+	# fires - and one that strays clips the corner or the wall beside the line and goes off there: of the
+	# men killed by their own side in two full runs of the test battles, rockets killed the most, usually
+	# 2-5 m from where they burst. So the walls a slightly stray rocket would hit count as well.)
+	if rocket and burst_over < 0.0:
+		var sd = Vector3(-dir.z, 0, dir.x).normalized()
+		var upv = dir.cross(sd).normalized()
+		for dv in [sd, -sd, upv, -upv]:
+			var d2: Vector3 = (dir + dv * 0.045).normalized()
+			var h2 = G.ray(from, from + d2 * L, G.L_WORLD)
+			if not h2.is_empty():
+				early.append(h2.position)
+	# (and where his own men will be when it gets there, not just where they are now)
+	var fly_t = L / 48.0 if rocket else 0.0
 	# against the dead: the one he's aiming at, if it is one of them
 	var zt = s.target if G.mode == "horde" and not s.is_player and s.target != null and is_instance_valid(s.target) and s.target.zombie else null
 	for o in G.soldiers:
@@ -3388,6 +3456,10 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 			return o
 		for ep in early:
 			if c.distance_to(ep) < burst_r:
+				return o
+		if fly_t > 0.0:
+			var cf: Vector3 = c + G.flat(o.vel) * minf(fly_t, 1.5)
+			if cf.distance_to(end) < burst_r or cf.distance_to(burst_at) < burst_r:
 				return o
 		# Nobody fires at one of the dead with a man of his own within arm's reach of it: at that range the
 		# two are one target. (The last men shot by their own side were all shot from under a metre.)

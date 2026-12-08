@@ -988,6 +988,21 @@ func _weapons(dt: float) -> void:
 					burst = randi_range(6, 16)
 					burst_cd = randf_range(0.6, 1.4)
 				return
+		# (an AI gunner whose rounds are going into the wall, the sandbags or the window frame right in
+		# front of the barrel holds his fire for a few seconds instead of emptying the belt into it: the
+		# mounted guns had no look at that at all, and their gunners were the men the watchdog caught
+		# putting 15 rounds in 10 s into the wall in front of them)
+		if not controller.is_player and fire_cd <= 0.0:
+			if G.sim_time < float(get_meta("mg_wall_t", 0.0)):
+				burst = 0
+				return
+			var mz: Vector3 = muzzle()
+			var walled = int(controller.get_meta("mw_n", 0)) >= 5 and G.sim_time - float(controller.get_meta("mw_t", -99.0)) < 3.0
+			if walled or not G.ray(mz, mz + _gun_dir() * 2.5, G.L_WORLD, [body.get_rid()]).is_empty():
+				set_meta("mg_wall_t", G.sim_time + 3.0)
+				controller.set_meta("mw_n", 0)
+				burst = 0
+				return
 		if fire_cd <= 0.0:
 			fire_cd = (0.085 if kind != "aagun" else 0.055) * spec.get("rof_k", 1.0)
 			burst -= 1
@@ -2066,7 +2081,9 @@ func _parked(target: Vector3, r: float) -> bool:
 	if not has_meta("near_tgt") or G.dist2d(get_meta("near_tgt"), target) > 4.0 or d > reach:
 		set_meta("near_tgt", target)
 		set_meta("near_since", G.sim_time)
-	elif G.sim_time - float(get_meta("near_since")) > 25.0 and absf(speed) < 2.5:
+	# (sooner when its own check has already found it making no headway: an anti-tank gun boxed in
+	# between a wall and a block 10 m from its spot sawed back and forth there for 20 s and more)
+	elif G.sim_time - float(get_meta("near_since")) > (12.0 if stuck_n >= 1 else 25.0) and absf(speed) < 2.5:
 		set_meta("parked_at", pos)
 		set_meta("park_reach", d + 4.0)
 		set_meta("near_since", G.sim_time)
@@ -3831,6 +3848,13 @@ func _gunship_rockets(dt: float) -> void:
 	var shooter = d if d != null and is_instance_valid(d) else gunner()
 	if shooter == null:
 		return
+	# (none along the line or near where they'll land: a gunship's rocket killed one of our own 1 m from
+	# where it burst, 139 m out - the target was picked with nobody near it, but the line to it wasn't looked at)
+	if not shooter.is_player:
+		var o0: Vector3 = global_transform * Vector3(0, 1.15, 1.5)
+		if AI.friendly_in_line(shooter, o0, (p - o0).normalized(), o0.distance_to(p), 12.0) != null:
+			rocket_cd = 2.0
+			return
 	for side in [-1.0, 1.0]:
 		var o = global_transform * Vector3(side * 1.3, 1.15, 1.5)
 		Combat.launch_rocket(shooter, o, Combat.spread_dir((p - o).normalized(), 0.03), self)

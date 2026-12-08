@@ -11321,7 +11321,7 @@ func _idle_reason(sx, tg) -> String:
 	if sx.task != null and str(sx.task) in ["medic", "resupply", "regroup", "withdraw", "drag", "help_walk", "get_radio", "descend", "construct", "build", "repair", "post"]:
 		return "busy: task %s" % str(sx.task)
 	if sx.move_target != null or sx.route != null:
-		return "on the move (task %s)" % str(sx.task)
+		return "on the move: %s" % (sx.nf_why if G.sim_time - sx.nf_t < 0.5 else "firing code not running (task %s)" % str(sx.task))
 	if not clear_eye and not clear_peek:
 		if sx.in_cover:
 			return "in cover with no line from it"
@@ -11420,6 +11420,9 @@ func _end_test() -> void:
 		else:
 			if b["mode"] == "horde":
 				G.settings["horde_diff"] = 1
+			# (--aiside=1: the AI commands both sides, as when you watch a battle)
+			if _arg("aiside", "") != "":
+				G.settings["ai_side"] = _arg("aiside", "") == "1"
 			start_game({"map": b["map"], "mode": b["mode"], "size": 12, "limit": b["limit"], "reinforce": true, "reinf_mode": "truck", "armor": "light", "teams": 2, "night_op": b.get("night", false)})
 		await _wait(2.0)
 		var t = 0.0

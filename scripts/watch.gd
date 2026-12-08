@@ -81,7 +81,8 @@ static func wall_shot(s, o: Vector3) -> void:
 		a.pop_front()
 	_wall_hits[uid] = a
 	if a.size() >= 15:
-		_found("firing at a wall", uid, "%s at %s, %d rounds into the wall in front of him in 10 s, aiming at %s" % [BugBox.who(s), BugBox.where(o), a.size(), BugBox.who(s.target) if s.target != null and is_instance_valid(s.target) else "nobody"])
+		_found("firing at a wall", uid, "%s at %s, %d rounds into the wall in front of him in 10 s, aiming at %s%s" % [BugBox.who(s), BugBox.where(o), a.size(), BugBox.who(s.target) if s.target != null and is_instance_valid(s.target) else "nobody",
+			", on foot with %s" % str(s.wid) if s.vehicle == null or not is_instance_valid(s.vehicle) else ", manning a %s's gun" % str(s.vehicle.kind)])
 		a.clear()
 
 static func total() -> int:
@@ -419,8 +420,8 @@ static func fire_state(fol) -> String:
 	var cv = "-"
 	if fol.cover != null:
 		cv = "%s%s" % [str(fol.cover.type), " upper" if fol.cover.upper else ""]
-	return "target %s | task %s, state %s, burst %d, burst_cd %.1f, fire_cd %.1f, reload %.1f, mag %d+%d | in cover %s (%s), peek %s, force %s, crouch %.1f, prone %s | gun blocked %s, block %.1f, hold fire %s, squad holding %s | up a tower %s, post %s, order %s, weapon %s" % [
-		tgs, str(fol.task), fol.state, fol.burst, fol.burst_cd, fol.fire_cd, fol.reload_t, fol.mag, fol.reserve,
+	return "target %s | last stop '%s' %.1f s ago, sees %s | task %s, state %s, burst %d, burst_cd %.1f, fire_cd %.1f, reload %.1f, mag %d+%d | in cover %s (%s), peek %s, force %s, crouch %.1f, prone %s | gun blocked %s, block %.1f, hold fire %s, squad holding %s | up a tower %s, post %s, order %s, weapon %s" % [
+		tgs, str(fol.nf_why), G.sim_time - fol.nf_t, "nobody" if fol.vis_t == null or not is_instance_valid(fol.vis_t) else BugBox.who(fol.vis_t), str(fol.task), fol.state, fol.burst, fol.burst_cd, fol.fire_cd, fol.reload_t, fol.mag, fol.reserve,
 		str(fol.in_cover), cv, str(fol.peek_vis), str(fol.force_peek), fol.crouch, str(fol.prone),
 		str(fol.gun_blocked), fol.block_t, str(fol.get_meta("hold_fire", 0)), str(fol.squad != null and (fol.squad.get("dig", false) or (fol.squad.get("cmd") != null and str(fol.squad["cmd"].get("job", "")) == "defend"))),
 		str(fol.tower != null), str(fol.cover != null and fol.cover.upper), str(fol.order.get("mode", "")) if fol.order is Dictionary else "-", str(fol.wid)]

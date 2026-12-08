@@ -1249,7 +1249,7 @@ func _mortar(g, dt: float, want, shoot: bool) -> void:
 					break
 			if not seen_v:
 				continue
-			if not _own_near(v.pos, 14.0):
+			if not _own_near(v.pos, _shell_clear(v.pos)):
 				best = 5
 				target = v.pos
 				break
@@ -1267,8 +1267,9 @@ func _mortar(g, dt: float, want, shoot: bool) -> void:
 			if not spotted:
 				continue
 			var near_friend = false
+			var clear_r = _shell_clear(o.pos)
 			for f in G.soldiers:
-				if f.team == team and f.state != "dead" and G.dist2d(f.pos, o.pos) < 14.0:
+				if f.team == team and f.state != "dead" and G.dist2d(f.pos, o.pos) < clear_r:
 					near_friend = true
 					break
 			if near_friend:
@@ -1318,6 +1319,14 @@ func _mortar(g, dt: float, want, shoot: bool) -> void:
 
 func _shoot_shell(g, target: Vector3) -> void:
 	var arty = kind == "artillery"
+	# (and again as it goes: a mortar bomb takes a couple of seconds to load, and our men may have
+	# moved up toward where it was meant for since the crew picked it)
+	if not g.is_player:
+		var cr = _shell_clear(target)
+		for f in G.soldiers:
+			if f.team == team and f.state != "dead" and G.dist2d(f.pos, target) < cr:
+				shells += 1
+				return
 	var dist = G.dist2d(target, pos)
 	G.fx.muzzle(muzzle(), true)
 	G.audio.boom(muzzle())
@@ -1423,6 +1432,17 @@ func _ai_gun_target(g):
 				near += 1
 		return [p, d2 > 18.0 and (near >= 2 or tgt.in_cover or cannon_cd <= 0.0) and not _own_near(tgt.pos, 7.0)]
 	return [p, false]
+
+# How far round a shell's aiming point our own men have to be clear of: where it can actually land (the
+# scatter grows with the range - 13 m for a mortar at 200 m), plus its blast, plus a few metres for men
+# moving while it's in the air. The old 14 m was less than the scatter alone at long range: of the men
+# killed by their own side in four full runs of the test battles, one in five was killed by a shell,
+# 0-8 m from where it burst and 50-230 m from the gun.
+func _shell_clear(target: Vector3) -> float:
+	var arty = kind == "artillery"
+	var dist = G.dist2d(target, pos)
+	var spread = (5.0 + dist * 0.03) if arty else (3.0 + dist * 0.05)
+	return spread + (1.9 if arty else 1.2) * 7.0 + 4.0
 
 func _own_near(p: Vector3, r: float) -> bool:
 	var r2 = r * r

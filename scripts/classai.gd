@@ -458,7 +458,7 @@ static func artillery_target(team: int, from: Vector3, min_d: float):
 				continue
 			var mine_near = false
 			for f in G.soldiers:
-				if f.team == team and f.state != "dead" and G.dist2d(f.pos, eh["p"]) < 22.0:
+				if f.team == team and f.state != "dead" and G.dist2d(f.pos, eh["p"]) < 30.0:
 					mine_near = true
 					break
 			if not mine_near and G.dist2d(eh["p"], from) < bd:
@@ -483,8 +483,9 @@ static func artillery_target(team: int, from: Vector3, min_d: float):
 			if o2.team == o.team and o2.state != "dead" and G.dist2d(o2.pos, o.pos) < 12.0:
 				n += 1
 		var friends = false
+		# (a barrage scatters a good way and its shells burst wide: 30 m of clear ground round the target)
 		for f in G.soldiers:
-			if f.team == team and f.state != "dead" and G.dist2d(f.pos, o.pos) < 22.0:
+			if f.team == team and f.state != "dead" and G.dist2d(f.pos, o.pos) < 30.0:
 				friends = true
 				break
 		# (men under a roof aren't a target: the shells only burst on the building over their heads)

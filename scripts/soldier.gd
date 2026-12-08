@@ -3910,6 +3910,21 @@ func _tick_alive() -> void:
 			climb = null
 			pos.y = G.world.surface_y(pos.x, pos.z, g0 + 0.6)
 			vy = 0.0
+	# (and one whose chest has ended up inside something solid - got up from a fall in a trench under the
+	# sandbags along its edge, or knocked into a crate - steps out of it sideways the shortest way: the
+	# tests caught a man or two standing with his chest in a block now and then, for good)
+	if bury_t % 30 == 7 and vehicle == null and vault == null and climb == null and not swim and G.world != null and not is_player:
+		var chest_p = Vector3(pos.x, pos.y + 1.15, pos.z)
+		var wc = Watch._wall_at(chest_p)
+		if wc != null and maxf(wc.hi.x - wc.lo.x, wc.hi.z - wc.lo.z) < 3.0:
+			var outs = [Vector3(wc.lo.x - 0.35, pos.y, pos.z), Vector3(wc.hi.x + 0.35, pos.y, pos.z), Vector3(pos.x, pos.y, wc.lo.z - 0.35), Vector3(pos.x, pos.y, wc.hi.z + 0.35)]
+			outs.sort_custom(func(a, b): return G.dist2d(a, pos) < G.dist2d(b, pos))
+			for q in outs:
+				if Watch._wall_at(Vector3(q.x, q.y + 1.15, q.z)) == null and Watch._wall_at(Vector3(q.x, q.y + 0.5, q.z)) == null:
+					pos = q
+					vel = Vector3.ZERO
+					BugBox.note("unstick", "%s stepped out of a block he was standing in" % BugBox.who(self))
+					break
 	supp = maxf(0.0, supp - 0.3 * G.DT)
 	radio_cd = maxf(0.0, radio_cd - G.DT) if is_player else radio_cd
 	stun = maxf(0.0, stun - G.DT)

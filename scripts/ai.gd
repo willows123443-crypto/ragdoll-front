@@ -1606,6 +1606,46 @@ static func decide(s) -> void:
 					s.set_meta("rs_t", G.sim_time)
 					go_to(s, o.pos, 5.0)
 					return
+	# A man with only a pistol or a shotgun, in a fight at rifle range, picks up a fallen man's rifle if
+	# there's one lying close: the officers, radiomen and engineers were the men most often watching an
+	# enemy 40-60 m off without a shot to fire.
+	if short_gun(s) and not s.is_player and s.has_seen and G.sim_time - s.seen_t < 20.0 and G.dist2d(s.threat, s.pos) > float(s.W["range"][1]) * 1.1 \
+			and s.task != "resupply" and G.sim_time > float(s.get_meta("lg_cd", 0.0)):
+		s.set_meta("lg_cd", G.sim_time + 6.0)
+		var bo = null
+		var bod = 16.0
+		for o in G.soldiers:
+			if o.state != "dead" or o.zombie or o.team != s.team or o.gun_body == null or not is_instance_valid(o.gun_body) or o.reserve + o.mag <= 0:
+				continue
+			if float(o.W["range"][1]) < 60.0 or o.W["rocket"] or o.W["flame"] or o.W.get("gl", false):
+				continue
+			var od = G.dist2d(o.pos, s.pos)
+			if od < bod and absf(o.pos.y - s.pos.y) < 1.6 and not _rs_banned(s, o):
+				bod = od
+				bo = o
+		if bo != null:
+			release_cover(s)
+			s.supply_target = bo
+			s.task = "resupply"
+			s.set_meta("rs_t", G.sim_time)
+			go_to(s, bo.pos, 5.0)
+			G.fx.callout(s, G.pick(["Taking his rifle!", "I need a proper rifle - grabbing his!", "Pistol's no good at this range!"]))
+			return
+	# and with no rifle lying about, he moves up a bound toward the man he can see but can't reach, cover to
+	# cover, until his gun does reach (not a man on a post, under orders, broken or pinned; not into the
+	# middle of them either - only from up to twice his gun's reach)
+	if s.vis_t != null and is_instance_valid(s.vis_t) and not s.is_player and s.move_target == null and s.route == null and not s.broken and s.supp < 0.5 \
+			and (s.task == null or str(s.task) in ["hold", "advance", "defend", "hunt"]) and not Squad.posted(s) and order_of(s)["mode"] == "free" \
+			and not s.W["rocket"] and G.sim_time > float(s.get_meta("close_cd", 0.0)) and not (s.squad != null and s.squad.get("dig", false)):
+		var rng = float(s.W["range"][1])
+		var dv = G.dist2d(s.vis_t.pos, s.pos)
+		if dv > rng * 1.15 and dv < rng * 2.2 and rng <= 45.0:
+			s.set_meta("close_cd", G.sim_time + 8.0)
+			var hc = hop_cover(s, s.vis_t.pos)
+			if hc != null and G.dist2d(hc.p, s.vis_t.pos) < dv - 4.0:
+				take_cover(s, hc)
+				s.task = "advance"
+				return
 	if s.ammo_frac() < 0.7 and s.vis_t == null and s.task != "resupply":
 		for o in G.soldiers:
 			if o.state == "dead" and not o.zombie and o.reserve > 0 and G.dist2d(o.pos, s.pos) < 9.0 and absf(o.pos.y - s.pos.y) < 1.6 and not _rs_banned(s, o):
@@ -2891,7 +2931,13 @@ static func aim_and_fire(s) -> void:
 			s.nf_why = "walking away from the enemy"
 	if point != null:
 		s.ready_ = true
-		var err = aim_at(s, point, 5.5)
+		# (quicker onto something close: men walking with one of the dead a few metres off were turning at the
+		# same rate as for a man 80 m away, and a target crossing in front of him close up kept ahead of the
+		# muzzle. And at a few metres a body is a wide target, so "on" is a wider angle too.)
+		var pd: float = G.dist2d(point, s.pos)
+		var err = aim_at(s, point, 5.5 + 5.0 * clampf((15.0 - pd) / 12.0, 0.0, 1.0))
+		if pd < 8.0:
+			err = maxf(0.0, err - (atan(0.3 / maxf(pd, 0.5)) - 0.04))
 		s.want_peek = s.in_cover and (s.burst > 0 or s.burst_cd < 0.35) and s.reload_t <= 0.0
 		var nfw = "reloading" if s.reload_t > 0.0 else ("turning to aim" if err >= 0.12 else ("not exposed (in cover)" if not exposed_for_shot(s) else ""))
 		if nfw != "":
@@ -3363,7 +3409,9 @@ static func scavenge(s, body) -> void:
 	var armour_near = G.vehicles.any(func(v): return v.team != s.team and not v.dead and (v.spec["tracked"] or v.kind in ["armoredcar", "halftrack", "technical"]) and G.dist2d(v.pos, s.pos) < 120.0)
 	var dry = s.reserve <= 0 and s.mag < s.W["mag"] * 0.3
 	var want_rocket = body.W["rocket"] and not s.W["rocket"] and armour_near and s.cls in ["rifleman", "assault", "engineer", "officer"]
-	if body.wid != s.wid and his_left > 0 and body.gun_body != null and is_instance_valid(body.gun_body) and (dry or want_rocket) and not s.zombie:
+	# (a pistol or a shotgun for a rifle, in a fight at rifle range)
+	var want_long = short_gun(s) and float(body.W["range"][1]) >= 60.0 and not body.W["rocket"] and not body.W["flame"] and not body.W.get("gl", false)
+	if body.wid != s.wid and his_left > 0 and body.gun_body != null and is_instance_valid(body.gun_body) and (dry or want_rocket or want_long) and not s.zombie:
 		var keep_r = body.reserve
 		var keep_m = body.mag
 		s.set_weapon(body.wid)
@@ -3389,6 +3437,15 @@ static func scavenge(s, body) -> void:
 		G.ui.message("Picked up ammo from %s" % body.sname)
 	else:
 		G.fx.callout(s, "Took his ammo.")
+
+# carrying only a short-range gun as his main weapon (a pistol or a shotgun: not the sidearm he's
+# drawn because his rifle is empty, and not an SMG, which is the assault men's chosen tool)
+static func short_gun(s) -> bool:
+	if s.zombie or not s.W.has("range"):
+		return false
+	if s.wid in ["pistol", "silenced"] and s.primary != null:
+		return false
+	return s.wid in ["pistol", "silenced", "shotgun"]
 
 # would this shot (or its spread, or a rocket's blast) endanger a friend?
 static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_over: float = -1.0):

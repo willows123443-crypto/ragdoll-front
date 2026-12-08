@@ -34,6 +34,9 @@ func _ready() -> void:
 	randomize()
 	get_window().size_changed.connect(_fit_ui)
 	_fit_ui()
+	# (not under the tests: they run as fast as the machine goes)
+	if OS.get_cmdline_user_args().is_empty():
+		apply_display.call_deferred()
 	_build_environment()
 	G.fx = preload("res://scripts/fx.gd").new()
 	add_child(G.fx)
@@ -1213,6 +1216,18 @@ func set_graphics(k: String) -> void:
 func apply_graphics() -> void:
 	get_viewport().scaling_3d_scale = clampf(float(G.settings.get("render_scale", 1.0)), 0.5, 1.0)
 
+# window mode, VSync and the frame-rate cap, from the settings (the browser decides these itself, so
+# there only the cap applies)
+func apply_display() -> void:
+	Engine.max_fps = int(G.settings.get("fps_cap", 0))
+	if OS.has_feature("web") or DisplayServer.get_name() == "headless":
+		return
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if G.settings.get("vsync", true) else DisplayServer.VSYNC_DISABLED)
+	var wm: String = str(G.settings.get("window_mode", "windowed"))
+	var want = {"windowed": DisplayServer.WINDOW_MODE_WINDOWED, "borderless": DisplayServer.WINDOW_MODE_FULLSCREEN, "fullscreen": DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN}.get(wm, DisplayServer.WINDOW_MODE_WINDOWED)
+	if DisplayServer.window_get_mode() != want:
+		DisplayServer.window_set_mode(want)
+
 func apply_shadows() -> void:
 	if sun == null:
 		return
@@ -2061,6 +2076,14 @@ func _shot_mode(dir: String) -> void:
 		G.ui.show_menu()
 		await _wait(1.0)
 		await _snap(dir, "title")
+	if _arg("settingsshot", "") != "":
+		G.ui.visible = true
+		G.pc.force_free = false
+		G.main.quit_to_title()
+		G.ui.show_menu()
+		G.ui._show_settings()
+		await _wait(1.0)
+		await _snap(dir, "settings")
 	if _arg("vehshot", "") != "":
 		# each vehicle on its own, empty, lit from the camera's side
 		var c0v: Vector3 = G.world.capture

@@ -2504,6 +2504,11 @@ func _fill_title() -> void:
 		_title_button("Quit to title screen", "", func():
 			G.main.quit_to_title()
 			show_menu())
+	# (the desktop game had no way out but closing the window)
+	if not OS.has_feature("web"):
+		_title_button("Quit to desktop", "" if not (G.started and not G.over and not G.attract) else "the battle isn't saved unless you save it first", func():
+			G.save_prefs()
+			get_tree().quit())
 
 func _open_setup() -> void:
 	title.visible = false
@@ -3491,9 +3496,20 @@ func _show_settings() -> void:
 		settings_panel.queue_free()
 	settings_panel = _panel(Color(0.1, 0.12, 0.14, 0.98))
 	_place(settings_panel, Control.PRESET_CENTER, -250, -345, 500, 690)
+	# (the rows scroll between the heading and the buttons: on a 720-line screen the list ran off the bottom
+	# and took the Done button with it)
+	var outer = VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	outer.add_child(_label("Settings", 26))
+	var vs_sc = ScrollContainer.new()
+	vs_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vs_sc.custom_minimum_size = Vector2(480, 570)
+	vs_sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(vs_sc)
 	var v = VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
-	v.add_child(_label("Settings", 26))
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vs_sc.add_child(v)
 	var vol = HSlider.new()
 	vol.min_value = 0.0
 	vol.max_value = 1.0
@@ -3547,6 +3563,27 @@ func _show_settings() -> void:
 			G.main.set_graphics(gp_vals[i])
 			_show_settings())
 	_row(v, "Graphics", gp)
+	# the window, on the desktop: windowed, borderless full screen or full screen; the frame rate held to the
+	# screen's or to a cap (a laptop runs cooler and quieter at 60 than flat out)
+	if not OS.has_feature("web"):
+		var wm_vals = ["windowed", "borderless", "fullscreen"]
+		var wm = _option(["In a window", "Full screen (borderless window)", "Full screen (exclusive)"], maxi(0, wm_vals.find(str(G.settings.get("window_mode", "windowed")))))
+		wm.item_selected.connect(func(i):
+			G.settings["window_mode"] = wm_vals[i]
+			G.main.apply_display())
+		_row(v, "Display", wm)
+		var vs = CheckBox.new()
+		vs.button_pressed = G.settings.get("vsync", true)
+		vs.toggled.connect(func(on):
+			G.settings["vsync"] = on
+			G.main.apply_display())
+		_row(v, "Wait for the screen (VSync: no tearing)", vs)
+	var fc_vals = [0, 30, 60, 120, 144]
+	var fc = _option(["No limit", "30", "60", "120", "144"], maxi(0, fc_vals.find(int(G.settings.get("fps_cap", 0)))))
+	fc.item_selected.connect(func(i):
+		G.settings["fps_cap"] = fc_vals[i]
+		G.main.apply_display())
+	_row(v, "Frame rate limit", fc)
 	var rs_vals = [0.6, 0.75, 0.85, 1.0]
 	var rs = _option(["60% (fastest, soft)", "75%", "85%", "100% (sharpest)"], maxi(0, rs_vals.find(float(G.settings.get("render_scale", 1.0)))))
 	rs.item_selected.connect(func(i):
@@ -3604,8 +3641,8 @@ func _show_settings() -> void:
 		binding = ""
 		G.save_prefs()
 		settings_panel.visible = false))
-	v.add_child(hb)
-	settings_panel.add_child(v)
+	outer.add_child(hb)
+	settings_panel.add_child(outer)
 	root.add_child(settings_panel)
 
 # ---------------------------------------------------------------- the sounds, one at a time

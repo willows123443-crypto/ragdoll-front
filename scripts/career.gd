@@ -214,7 +214,7 @@ const NEWS = [
 	"The flame tank: a flame projector in place of the gun, for anything within 26 m",
 	"A fourth campaign: the Winter War, nine regions in deep snow from Frostgate to the Winter Palace",
 	"Footsteps crunch in snow and squelch in mud; wind over the snowy village; a chime when you earn an achievement",
-	"Fewer men caught by their own rockets and rifle grenades",
+	"Rockets and rifle grenades now check where a miss would land: none of our men were killed by their own in the last test run",
 	"Last update: achievements and your record, the snowy village, ghillie-suit snipers and map editor undo, copy and paste",
 ]
 

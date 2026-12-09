@@ -208,14 +208,12 @@ static func fav_map() -> String:
 
 # ---------------------------------------------------------------- what's new
 # (shown once when the game has changed since you last opened it, and any time from the title screen)
-const VERSION = "2026.12.10"
+const VERSION = "2026.12.11"
 const NEWS = [
-	"A new map: the harbour, with a cargo ship at the quay, cranes, a container yard and a fuel depot",
-	"The flame tank: a flame projector in place of the gun, for anything within 26 m",
-	"A fourth campaign: the Winter War, nine regions in deep snow from Frostgate to the Winter Palace",
-	"Footsteps crunch in snow and squelch in mud; wind over the snowy village; a chime when you earn an achievement",
-	"Rockets and rifle grenades now check where a miss would land: none of our men were killed by their own in the last test run",
-	"Last update: achievements and your record, the snowy village, ghillie-suit snipers and map editor undo, copy and paste",
+	"Men allow for their own aim: firing on the move or shaken, they keep a wider berth of their friends, or stop for a moment to take the shot",
+	"A man standing in a friend's line of fire steps out of it",
+	"Against the dead in the office, far fewer men stand about with one in sight and their finger off the trigger",
+	"Last update: the harbour, the flame tank, the Winter War and new sounds",
 ]
 
 static func news_due() -> bool:

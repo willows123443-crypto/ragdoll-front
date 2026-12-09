@@ -116,6 +116,8 @@ func _ready() -> void:
 			_idle_why()
 		if a == "--rlog":
 			Combat.rlog = true
+		if a == "--ffwhy":
+			set_meta("ffwhy", true)
 		if a == "--matrix":
 			_matrix_test()
 		if a == "--fuzz":
@@ -11357,6 +11359,8 @@ func _idle_why() -> void:
 	var why = {}
 	var n = 0
 	var of = 0
+	var n2 = 0
+	var hist = {}
 	var ex = {}
 	var t = 0.0
 	var secs = float(_arg("secs", "180"))
@@ -11377,11 +11381,25 @@ func _idle_why() -> void:
 			n += 1
 			var r = _idle_reason(sx, tg)
 			why[r] = int(why.get(r, 0)) + 1
+			# (and where his time went since his last shot, with an enemy in sight: the instant above can catch
+			# a man a moment after he first saw one, or between two of his reasons)
+			if sx.vis_run >= 10.0:
+				n2 += 1
+				var tot = 0.0
+				for k2 in sx.nf_hist:
+					tot += float(sx.nf_hist[k2])
+				for k2 in sx.nf_hist:
+					hist[k2] = float(hist.get(k2, 0.0)) + float(sx.nf_hist[k2]) / maxf(tot, 0.01)
 			if not ex.has(r) or ex[r].size() < 2:
 				if not ex.has(r):
 					ex[r] = []
 				ex[r].append("%s at %s: %s" % [BugBox.who(sx), BugBox.where(sx.pos), Watch.fire_state(sx)])
 	print("IDLEWHY %s %s: %d of %d looks at men with an enemy in sight hadn't fired in 30 s" % [_arg("map", "city"), _arg("mode", "sandbox"), n, of])
+	print("IDLETIME %s %s: %d of %d looks were men who had had an enemy in sight for 10 s or more since their last shot; where that time went:" % [_arg("map", "city"), _arg("mode", "sandbox"), n2, of])
+	var hk = hist.keys()
+	hk.sort_custom(func(a, b): return hist[a] > hist[b])
+	for k in hk:
+		print("IDLETIME %5.1f  %s" % [hist[k], k])
 	var ks = why.keys()
 	ks.sort_custom(func(a, b): return why[a] > why[b])
 	for k in ks:

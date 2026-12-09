@@ -2682,6 +2682,13 @@ static func update(s) -> void:
 	_keep_from_zombies(s)
 	s.nf_why = "-"
 	aim_and_fire(s)
+	# (test tools: where his time goes, with an enemy in sight, between one shot and the next)
+	if s.vis_t != null and is_instance_valid(s.vis_t) and s.vis_t.state != "dead":
+		s.vis_run += G.DT
+		var nk = s.nf_why
+		if s.move_target != null or s.route != null:
+			nk = "on the move: " + nk
+		s.nf_hist[nk] = float(s.nf_hist.get(nk, 0.0)) + G.DT
 	stance(s)
 	if s.vis_t == null and s.move_target == null:
 		if not Tactics.door_watch(s):
@@ -2982,6 +2989,8 @@ static func aim_and_fire(s) -> void:
 				s.burst = 0
 				s.nf_why = "held (no rocket at a man)" if not _held(s, point) else "held"
 			elif s.burst > 0:
+				if s.fire_cd > 0.0:
+					s.nf_why = str(s.get_meta("cd_why", "")) if str(s.get_meta("cd_why", "")) != "" else "between shots (rate of fire)"
 				if s.fire_cd <= 0.0:
 					var dist = s.pos.distance_to(point)
 					var dvec: Vector3 = point - s.muzzle
@@ -2995,11 +3004,32 @@ static func aim_and_fire(s) -> void:
 						clear = false
 					var ff = null
 					if clear:
-						ff = friendly_in_line(s, s.muzzle, dir, L)
-					if not clear:
+						# (looked along with the scatter his rounds will really have - the same sum as the shot's
+						# own spread below, firing at where the enemy was included)
+						var spr0 = W["spread"] * (0.3 if W["pellets"] > 1 else 1.0) + dist * 0.00025 + s.supp * 0.03 + (W["move_spread"] if s.vel.length() > 0.6 else 0.0) + extra + (0.02 if s.task == "charge" else 0.0) + (0.025 if s.morale < Morale.SHAKEN else 0.0) + 0.006 + (0.008 if Faction.militia(s.team) else 0.0)
+						ff = friendly_in_line(s, s.muzzle, dir, L, -1.0, spr0)
+						# (walking, it's his own wobble that puts the friend at risk: if standing still for the
+						# shot would clear him, he stops for a moment and takes it - the same halt as below - rather
+						# than walking on with his finger off the trigger. Without this, the wider look along a
+						# walking man's scatter had men in the office holding fire on the move again.)
+						if ff != null and not s.is_player and s.vel.length() > 0.6 and s.move_target != null and HALT_TO_FIRE and smart(s) \
+								and not (s.task in ["charge", "flee", "rout", "retreat", "withdraw", "regroup", "board", "medic", "drag", "help_walk"]) and not s.broken \
+								and G.sim_time > float(s.get_meta("halt_cd", 0.0)):
+							var spr1 = spr0 - float(W["move_spread"])
+							if friendly_in_line(s, s.muzzle, dir, L, -1.0, spr1) == null:
+								s.set_meta("halt_t", G.sim_time + randf_range(0.8, 1.4))
+								s.set_meta("halt_cd", G.sim_time + 3.0)
+								s.nf_why = "stopping to fire clear of a friend"
+								s.fire_cd = 0.15
+								ff = null
+								clear = false
+					if not clear and s.nf_why == "stopping to fire clear of a friend":
+						pass
+					elif not clear:
 						s.nf_why = "barrel blocked"
 						s.block_t += 0.15
 						s.fire_cd = 0.15
+						s.set_meta("cd_why", "barrel blocked")
 						s.force_peek = true
 						if s.block_t > 1.0 and not s.in_cover and s.move_target == null:
 							s.block_t = 0.0
@@ -3017,6 +3047,14 @@ static func aim_and_fire(s) -> void:
 						s.nf_why = "friend in the line of fire"
 						s.ff_t += 0.15
 						s.fire_cd = 0.15
+						s.set_meta("cd_why", "friend in the line of fire")
+						if G.main.has_meta("ffwhy") and s.vis_run > 10.0 and randf() < 0.03 and ff is Node3D and ff.has_method("chest"):
+							var fv: Vector3 = ff.chest() - s.muzzle
+							var ft = fv.dot(dir)
+							print("FFWHY %s %s, %s, task %s, moving %.1f, target %s %.0f m | friend %s, task %s, moving %.1f, %.1f m along (target at %.1f), %.2f m off the line, %s%s | wall between target and friend: %s | wall between shooter and friend: %s" % [
+								BugBox.clock(G.sim_time), BugBox.who(s), s.wid, str(s.task), s.vel.length(), BugBox.who(tgt), L, BugBox.who(ff), str(ff.task), ff.vel.length(), ft, L,
+								(fv - dir * ft).length(), "beyond the target" if ft > L else "short of the target", (", " + ff.state) if ff.state != "alive" else "",
+								str(G.blocked(point, ff.chest())), str(G.blocked(s.muzzle, ff.chest()))])
 						# (on the move with one of his own a few metres ahead in the way: he drifts out to the side
 						# of him as he goes, rather than walking along in his shadow with the shot blocked - in the
 						# office battles, men on the move with a friend in front were the biggest share of those
@@ -3025,6 +3063,14 @@ static func aim_and_fire(s) -> void:
 							var sd0 = Vector3(-dir.z, 0, dir.x).normalized()
 							s.set_meta("ff_side", sd0 * (-1.0 if sd0.dot(ff.pos - s.pos) > 0.0 else 1.0))
 							s.set_meta("ff_side_t", G.sim_time + 1.2)
+						# (and the man in the way clears the lane: he's told, and steps or drifts off the line, the
+						# way away from it. Measured in the office against the dead, a friend in the line was two
+						# thirds of the time spent by men who had had one of the dead in sight for ten seconds or
+						# more without a shot - nearly always a man of his own a few metres in front, walking.)
+						if not s.is_player and ff is Node3D and ff.has_method("chest") and not ff.is_player and ff.state == "alive" and G.dist2d(ff.pos, s.pos) < 16.0:
+							var sdl = Vector3(-dir.z, 0, dir.x).normalized()
+							ff.set_meta("lane_side", sdl * (1.0 if sdl.dot(ff.pos - s.pos) >= 0.0 else -1.0))
+							ff.set_meta("lane_t", G.sim_time + 0.8)
 						if s.ff_t > 1.2 and s.move_target == null and not s.in_cover and not s.is_player:
 							s.ff_t = 0.0
 							if not _step_past_friend(s, point, dir, ff):
@@ -3043,6 +3089,7 @@ static func aim_and_fire(s) -> void:
 						s.block_t = maxf(0.0, s.block_t - 0.1)
 						s.ff_t = maxf(0.0, s.ff_t - 0.1)
 						s.nf_why = "fired"
+						s.set_meta("cd_why", "")
 						var moving = s.vel.length() > 0.6
 						# A man on the move with an enemy in plain view and in range stops for a moment to
 						# shoot properly instead of firing as he walks (more than half the AI's shots were
@@ -3087,8 +3134,11 @@ static func aim_and_fire(s) -> void:
 							else:
 								G.fx.callout(s, "I'm out!")
 								s.decide_t = 0.0
+			elif s.fire_cd > 0.0:
+				s.nf_why = str(s.get_meta("cd_why", "")) if str(s.get_meta("cd_why", "")) != "" else "between shots (rate of fire)"
 			elif s.fire_cd <= 0.0:
 				s.burst_cd -= G.DT
+				s.nf_why = "between bursts (%s)" % ("far past his range" if W["id"] != "sniper" and s.pos.distance_to(point) > W["range"][1] * 1.4 else "pause")
 				if s.burst_cd <= 0.0:
 					s.nf_why = "between bursts (chose none)"
 					var far = W["id"] != "sniper" and s.pos.distance_to(point) > W["range"][1] * 1.4
@@ -3483,7 +3533,22 @@ static func short_gun(s) -> bool:
 	return s.wid in ["pistol", "silenced", "shotgun"]
 
 # would this shot (or its spread, or a rocket's blast) endanger a friend?
-static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_over: float = -1.0):
+static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_over: float = -1.0, spr: float = -1.0):
+	# (how far his rounds will really scatter: a man firing as he walks, or shaken, puts them several degrees
+	# off the line - in a logged run of the test battles most rounds that hit a man of his own had strayed
+	# 3-7 degrees, from men firing on the move, into men walking 1-3 m to the side of the line, outside the
+	# lane the check looked along)
+	if spr < 0.0:
+		var Ws = s.W
+		spr = float(Ws.get("spread", 0.01)) + s.supp * 0.03 + 0.006
+		if s.vehicle != null and is_instance_valid(s.vehicle):
+			spr = float(G.WEAPONS["hmg"]["spread"]) + (0.008 if absf(s.vehicle.speed) > 1.0 else 0.0)
+		elif s.vel.length() > 0.6:
+			spr += float(Ws.get("move_spread", 0.0))
+		if s.task == "charge":
+			spr += 0.02
+		if s.morale < Morale.SHAKEN:
+			spr += 0.025
 	# nobody fires at one of the dead that has hold of a man: the man is in the shot
 	if s.target != null and is_instance_valid(s.target) and s.target.zombie and s.target.zhold != null and is_instance_valid(s.target.zhold) and not s.is_player:
 		return s.target.zhold
@@ -3561,17 +3626,20 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 		# (flown from the muzzle the way launch_rocket flies it: held a little high for the drop to the
 		# aim point, then on past it, falling)
 		var lift = 0.5 * rg * pow(L / rsp, 2.0)
-		var rv: Vector3 = (dir * L + Vector3.UP * lift).normalized() * rsp
-		var rp: Vector3 = from
 		var steps = int(ceil((L + 60.0) / rsp / 0.1))
-		for k in range(steps):
-			var rq = rp + rv * 0.1
-			rv.y -= rg * 0.1
-			var hm = G.ray(rp, rq, G.L_WORLD | G.L_VEH, s.rids)
-			if not hm.is_empty():
-				early.append(hm.position)
-				break
-			rp = rq
+		# (and once more a little low, as one that scatters downward flies: a long flat shot over rising
+		# ground came down 17-20 m short of the aim, by two men of his own 6-8 m from where it burst)
+		for low in [0.0, 0.03]:
+			var rv: Vector3 = ((dir * L + Vector3.UP * lift).normalized() - Vector3.UP * low).normalized() * rsp
+			var rp: Vector3 = from
+			for k in range(steps):
+				var rq = rp + rv * 0.1
+				rv.y -= rg * 0.1
+				var hm = G.ray(rp, rq, G.L_WORLD | G.L_VEH, s.rids)
+				if not hm.is_empty():
+					early.append(hm.position)
+					break
+				rp = rq
 	# (and where his own men will be when it gets there, not just where they are now)
 	var fly_t = L / 48.0 if rocket else 0.0
 	# how far past the target a miss can go on and still hit someone: 45 m against the dead, 4 m
@@ -3579,6 +3647,17 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 	# beyond the target, in the next room, used to hold his fire: in the office battles a friend "in the
 	# line" was the main reason a man who could see one of them hadn't fired in half a minute.
 	var past = 45.0 if G.mode == "horde" else 4.0
+	# (a round that misses goes on past the man it was fired at, and the wider his rounds scatter the more of
+	# them miss: logged, a burst at a man 11 m off hit one of ours 24 m out, and a machine gun firing on the
+	# move at one 49 m off hit a man of ours in a jeep at 79 m. Not through a wall, as below.)
+	# (against the dead, where the men stand packed round a doorway and the look already goes 45 m past, none
+	# of this widening: measured in the office, it had a third of the men holding fire on their own men)
+	if not rocket and not flame and burst_over < 0.0 and G.mode != "horde":
+		past = maxf(past, minf(40.0, spr * 330.0))
+		# (a machine gun's burst, or a mounted gun's - most of the rounds go on past a man at that range: one
+		# from a gun nest at a man 67 m off hit one of ours walking 21 m beyond him)
+		if s.W.get("auto", false) or (s.vehicle != null and is_instance_valid(s.vehicle)):
+			past = maxf(past, 20.0)
 	if past > 4.0 and not rocket and not flame:
 		var hw = G.ray(end, end + dir * past, G.L_WORLD)
 		if not hw.is_empty():
@@ -3609,6 +3688,10 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 		# (in any battle: two men were shot by the man they were standing against, from 0 m)
 		if t < 0.0 and t > -0.7 and (v - dir * t).length() < 0.7:
 			return o
+		# (and a man walking past right beside the muzzle: a machine gunner lying behind his gun shot one
+		# crossing 0.9 m to the side of it, level with the barrel)
+		if G.mode != "horde" and t > -0.7 and t < 2.0 and (v - dir * t).length() < 1.1:
+			return o
 		# (against the dead the men stand all round, shooting inwards and across: a round that misses goes
 		# on into whoever is beyond, so the look goes a good way past the target there)
 		# (45 m past it against the dead: one man was killed by a round fired at one of them that went on
@@ -3626,7 +3709,10 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 				perp = minf(perp, (v3 - dir * t3).length())
 		# (a shotgun's pattern is wider than a bullet's path: two men were killed by the man beside them
 		# firing one at something that had hold of them)
-		if perp < ((1.1 + t * 0.2) if flame else ((1.0 + t * 0.14) if s.wid == "shotgun" else (0.75 + t * 0.03))):
+		# (against the dead only the wild shots get the wider look - a man walking and spraying, logged hitting
+		# men of his own 1-3 m off his line in the open - and a man standing to shoot keeps the narrow one:
+		# packed round the office doorways, the wide look had a third of them holding fire)
+		if perp < ((1.1 + t * 0.2) if flame else ((1.0 + t * 0.14) if s.wid == "shotgun" else (0.75 + t * (maxf(0.03, 2.0 * spr - 0.06) if G.mode == "horde" else maxf(0.03, 2.0 * spr))))):
 			return o
 		# (a rocket goes off on whatever it touches near the line - the ground under a long flat shot, a jeep
 		# that drives across it - so nobody of his own close beside its path: logged, a man standing 2.7 m
@@ -3723,6 +3809,16 @@ static func _keep_apart(s) -> void:
 	if moving and s.has_meta("ff_side") and G.sim_time < float(s.get_meta("ff_side_t", 0.0)):
 		var sp0 = s.want.length()
 		s.want = (s.want + (s.get_meta("ff_side") as Vector3) * sp0 * 0.8).limit_length(sp0 * 1.1)
+	# standing in a friend's line of fire: out of it (see aim_and_fire). On the move he drifts aside as he
+	# goes; standing about in the open he shuffles a step aside - not out of cover, and not while he's
+	# shooting himself (then it's the man behind who moves).
+	if s.has_meta("lane_t") and G.sim_time < float(s.get_meta("lane_t", 0.0)) and not s.is_player:
+		var ls: Vector3 = s.get_meta("lane_side")
+		if moving:
+			var sp1 = s.want.length()
+			s.want = (s.want + ls * sp1 * 0.9).limit_length(sp1 * 1.1)
+		elif not s.in_cover and s.climb == null and G.sim_time - s.fired_t > 1.5 and s.task != "medic" and s.dragging == null:
+			s.want = ls * 1.3
 	if push != Vector3.ZERO:
 		if moving:
 			var sp = s.want.length()

@@ -976,9 +976,9 @@ func _weapons(dt: float) -> void:
 		# (along where the barrel really points, and along where it's meant to: the turret can still be a
 		# couple of degrees off when it fires, and a shell aimed past our men at 140 m went into one of them
 		# standing a metre and a half off the line at 39 m)
-		if AI.friendly_in_line(controller, muzzle(), _gun_dir(), muzzle().distance_to(want), ((4.5 if kind == "armoredcar" else (15.0 if heavy else 11.5)) if use_cannon else -1.0)) != null:
+		if AI.friendly_in_line(controller, muzzle(), _gun_dir(), muzzle().distance_to(want), ((6.5 if kind == "armoredcar" else (15.0 if heavy else 11.5)) if use_cannon else -1.0)) != null:
 			return
-		if AI.friendly_in_line(controller, muzzle(), dir, muzzle().distance_to(want), ((4.5 if kind == "armoredcar" else (15.0 if heavy else 11.5)) if use_cannon else -1.0)) != null:
+		if AI.friendly_in_line(controller, muzzle(), dir, muzzle().distance_to(want), ((6.5 if kind == "armoredcar" else (15.0 if heavy else 11.5)) if use_cannon else -1.0)) != null:
 			return
 	if use_cannon and flamer:
 		flame_cd -= dt
@@ -1071,7 +1071,10 @@ func _weapons(dt: float) -> void:
 			var spread = W["spread"] + (0.008 if absf(speed) > 1.0 else 0.0) + (0.02 if kind == "aagun" else 0.0)
 			tracer_n += 1
 			Combat.bright = tracer_n % 4 == 0
+			Combat.shot_base = _gun_dir()
+			Combat.shot_spread = spread
 			Combat.fire_ray(controller, muzzle(), Combat.spread_dir(_gun_dir(), spread), W, true, [body.get_rid()])
+			Combat.shot_base = Vector3.ZERO
 			Combat.bright = false
 			G.fx.muzzle(muzzle(), false)
 			G.audio.shot(muzzle(), W)

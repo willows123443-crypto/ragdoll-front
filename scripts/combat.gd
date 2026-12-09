@@ -30,6 +30,9 @@ static func fire_weapon(s, origin: Vector3, dir: Vector3, spread: float) -> void
 		if s.team > 0 and not s.is_player:
 			spread *= float(Commander.handicap(s.team)["aim"])
 	s.fired_t = G.sim_time
+	s.vis_run = 0.0
+	if not s.nf_hist.is_empty():
+		s.nf_hist.clear()
 	if s.cls == "sniper":
 		s.shots_here += 1
 	if W["id"] == "lmg":
@@ -75,8 +78,11 @@ static func fire_weapon(s, origin: Vector3, dir: Vector3, spread: float) -> void
 	else:
 		# machine guns load every fourth round as a tracer that glows hot enough to see from the air
 		bright = W["id"] in ["lmg", "hmg", "bar"] and s.mag % 4 == 0
+		shot_base = dir
+		shot_spread = spread
 		for k in range(W["pellets"]):
 			fire_ray(s, origin, spread_dir(dir, spread + (W["spread"] if W["pellets"] > 1 else 0.0)), W, k == 0 or k % 3 == 0)
+		shot_base = Vector3.ZERO
 		bright = false
 	if not W.get("silent", false):
 		G.fx.muzzle(origin, W["id"] == "shotgun" or W["id"] == "sniper")
@@ -114,6 +120,42 @@ static func _box_exit(o: Vector3, d: Vector3, lo: Vector3, hi: Vector3) -> float
 
 static var bright = false     # the next round fired is a glowing tracer
 
+# --rlog (tests) for bullets: a round from one of the AI that strikes a living man of his own side is printed
+# as a BLOG line with what the man who fired it saw - where he meant the shot to go, how far the round strayed
+# from that, where the man it hit stood against that line, what the friend check says about it now, and how
+# he came to be firing (the calls that led to the shot).
+static var shot_base = Vector3.ZERO     # the line the shot was aimed along, before its spread (set by fire_weapon)
+static var shot_spread = 0.0
+static func _bl_hit(shooter, o: Vector3, d: Vector3, W: Dictionary, v, part, t: float) -> void:
+	if shooter == null or not is_instance_valid(shooter) or shooter.is_player or v.team != shooter.team or v.state == "dead" or v.zombie or shooter.zombie:
+		return
+	var base: Vector3 = shot_base if shot_base != Vector3.ZERO else d
+	var ap = shooter.get_meta("aim_pt") if shooter.has_meta("aim_pt") and G.sim_time - float(shooter.get_meta("aim_pt_t", -9.0)) < 0.3 else null
+	var L = o.distance_to(ap) if ap != null else 60.0
+	var ff = AI.friendly_in_line(shooter, o, base, L)
+	var vc: Vector3 = v.chest() - o
+	var tl = vc.dot(base)
+	var st = []
+	for f in get_stack():
+		st.append(str(f.get("function", "?")))
+	var tg = "nobody"
+	if shooter.vis_t != null and is_instance_valid(shooter.vis_t):
+		tg = "sees %s at %.0f m" % [BugBox.who(shooter.vis_t), shooter.vis_t.pos.distance_to(o)]
+	if shooter.target != null and is_instance_valid(shooter.target) and shooter.target != shooter.vis_t:
+		tg += ", target %s at %.0f m" % [BugBox.who(shooter.target), shooter.target.pos.distance_to(o)]
+	var me = "%s%s%s, moving %.1f m/s, supp %.2f, task %s" % [
+		("in a %s, " % shooter.vehicle.kind) if shooter.vehicle != null and is_instance_valid(shooter.vehicle) else "",
+		"prone, " if shooter.prone else ("crouched, " if shooter.crouch > 0.5 else ""),
+		"in cover, " if shooter.in_cover else "", shooter.vel.length(), shooter.supp, str(shooter.task)]
+	var him = "%s%s, moving %.1f m/s, %s" % [
+		("in a %s, " % v.vehicle.kind) if v.vehicle != null and is_instance_valid(v.vehicle) else "",
+		"prone" if v.prone else ("crouched" if v.crouch > 0.5 else "standing"), v.vel.length(), str(v.state)]
+	print("BLOG %s %s by %s, hit %s (%s) %.0f m out | the round strayed %.1f deg from the aim (spread %.3f) | aimed at %s | %s | the man hit was %.1f m along the aim and %.1f m off it | friend check now says: %s | shooter: %s | man hit: %s, hp %.0f | fired from %s" % [
+		BugBox.clock(G.sim_time), W["id"], BugBox.who(shooter), BugBox.who(v), str(part), t,
+		rad_to_deg(base.angle_to(d)), shot_spread, ("a point %.0f m out" % L) if ap != null else "no aim point", tg,
+		tl, (vc - base * tl).length(), "nobody" if ff == null else (BugBox.who(ff) if ff is Node and ff.has_method("chest") else str(ff)),
+		me, him, v.hp, " < ".join(st.slice(1, 6))])
+
 static func fire_ray(shooter, o: Vector3, d: Vector3, W: Dictionary, vis: bool, extra_ex: Array = []) -> void:
 	var exclude: Array = shooter.rids.duplicate()
 	exclude.append_array(extra_ex)
@@ -149,6 +191,8 @@ static func fire_ray(shooter, o: Vector3, d: Vector3, W: Dictionary, vis: bool, 
 			dmg = W["dmg"] * maxf(0.25, 1.0 - (t - 15.0) / 20.0)
 		if hit.collider.has_meta("soldier"):
 			events.append({"t": t, "s": hit.collider.get_meta("soldier"), "part": hit.collider.get_meta("part"), "p": hit.position, "dmg": dmg})
+			if rlog:
+				_bl_hit(shooter, o, d, W, hit.collider.get_meta("soldier"), hit.collider.get_meta("part"), t)
 			t_end = t
 			break
 		var col = hit.collider.get_meta("col") if hit.collider.has_meta("col") else null

@@ -240,6 +240,10 @@ static func fire_ray(shooter, o: Vector3, d: Vector3, W: Dictionary, vis: bool, 
 				s.decide_t = minf(s.decide_t, 0.25)
 			if shooter.team != s.team:
 				AI.add_intel(s, shooter, shooter.pos, 5.0, false)
+				# (and where that came from, to keep firing back at once he's gone to ground)
+				if not s.zombie and not shooter.zombie:
+					s.set_meta("fire_from", shooter.pos + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5)))
+					s.set_meta("fire_from_t", G.sim_time)
 				Morale.shock(s, add * 9.0)
 				# a crack overhead: heads snap round toward where it came from
 				s.look_p = shooter.pos
@@ -1028,6 +1032,23 @@ static func throw_grenade(s, target: Vector3, type: String, cook: float = 0.0) -
 		# (nor with something in the way of the throw: a frag that clips a wall or a window frame on the
 		# way up or the way down drops short, among the men he threw it from - two men were killed 2 and
 		# 5 m from the man who threw it)
+		# (no further than a man can throw one: logged, men "threw" at men 47 and 81 m off, and the grenade
+		# went off 8-14 m out, by his own men)
+		if type in ["frag", "molotov"] and G.dist2d(s.pos, target) > 30.0:
+			s.nade_cd = maxf(s.nade_cd, 3.0)
+			held_n += 1
+			return
+		# (and the arc it will really fly, traced: one that clips a wall or a frame on the way drops short or
+		# comes back - logged, two went off 3-7 m from where they were aimed, by the thrower and his men)
+		# (a throw that touches anything short of the spot it's meant for is no good, not even near the end:
+		# the frame of the window it's meant to go in through sends it back - logged, two thrown into houses
+		# went off 2 and 7 m from the men who threw them)
+		if type in ["frag", "molotov"]:
+			var ah = arc_hit(s, s.head_pos() + Vector3(0, 0.1, 0), target)
+			if ah != null and G.dist2d(ah, target) > 1.5:
+				s.nade_cd = maxf(s.nade_cd, 3.0)
+				held_n += 1
+				return
 		if type == "frag" and G.dist2d(s.pos, target) > 5.0:
 			var apex = (chest + target) * 0.5 + Vector3(0, clampf(G.dist2d(s.pos, target) * 0.22, 1.2, 5.0), 0)
 			if not G.ray(chest, apex, G.L_WORLD).is_empty() or not G.ray(apex, target + Vector3(0, 0.6, 0), G.L_WORLD).is_empty():
@@ -1064,6 +1085,11 @@ static func throw_grenade(s, target: Vector3, type: String, cook: float = 0.0) -
 			return
 		# (a throw cut short when he was knocked down leaves nothing behind)
 		s.set_meta("throw_pending", [target, type, cook])
+		if rlog:
+			var st0 = []
+			for f in get_stack():
+				st0.append(str(f.get("function", "?")))
+			s.set_meta("throw_stack", " < ".join(st0.slice(1, 6)))
 		G.audio.pin(s.pos + Vector3(0, 1.2, 0))
 		s.throw_t = THROW_T
 		s.set_meta("throw_T", THROW_T)
@@ -1085,6 +1111,23 @@ static func friend_near(s, p: Vector3, r: float):
 	return null
 
 # the moment of release, from the throw animation (or at once for the player)
+# where a thrown grenade first touches something (not glass, which it goes through), flown the way
+# _throw_now throws it; null if it gets all the way
+static func arc_hit(s, start: Vector3, target: Vector3):
+	var dist = G.dist2d(target, start)
+	var T = clampf(0.6 + dist * 0.035, 0.7, 1.6)
+	var v = Vector3((target.x - start.x) / T, (target.y + 0.2 - start.y) / T - 0.5 * G.GRAV * T, (target.z - start.z) / T)
+	var p = start
+	var n = int(ceil(T / 0.04))
+	for k in range(n):
+		var q = p + v * 0.04
+		v.y += G.GRAV * 0.04
+		var h = G.ray(p, q, G.L_WORLD, s.rids)
+		if not h.is_empty():
+			return h.position
+		p = q
+	return null
+
 static func release_throw(s) -> void:
 	if not s.has_meta("throw_pending"):
 		return
@@ -1117,6 +1160,15 @@ static func _throw_now(s, target: Vector3, type: String, cook: float = 0.0) -> v
 	var dist = G.dist2d(target, start)
 	var T = clampf(0.6 + dist * 0.035, 0.7, 1.6)
 	var v = Vector3((target.x - start.x) / T, (target.y + 0.2 - start.y) / T - 0.5 * G.GRAV * T, (target.z - start.z) / T)
+	# (looked at again from where his hand really is as it leaves it: he may have run on a couple of metres
+	# since he pulled the pin - one throwing on the run hit something halfway and it went off 7 m from him)
+	if type in ["frag", "molotov"] and not s.is_player:
+		var ah = arc_hit(s, start, target)
+		if ah != null and G.dist2d(ah, target) > 1.5:
+			s.nade_cd = maxf(s.nade_cd, 3.0)
+			s.throw_t = 0.0
+			held_n += 1
+			return
 	var g = RigidBody3D.new()
 	g.collision_layer = G.L_DEBRIS
 	g.collision_mask = G.L_WORLD | G.L_DEBRIS
@@ -1137,11 +1189,27 @@ static func _throw_now(s, target: Vector3, type: String, cook: float = 0.0) -> v
 	g.add_child(m)
 	g.set_meta("type", type)
 	var fuse = {"smoke": 1.6, "marker": 1.4, "satchel": 4.0, "sticky": 3.2, "molotov": 1.0}.get(type, 2.6)
+	# (a trained man cooks his grenade a second before he lets go, so it goes off as it lands instead of
+	# lying there long enough to be thrown back - never so long it could go off in the air short of them)
+	if type == "frag" and not s.is_player and cook <= 0.0 and G.mode != "horde" and not s.zombie and AI.smart(s) and randf() < 0.6:
+		cook = randf_range(0.5, 1.3)
+		if randf() < 0.25:
+			G.fx.callout(s, G.pick(["Cooking it!", "One... two...", "Frag out!"]))
+	if type == "frag" and cook > 0.0 and not s.is_player:
+		cook = clampf(cook, 0.0, fuse - T - 0.45)
 	if type == "frag":
 		fuse = maxf(0.7, fuse - cook)
 	g.set_meta("fuse", fuse)
 	g.set_meta("seen", {})
 	g.set_meta("owner", s)
+	if rlog and not s.is_player:
+		var st = []
+		for f in get_stack():
+			st.append(str(f.get("function", "?")))
+		var fn = friend_near(s, target, 8.0)
+		g.set_meta("gl", {"aim": target, "from": start, "t": G.sim_time, "cook": cook, "fuse": fuse, "stack": str(s.get_meta("throw_stack", " < ".join(st.slice(1, 6)))),
+			"check": "nobody" if fn == null else (BugBox.who(fn) if fn is Node and fn.has_method("chest") else str(fn)),
+			"thrower": BugBox.who(s), "team": s.team, "near": _gl_near(s.team, target, s)})
 	G.fx.add_child(g)
 	g.global_position = start
 	g.linear_velocity = v
@@ -1240,6 +1308,8 @@ static func step_grenades() -> void:
 				boom("sticky bomb", g.global_position, owner_s, 0.9)
 			else:
 				G.bal_add("boom: grenade")
+				if rlog and g.has_meta("gl"):
+					_gl_burst(g, owner_s)
 				boom("grenade", g.global_position, owner_s, 1.0)
 			g.queue_free()
 			G.grenades.remove_at(i)
@@ -1279,6 +1349,37 @@ static func _sticky_tick(g: RigidBody3D) -> void:
 			return
 
 # soldiers who see a grenade land near them dive away, or grab it and throw it back
+# --rlog (tests) for hand grenades: one that goes off with men of the thrower's own side within 7 m prints a
+# GLOG line with where it was meant to land and where it went off, how long it flew, whether it was thrown back,
+# who of his own was near the spot he aimed at when he threw and who is near it now, and how he came to throw it.
+static func _gl_near(team: int, p: Vector3, ex) -> String:
+	var out = []
+	for o in G.soldiers:
+		if o == ex or o.team != team or o.state == "dead" or o.zombie:
+			continue
+		var d = o.chest().distance_to(p)
+		if d < 9.0:
+			out.append("%s %.1f m" % [BugBox.who(o), d])
+	return "nobody" if out.is_empty() else ", ".join(out)
+
+static func _gl_burst(g, owner_s) -> void:
+	var gl: Dictionary = g.get_meta("gl")
+	var p: Vector3 = g.global_position
+	var near = []
+	for o in G.soldiers:
+		if o.team != int(gl["team"]) or o.state == "dead" or o.zombie:
+			continue
+		var d = o.chest().distance_to(p)
+		if d < 7.0:
+			near.append("%s %.1f m%s%s" % [BugBox.who(o), d, " (the thrower)" if BugBox.who(o) == gl["thrower"] else "", (" moving %.1f" % o.vel.length()) if o.vel.length() > 0.6 else ""])
+	if near.is_empty():
+		return
+	var back = owner_s != null and BugBox.who(owner_s) != gl["thrower"]
+	print("GLOG %s grenade by %s%s, went off %.1f m from where he aimed (aimed %.0f m from him, it went off %.0f m from him), %.1f s after the throw (fuse %.1f, cooked %.1f) | his men near where it went off: %s | near the aim when he threw: %s | friend check at the throw: %s | thrown from %s" % [
+		BugBox.clock(G.sim_time), gl["thrower"], (", THROWN BACK by %s" % BugBox.who(owner_s)) if back else "",
+		p.distance_to(gl["aim"]), G.dist2d(gl["from"], gl["aim"]), G.dist2d(gl["from"], p), G.sim_time - float(gl["t"]), float(gl["fuse"]), float(gl["cook"]),
+		", ".join(near), gl["near"], gl["check"], gl["stack"]])
+
 static func _grenade_reactions(g: RigidBody3D, fuse: float) -> void:
 	var gp = g.global_position
 	if g.linear_velocity.length() > 4.0 and not g.has_meta("stuck_v"):
@@ -1315,6 +1416,31 @@ static func _grenade_reactions(g: RigidBody3D, fuse: float) -> void:
 			g.set_meta("seen", {})
 			s.throw_t = 0.55
 			G.fx.callout(s, G.pick(["Throwing it back!", "Return to sender!", "Get it out of here!"]))
+			return
+		# right at his feet and still a moment left: a steady man boots it away from his mates, then gets down
+		if g.get_meta("type") == "frag" and d < 1.8 and fuse > 0.6 and s.stun <= 0.0 and not g.has_meta("stuck_v") and s.vehicle == null \
+				and s.morale > 60.0 and randf() < 0.3:
+			var kd = G.flat(gp - s.pos)
+			if kd.length_squared() < 0.01:
+				kd = Vector3(randf() - 0.5, 0, randf() - 0.5)
+			kd = kd.normalized()
+			# not toward his own men: turn it to whichever side has fewest of them
+			var best_k = kd
+			var bn = 99
+			for a in [0.0, 1.2, -1.2, 2.4, -2.4]:
+				var kk = kd.rotated(Vector3.UP, a)
+				var n = 0
+				for o in G.soldiers:
+					if o != s and o.team == s.team and o.state == "alive" and G.dist2d(o.pos, gp + kk * 6.0) < 5.0:
+						n += 1
+				if n < bn:
+					bn = n
+					best_k = kk
+			g.linear_velocity = best_k * 7.5 + Vector3(0, 1.8, 0)
+			g.set_meta("seen", {})
+			G.fx.callout(s, G.pick(["Kicked it!", "Get away from it!", "Out of here!"]))
+			s.fall(randf_range(0.9, 1.4))
+			s.push(0, -best_k * 2.5 + Vector3(0, 0.8, 0), 0.6)
 			return
 		# dive flat away from it
 		var away = G.flat(s.pos - gp)

@@ -197,6 +197,13 @@ static func _danger_cross(q, L) -> void:
 
 # an enemy holed up in a building: get to the door, stack up, grenade in, then all go in together
 static func _stack_up(q, L) -> void:
+	var sp = q.get("stack_post")
+	if sp != null and G.sim_time > float(sp["t"]):
+		q["stack_post"] = null
+		var tm = sp["m"]
+		if is_instance_valid(tm) and tm.state == "alive":
+			AI.go_to(tm, sp["p"], 4.0)
+			tm.set_meta("duck_after_t", G.sim_time + 2.4)
 	if q.get("stack") != null:
 		var sk = q["stack"]
 		var go = G.sim_time > sk["t"]
@@ -213,8 +220,23 @@ static func _stack_up(q, L) -> void:
 					thrower = m
 					break
 			if thrower != null:
+				# the door pushed open first, or the grenade comes straight back off it
+				var dr = q.get("breach_door")
+				if dr != null and dr["alive"]:
+					Doors.open(dr, thrower.pos, true)
+				var ng = G.grenades.size()
 				Combat.throw_grenade(thrower, sk["in"], "frag")
-				Voice.say(thrower, "frag_in")
+				if G.grenades.size() > ng:
+					Voice.say(thrower, "frag_in")
+					events["stack_nade"] = events.get("stack_nade", 0) + 1
+					# and out of the doorway, flat against the wall, until it's gone off
+					# (once it has left his hand)
+					var dr2 = q.get("breach_door")
+					if dr2 != null:
+						var off: Vector3 = (dr2["along"] as Vector3) * (1.6 if randf() < 0.5 else -1.6)
+						q["stack_post"] = {"m": thrower, "p": sk["at"] + off, "t": G.sim_time + 0.7}
+				else:
+					events["stack_nonade"] = events.get("stack_nonade", 0) + 1
 			q["breach_p"] = sk["in"]
 			q["breach_go"] = G.sim_time + (2.6 if thrower != null else 0.3)
 			q["breach_rushed"] = false
@@ -247,13 +269,22 @@ static func _stack_up(q, L) -> void:
 	at.y = G.world.ground_y(at.x, at.z)
 	var men = []
 	var side: Vector3 = door["along"]
+	# the man with the grenade takes the spot square in front of the door, so his throw goes straight in
+	# rather than off the frame from the side of it; the rest flatten against the wall either side
+	var cands = []
 	for m in q["members"]:
-		if m.state == "alive" and not m.is_player and m.vehicle == null and men.size() < 4 and not Squad.posted(m):
-			AI.release_cover(m)
-			m.task = "clear"
-			var k = men.size()
-			AI.go_to(m, at + side * ((0.9 + 0.6 * (k / 2)) * (1.0 if k % 2 == 0 else -1.0)), 4.6)
-			men.append(m)
+		if m.state == "alive" and not m.is_player and m.vehicle == null and not Squad.posted(m):
+			cands.append(m)
+	cands.sort_custom(func(a, b): return (a.grenades > 0) and not (b.grenades > 0))
+	for m in cands:
+		if men.size() >= 4:
+			break
+		AI.release_cover(m)
+		m.task = "clear"
+		var k = men.size()
+		var spot = at if k == 0 and m.grenades > 0 else at + side * ((1.1 + 0.6 * ((k - 1) / 2)) * (1.0 if k % 2 == 1 else -1.0))
+		AI.go_to(m, spot, 4.6)
+		men.append(m)
 	if men.is_empty():
 		return
 	q["stack"] = {"men": men, "at": at, "in": door["c"] - door["n"] * 2.5, "t": G.sim_time + 12.0}

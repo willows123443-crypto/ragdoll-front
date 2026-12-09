@@ -286,6 +286,32 @@ static func can_fire_from(cp, threat: Vector3) -> bool:
 static func cover_free(cp, s) -> bool:
 	return cp.owner_s == null or cp.owner_s == s or not is_instance_valid(cp.owner_s) or cp.owner_s.state == "dead"
 
+# how badly a spot sits in the way of his own side's fire, or behind one of them: 6 for a friend in front of it,
+# 5 for standing in front of a friend, both looking toward the threat
+static func lane_crowd(s, p: Vector3, threat: Vector3) -> float:
+	var u = G.flat(threat - p)
+	var de = u.length()
+	if de < 2.0:
+		return 0.0
+	u /= de
+	var pen = 0.0
+	for o in G.soldiers:
+		if o == s or o.team != s.team or o.state != "alive" or o.zombie:
+			continue
+		var op: Vector3 = o.cover.p if o.cover != null and is_instance_valid(o.cover) else o.pos
+		if G.dist2d(op, p) > 25.0 or absf(op.y - p.y) > 2.5:
+			continue
+		var v = G.flat(op - p)
+		var t = v.dot(u)
+		if t > 1.0 and t < minf(de, 25.0) and (v - u * t).length() < 1.0:
+			pen = maxf(pen, 6.0)
+		var uf = G.flat(threat - op).normalized()
+		var w = G.flat(p - op)
+		var t2 = w.dot(uf)
+		if t2 > 1.0 and t2 < 25.0 and (w - uf * t2).length() < 1.0:
+			pen = maxf(pen, 5.0)
+	return pen
+
 static func find_cover(s, threat: Vector3, mode: String):
 	var dme = G.dist2d(s.pos, threat)
 	var max_d = 10.0 if mode == "hold" else (20.0 if mode == "defend" else 32.0)
@@ -357,6 +383,11 @@ static func find_cover(s, threat: Vector3, mode: String):
 		if not cover_safe(cp, threat):
 			continue
 		var sc2 = cands[k][0]
+		# (not a spot with one of his own between it and the enemy, nor one right in front of a man of his own:
+		# in the office against the dead, half the time spent by men with one in sight and no shot was two men
+		# holding spots one behind the other down the same corridor, the one at the back unable to fire)
+		if not hiding:
+			sc2 += lane_crowd(s, cp.p, threat)
 		if cp.type == "wall":
 			sc2 += -1.0 if can_fire_from(cp, threat) else (2.0 if hiding else 8.0)
 		elif not can_fire_from(cp, threat):
@@ -2830,12 +2861,26 @@ static func aim_at(s, pt: Vector3, rate: float) -> float:
 	s.aim_pitch += clampf(dp - s.aim_pitch, -3.0 * G.DT, 3.0 * G.DT)
 	return absf(G.wrap_a(dy - s.aim_yaw))
 
+# how tall a bit of low cover is, as the stance code reckons it
+static func low_cover_h(cp) -> float:
+	if cp.col != null:
+		return clampf(cp.col.hi.y - cp.col.gy, 0.4, 2.0)
+	if cp.has_meta("crater"):
+		return 0.6
+	return 1.6
+
 static func exposed_for_shot(s) -> bool:
 	if not s.in_cover or s.cover == null:
 		return true
 	var t = s.cover.type
 	if t == "low":
-		return not (s.peek_vis or s.force_peek) or s.crouch < 0.35
+		# (up far enough that his eyes - and his muzzle - clear the top: the stance code raises him only that
+		# far, eyes at 1.53 - 0.42 x crouch, so behind a wall under about 1.4 m he was never "up" by the old
+		# test, crouch under 0.35, however long he peeked)
+		if not (s.peek_vis or s.force_peek):
+			return true
+		var h = low_cover_h(s.cover)
+		return s.crouch < 0.35 or (1.53 - 0.42 * s.crouch) >= h + 0.1
 	if t == "corner" or (t == "wall" and s.cover.side != 0.0):
 		return not (s.peek_vis or s.force_peek) or absf(s.lean) > 0.6
 	return not s.peek_vis
@@ -2929,6 +2974,7 @@ static func aim_and_fire(s) -> void:
 		veh_t = null
 	var point = null
 	var extra = 0.0
+	var fire_mode = ""
 	if veh_t != null:
 		point = veh_t.center()
 	elif tgt != null:
@@ -2943,6 +2989,18 @@ static func aim_and_fire(s) -> void:
 	elif s.task == "raze" and s.has_meta("raze_p") and s.move_target == null:
 		point = s.get_meta("raze_p")
 		extra = 0.01
+	elif tgt == null and veh_t == null and base_fire_point(s) != null:
+		# the squad's base of fire while others work round the side: the whole stretch of hedge or wall
+		# the enemy is behind, swept from end to end, seen or not
+		point = base_fire_point(s)
+		extra = 0.035
+		fire_mode = "base"
+	elif tgt == null and veh_t == null and spot_fire_point(s, W) != null:
+		# fired on from somewhere he can't see into now, or the man he was shooting at ducked: he keeps
+		# putting rounds into that spot for a few seconds, steadily, not wildly
+		point = spot_fire_point(s, W)
+		extra = 0.05
+		fire_mode = "spot"
 	# no spraying blind into a smoke screen: only if he saw them go into it a moment ago
 	if point != null and tgt == null and not G.smoke_clouds.is_empty() and G.blocked(s.head_pos(), point, true) and not G.blocked(s.head_pos(), point, false):
 		if G.sim_time - s.seen_t > 4.0:
@@ -2964,6 +3022,12 @@ static func aim_and_fire(s) -> void:
 		var err = aim_at(s, point, 5.5 + 5.0 * clampf((15.0 - pd) / 12.0, 0.0, 1.0))
 		if pd < 8.0:
 			err = maxf(0.0, err - (atan(0.3 / maxf(pd, 0.5)) - 0.04))
+		# (his pause between bursts runs down behind the wall too. It used to count down only while he was
+		# up and exposed - and he only came up once it had nearly run down - so a man who ducked in the
+		# middle of a pause stayed down for good with an enemy in sight: the top reason, on the field map,
+		# for men who had had one in sight ten seconds and more without a shot)
+		if s.in_cover and s.burst <= 0 and s.reload_t <= 0.0 and s.burst_cd > 0.0 and not exposed_for_shot(s):
+			s.burst_cd -= G.DT
 		s.want_peek = s.in_cover and (s.burst > 0 or s.burst_cd < 0.35) and s.reload_t <= 0.0
 		var nfw = "reloading" if s.reload_t > 0.0 else (("turning to aim" + (" (vaulting)" if s.vault != null else "")) if err >= 0.12 else ("not exposed (in cover)" if not exposed_for_shot(s) else ""))
 		if nfw != "":
@@ -3154,9 +3218,20 @@ static func aim_and_fire(s) -> void:
 						s.burst = mini(s.burst, maxi(1, W["burst"][0]))
 						if tgt == null:
 							s.burst = 0
-					elif af < 0.6 and tgt == null and randf() < 0.5 and s.task != "raze":
+					elif af < 0.6 and tgt == null and randf() < 0.5 and s.task != "raze" and fire_mode != "base":
 						s.burst = 0
 					s.burst_cd = (randf_range(0.35, 1.1) if W["auto"] else randf_range(0.2, 0.6)) * (1.0 + s.supp) * (3.0 if far else 1.0)
+					# (a base of fire: a machine gun keeps up long bursts; a spot he's only guessing at gets a
+					# round or two every couple of seconds, not his whole magazine)
+					if fire_mode == "base" and W["id"] in ["lmg", "mg", "hmg"] and not far:
+						s.burst = W["burst"][1] * 2
+						s.burst_cd *= 0.6
+					elif fire_mode == "base":
+						s.burst = mini(s.burst, 2)
+						s.burst_cd *= 1.6
+					elif fire_mode == "spot":
+						s.burst = mini(s.burst, 2 if W["auto"] else 1)
+						s.burst_cd *= 2.4
 	else:
 		if s.nf_why in ["", "-", "fired", "turning to aim", "reloading", "not exposed (in cover)", "barrel blocked", "friend in the line of fire", "gun in the wall", "between bursts (chose none)"] or s.nf_why.begins_with("held"):
 			s.nf_why = "no target in sight" if tgt == null else "no aim point"
@@ -3223,6 +3298,18 @@ static func _stance(s) -> void:
 		s.crouch_t = 1.0
 		s.prone_t = false
 		return
+	# working round the side of a pinned enemy: bent double as he gets close, and on his belly for the
+	# last stretch if rounds are coming his way
+	if s.task == "flank_move" and s.has_meta("flank_p"):
+		var fd = G.dist2d(s.pos, s.get_meta("flank_p"))
+		if fd < 20.0 and s.supp > 0.3:
+			s.prone_t = true
+			s.crouch_t = 0.0
+			return
+		if fd < 35.0:
+			s.prone_t = false
+			s.crouch_t = 1.0
+			return
 	# badly hurt and under fire: crawls the whole way to the medic or cover
 	if s.task == "crawl_med":
 		var md = (s.get_meta("crawl_med") if s.has_meta("crawl_med") else null)
@@ -3281,7 +3368,8 @@ static func _stance(s) -> void:
 				h = 0.6
 			if peek:
 				s.prone_t = false
-				s.crouch_t = clampf((1.53 - h) / 0.42, 0.0, 1.0)
+				# (eyes a hand's breadth over the top, so the barrel clears it too)
+				s.crouch_t = clampf((1.53 - h - 0.15) / 0.42, 0.0, 1.0)
 			else:
 				s.crouch_t = 1.0
 				s.prone_t = h < 1.2 and (s.supp > 0.6 or s.reload_t > 0.0)
@@ -3533,6 +3621,61 @@ static func short_gun(s) -> bool:
 	return s.wid in ["pistol", "silenced", "shotgun"]
 
 # would this shot (or its spread, or a rocket's blast) endanger a friend?
+# ---------------------------------------------------------------- base of fire, and fire at a remembered spot
+# set by Squad._suppress while part of the squad flanks: {"p", "side", "until"}
+static func base_fire_point(s):
+	if not s.has_meta("base_fire") or s.broken or s.is_player:
+		return null
+	var bf: Dictionary = s.get_meta("base_fire")
+	if G.sim_time > float(bf["until"]) or s.task in ["medic", "flank_move", "flee", "rout", "retreat", "drag", "help_walk", "board"] \
+			or Vector2(s.vel.x, s.vel.z).length() > 1.4 or s.ammo_frac() < 0.3 or s.W["rocket"] or s.W["gl"]:
+		return null
+	var p: Vector3 = bf["p"]
+	if G.dist2d(p, s.pos) > float(s.W["range"][1]) * 1.4:
+		return null
+	var half = 5.0 if s.W["auto"] else 2.0
+	return p + (bf["side"] as Vector3) * sin(G.sim_time * 0.5 + float(s.get_instance_id() % 7)) * half + Vector3(0, 0.9, 0)
+
+# fired on from a spot he can't see into, or the man he was shooting at went to ground: for a few seconds he
+# keeps rounds going into that spot (and calls it out, so the men round him do the same)
+static func spot_fire_point(s, W):
+	if s.broken or s.is_player or G.mode == "horde" or W["rocket"] or W["gl"] or W["id"] in ["sniper", "flame"] \
+			or s.task in ["medic", "flank_move", "flee", "rout", "retreat", "drag", "help_walk", "board", "clear"] \
+			or Vector2(s.vel.x, s.vel.z).length() > 1.4 or s.ammo_frac() < 0.4:
+		return null
+	var p = null
+	if s.has_meta("fire_from") and G.sim_time - float(s.get_meta("fire_from_t", -99.0)) < 8.0:
+		p = s.get_meta("fire_from")
+	elif s.has_seen and G.sim_time - s.seen_t < 5.0 and G.sim_time - s.seen_t > 0.6:
+		p = s.last_seen
+	if p == null or G.dist2d(p, s.pos) > float(W["range"][1]) * 1.2 or G.dist2d(p, s.pos) < 4.0:
+		return null
+	var aim: Vector3 = p + Vector3(0, 0.9, 0)
+	# (into the cover the enemy is behind, yes; into the wall right in front of his own face, no)
+	var h = G.ray(s.head_pos(), aim, G.L_WORLD, s.rids)
+	if not h.is_empty() and s.head_pos().distance_to(h.position) < s.head_pos().distance_to(aim) * 0.7:
+		return null
+	if G.sim_time - float(s.get_meta("spot_said_t", -99.0)) > 14.0:
+		s.set_meta("spot_said_t", G.sim_time)
+		_call_spot(s, p)
+	return aim
+
+static func _call_spot(s, p: Vector3) -> void:
+	var where = "over there"
+	if Doors.building_at(p) >= 0:
+		where = G.pick(["that house", "the window", "the building"])
+	elif not G.world.cover_near(p, 3.0).is_empty():
+		where = G.pick(["that cover", "behind that wall", "that hedge"])
+	if randf() < 0.6:
+		G.fx.callout(s, G.pick(["Fire from %s!" % where, "Contact, %s!" % where, "He's %s, keep firing!" % where, "Keep their heads down, %s!" % where]))
+	# the men round him who have nothing in their sights put rounds there too
+	if s.squad != null:
+		for m in s.squad["members"]:
+			if m != s and is_instance_valid(m) and m.state == "alive" and not m.is_player and m.vis_t == null and G.dist2d(m.pos, s.pos) < 30.0:
+				m.set_meta("fire_from", p + Vector3(randf_range(-2.0, 2.0), 0, randf_range(-2.0, 2.0)))
+				m.set_meta("fire_from_t", G.sim_time)
+				m.set_meta("spot_said_t", G.sim_time)
+
 static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_over: float = -1.0, spr: float = -1.0):
 	# (how far his rounds will really scatter: a man firing as he walks, or shaken, puts them several degrees
 	# off the line - in a logged run of the test battles most rounds that hit a man of his own had strayed
@@ -3656,8 +3799,12 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 		past = maxf(past, minf(40.0, spr * 330.0))
 		# (a machine gun's burst, or a mounted gun's - most of the rounds go on past a man at that range: one
 		# from a gun nest at a man 67 m off hit one of ours walking 21 m beyond him)
-		if s.W.get("auto", false) or (s.vehicle != null and is_instance_valid(s.vehicle)):
+		if s.W.get("auto", false):
 			past = maxf(past, 20.0)
+		# (a mounted gun's rounds carry further still: one from a gun nest at a man 68 m off hit one of ours
+		# 27 m beyond him, twice)
+		if s.vehicle != null and is_instance_valid(s.vehicle):
+			past = maxf(past, 40.0)
 	if past > 4.0 and not rocket and not flame:
 		var hw = G.ray(end, end + dir * past, G.L_WORLD)
 		if not hw.is_empty():

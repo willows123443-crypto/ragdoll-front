@@ -221,6 +221,7 @@ static func _flank(q) -> void:
 		if m != L and not m.is_player and m.state == "alive" and fireteam(m) == 1 - q.get("bound", 0) and n < 2 and not posted(m):
 			AI.release_cover(m)
 			m.task = "flank_move"
+			m.set_meta("flank_p", tgt.pos)
 			AI.go_to(m, spot + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)), 5.2)
 			q["flankers"].append(m)
 			n += 1
@@ -304,6 +305,10 @@ static func _suppress(q) -> void:
 			continue
 		AI.add_intel(m, tgt, tgt.pos, 1.0, true)
 		m.target = tgt
+		# a base of fire on where he is: the stretch of cover either side of him, swept, not just the one man
+		var lf = G.flat(tgt.pos - m.pos)
+		var sd = Vector3(-lf.z, 0, lf.x).normalized() if lf.length() > 0.5 else Vector3.RIGHT
+		m.set_meta("base_fire", {"p": tgt.pos, "side": sd, "until": q["supp_until"]})
 		if not said and randf() < 0.3:
 			Voice.say(m, "suppress")
 			said = true
@@ -503,7 +508,13 @@ static func _breach(q) -> void:
 	# someone with a grenade, close enough to throw it in
 	for m in q["members"]:
 		if m.state == "alive" and not m.is_player and m.grenades > 0 and G.dist2d(m.pos, p) < 22.0 and G.dist2d(m.pos, p) > 6.0:
-			Combat.throw_grenade(m, Doors.throw_point(m, p), "frag")
+			# (the window or door it goes in by can be right beside him even when the man inside isn't: not from
+			# so close that it goes off a few metres from him - logged, one posted through a window 3 m off went
+			# off 1.7 m from the man who threw it)
+			var tpp = Doors.throw_point(m, p)
+			if G.dist2d(m.pos, tpp) < 5.0:
+				continue
+			Combat.throw_grenade(m, tpp, "frag")
 			Voice.say(m, "frag_in")
 			events["breach"] += 1
 			q["breach_p"] = p

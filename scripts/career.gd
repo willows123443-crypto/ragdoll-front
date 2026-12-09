@@ -208,12 +208,15 @@ static func fav_map() -> String:
 
 # ---------------------------------------------------------------- what's new
 # (shown once when the game has changed since you last opened it, and any time from the title screen)
-const VERSION = "2026.12.11"
+const VERSION = "2026.12.12"
 const NEWS = [
-	"Men allow for their own aim: firing on the move or shaken, they keep a wider berth of their friends, or stop for a moment to take the shot",
-	"A man standing in a friend's line of fire steps out of it",
-	"Against the dead in the office, far fewer men stand about with one in sight and their finger off the trigger",
-	"Last update: the harbour, the flame tank, the Winter War and new sounds",
+	"A base of fire: while part of a squad works round the side, the rest sweep the hedge or wall the enemy is behind, the machine gunner in long bursts, and the flankers crawl the last stretch",
+	"Fired on from somewhere they can't see into, men keep putting rounds into that spot, call it out, and the men round them join in",
+	"Men cook their grenades so they can't be thrown back, and a steady man kicks one away from his mates",
+	"No more grenades thrown at men far out of reach or into a window frame: the throw is traced first",
+	"Men behind low walls come up to fire again instead of staying down with an enemy in sight",
+	"The grenadier stacks square in front of the door, opens it, throws, and steps aside before the squad goes in",
+	"Last update: men allow for their own aim and step out of a friend's line of fire",
 ]
 
 static func news_due() -> bool:

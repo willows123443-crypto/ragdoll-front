@@ -76,6 +76,7 @@ var game_time = 0.0
 var view_range = 150.0
 var path_budget = 0
 var storm = false          # campaign weather: rain and low cloud, nothing flies
+var winter = false         # the winter war: snow on the ground of every map, and falling
 var tutorial = false       # the guided first battle is running
 var merge_boxes = true     # map boxes drawn in a few big batches (off only to compare)
 var orders = [{"mode": "free", "point": null}, {"mode": "free", "point": null}, {"mode": "free", "point": null}, {"mode": "free", "point": null}]

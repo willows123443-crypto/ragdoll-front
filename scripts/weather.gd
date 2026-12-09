@@ -19,11 +19,11 @@ const RIPS = 28
 const PUFFS = 96
 
 static func wanted() -> String:
+	# (the snowy village and the winter war are always cold, and it snows there - a storm there is snow)
+	if G.map_id == "snowvillage" or G.winter:
+		return "cold"
 	if G.storm:
 		return "rain"
-	# (the snowy village is always cold, and it snows there)
-	if G.map_id == "snowvillage":
-		return "cold"
 	return G.settings.get("weather", "clear")
 
 static func reset() -> void:
@@ -36,6 +36,8 @@ static func reset() -> void:
 	rip_mm = null
 	puff_mm = null
 	flakes = null
+	if G.audio != null:
+		G.audio.wind(false)
 	kind = "clear"
 
 # once the map is built (and again if the weather is changed)
@@ -55,8 +57,10 @@ static func apply() -> void:
 		_ripple_pool()
 	else:
 		_puff_pool()
-		if G.map_id == "snowvillage":
+		if G.map_id == "snowvillage" or G.winter:
 			_snowfall()
+			if G.audio != null:
+				G.audio.wind(true)
 
 # snow drifting down round the camera: a box of flakes that follows the view
 static func _snowfall() -> void:
@@ -261,6 +265,8 @@ static func step(dt: float) -> void:
 	var cam = G.main.get_viewport().get_camera_3d()
 	if cam == null:
 		return
+	if G.audio != null:
+		G.audio.wind_tick()
 	if flakes != null and is_instance_valid(flakes):
 		flakes.global_position = cam.global_position + Vector3(0, 12, 0) - cam.global_transform.basis.z * 10.0
 	if kind == "rain" and rip_mm != null:

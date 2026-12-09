@@ -6,19 +6,19 @@ extends RefCounted
 
 const COSTS = {
 	"artillery": 14, "airstrike": 20, "paradrop": 16, "heli": 20,
-	"jeep": 9, "motorbike": 7, "halftrack": 16, "armoredcar": 24, "tank": 36, "heavytank": 55, "gunship": 40,
+	"jeep": 9, "motorbike": 7, "halftrack": 16, "armoredcar": 24, "tank": 36, "heavytank": 55, "flametank": 40, "gunship": 40,
 	"fighter": 26, "bomber": 34, "bridger": 16, "radar": 20, "ambulance": 9, "atgun": 14, "recon": 10, "technical": 8, "plough": 30, "oldtank": 30, "gunbus": 18, "techaa": 11,
 	"supplytruck": 12, "ammotruck": 10,
 }
 const NAMES = {
 	"artillery": "Artillery barrage", "airstrike": "Air strike", "paradrop": "Paratroopers", "heli": "Helicopter insertion",
 	"jeep": "Jeep", "motorbike": "Motorbike", "halftrack": "Half-track", "armoredcar": "Armoured car", "tank": "Tank", "gunship": "Gunship (70 s)",
-	"fighter": "Fighter (90 s)", "bomber": "Dive bomber (90 s)", "bridger": "Bridge layer", "radar": "Command truck", "ambulance": "Ambulance", "atgun": "Anti-tank gun", "heavytank": "Heavy tank", "recon": "Recon plane (30 s)", "technical": "Technical", "plough": "Mine plough tank", "oldtank": "Old tank", "gunbus": "Gun truck", "techaa": "Twin-gun technical",
+	"fighter": "Fighter (90 s)", "bomber": "Dive bomber (90 s)", "bridger": "Bridge layer", "radar": "Command truck", "ambulance": "Ambulance", "atgun": "Anti-tank gun", "heavytank": "Heavy tank", "flametank": "Flame tank", "recon": "Recon plane (30 s)", "technical": "Technical", "plough": "Mine plough tank", "oldtank": "Old tank", "gunbus": "Gun truck", "techaa": "Twin-gun technical",
 	"supplytruck": "Supply truck", "ammotruck": "Ammo truck",
 }
 
 # in commander mode, what has to be built before you can call each one in
-const NEEDS = {"plough": "depot", "technical": "depot", "oldtank": "depot", "gunbus": "depot", "techaa": "depot", "heavytank": "depot", "jeep": "depot", "motorbike": "depot", "halftrack": "depot", "armoredcar": "depot", "tank": "depot", "ambulance": "hospital",
+const NEEDS = {"plough": "depot", "technical": "depot", "oldtank": "depot", "gunbus": "depot", "techaa": "depot", "heavytank": "depot", "flametank": "depot", "jeep": "depot", "motorbike": "depot", "halftrack": "depot", "armoredcar": "depot", "tank": "depot", "ambulance": "hospital",
 	"radar": "depot", "bridger": "depot", "atgun": "depot", "gunship": "radio", "fighter": "radio", "bomber": "radio", "airstrike": "radio",
 	"paradrop": "radio", "heli": "radio", "recon": "radio"}
 const NEED_NAMES = {"depot": "a vehicle depot", "radio": "a radio mast", "hospital": "a field hospital"}
@@ -243,7 +243,7 @@ static func _ai_spend(t: int) -> void:
 	if veh < 3 and G.armor != "none":
 		opts.append_array(["jeep", "halftrack", "armoredcar", "motorbike"])
 		if G.armor == "heavy":
-			opts.append_array(["tank", "gunship", "heavytank"])
+			opts.append_array(["tank", "gunship", "heavytank", "flametank"])
 	if G.alive_count(t) < G.team_size * 0.6:
 		opts.append_array(["paradrop", "heli"])
 	# answer enemy aircraft with fighters; dive bombers against armour and bases
@@ -464,7 +464,7 @@ static func _step_planes(dt: float) -> void:
 
 # what the AI commander buys: riflemen first, engineers if it has none, AT men against armour,
 # more when it's losing men; capped so it can't flood the map
-const AI_VEH = ["jeep", "halftrack", "armoredcar", "tank", "heavytank", "technical", "motorbike"]      # (by kind: the militia's own are these underneath)
+const AI_VEH = ["jeep", "halftrack", "armoredcar", "tank", "heavytank", "flametank", "technical", "motorbike"]      # (by kind: the militia's own are these underneath)
 
 static func _ai_vehicle(t: int) -> bool:
 	if G.armor == "none" and not Prod.active():

@@ -41,9 +41,26 @@ const REGIONS = [
 	{"name": "Foundry Isle", "map": "factory", "p": Vector2(0.79, 0.2), "mode": "capture", "bonus": "factory"},
 	{"name": "Pinewatch", "map": "forest", "p": Vector2(0.79, 0.8), "mode": "general", "bonus": "hunters"},
 	{"name": "The Citadel", "map": "city", "p": Vector2(0.93, 0.5), "mode": "destroy", "hq": 1},
+	# ---- the third campaign, "The Winter War" (22 to 30): deep winter, snow on every field. You hold
+	# Frostgate; the Winter Palace is at the far end, behind the White Ridge or the Northern Depot.
+	{"name": "Frostgate", "map": "snowvillage", "p": Vector2(0.07, 0.5), "mode": "capture", "hq": 0, "winter": true},
+	{"name": "Birch Hollow", "map": "forest", "p": Vector2(0.27, 0.25), "mode": "capture", "bonus": "sawmill", "winter": true},
+	{"name": "The Frozen Lake", "map": "snowvillage", "p": Vector2(0.27, 0.76), "mode": "frontline", "bonus": "hunters", "winter": true},
+	{"name": "Iron Bridge", "map": "river", "p": Vector2(0.47, 0.17), "mode": "frontline", "bonus": "roads", "winter": true},
+	{"name": "Kolm Village", "map": "snowvillage", "p": Vector2(0.5, 0.5), "mode": "capture", "bonus": "recruits", "winter": true},
+	{"name": "The Ice Harbour", "map": "harbour", "p": Vector2(0.5, 0.84), "mode": "assault", "bonus": "harbour", "winter": true},
+	{"name": "White Ridge", "map": "pass", "p": Vector2(0.72, 0.33), "mode": "breakthrough", "bonus": "guns", "winter": true},
+	{"name": "Northern Depot", "map": "factory", "p": Vector2(0.74, 0.7), "mode": "capture", "bonus": "depot", "winter": true},
+	{"name": "The Winter Palace", "map": "city", "p": Vector2(0.93, 0.5), "mode": "destroy", "hq": 1, "winter": true},
 ]
 const ISLAND_REGIONS = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21]
 const ISLAND_LINKS = [[12, 13], [12, 14], [13, 15], [14, 15], [13, 16], [14, 17], [15, 18], [16, 18], [17, 18], [16, 19], [17, 20], [18, 19], [18, 20], [19, 21], [20, 21]]
+const WINTER_REGIONS = [22, 23, 24, 25, 26, 27, 28, 29, 30]
+const WINTER_LINKS = [[22, 23], [22, 24], [23, 25], [23, 26], [24, 26], [24, 27], [25, 28], [26, 28], [26, 29], [27, 29], [28, 30], [29, 30]]
+
+# is this battle being fought in the winter war (snow on the ground, snow falling)
+static func winter_battle() -> bool:
+	return active and current >= 0 and current < REGIONS.size() and REGIONS[current].get("winter", false)
 # How hard the campaign is. Easy and hard change what each side starts with and earns, how strong
 # Bravo's companies are and how readily they attack, and how good their soldiers are in a battle.
 const DIFF = {
@@ -124,16 +141,31 @@ static var data = {}
 static var current = -1          # region being fought over
 static var selected = -1         # army id picked on the map
 
-static func new_campaign(short: bool = false, islands: bool = false, difficulty: String = "normal", ironman: bool = false) -> void:
-	HQ = [12, 21] if islands else [0, 11]
+static func new_campaign(short: bool = false, islands: bool = false, difficulty: String = "normal", ironman: bool = false, winter: bool = false) -> void:
+	HQ = [22, 30] if winter else ([12, 21] if islands else [0, 11])
 	var D0: Dictionary = DIFF.get(difficulty, DIFF["normal"])
-	data = {"version": VERSION, "owner": [], "armies": [], "next_id": 0, "roster": [], "turn": 1, "funds": D0["funds"].duplicate(), "diff": difficulty, "iron": ironman, "hq": HQ.duplicate(), "map": "islands" if islands else ("short" if short else "main"),
+	data = {"version": VERSION, "owner": [], "armies": [], "next_id": 0, "roster": [], "turn": 1, "funds": D0["funds"].duplicate(), "diff": difficulty, "iron": ironman, "hq": HQ.duplicate(), "map": "winter" if winter else ("islands" if islands else ("short" if short else "main")),
 		"log": ["The campaign begins. Move your armies one region a turn, recruit with the war chest, cut the enemy's supply lines and take the Capital. Up to three companies can share a region: each has to be beaten before the ground changes hands."],
-		"pool": [], "sites": {}, "ruins": {}, "battle": null, "raised": [0, 0], "short": short, "links": ISLAND_LINKS if islands else (SHORT_LINKS if short else LINKS),
+		"pool": [], "sites": {}, "ruins": {}, "battle": null, "raised": [0, 0], "short": short, "links": WINTER_LINKS if winter else (ISLAND_LINKS if islands else (SHORT_LINKS if short else LINKS)),
 		"fallen": [], "plan": [], "choice": null, "pending_ev": null,
-		"headline": {"head": "WAR!", "sub": "The fleet is in the Sound. The Citadel is four landings away." if islands else "The army marches east. The Capital is %s regions away." % ("three" if short else "five"), "turn": 1}}
+		"headline": {"head": "WAR!", "sub": "Snow on every road. The Winter Palace is four marches away." if winter else "The fleet is in the Sound. The Citadel is four landings away." if islands else "The army marches east. The Capital is %s regions away." % ("three" if short else "five"), "turn": 1}}
 	var bs: int = D0["bravo_str"]
-	if islands:
+	if winter:
+		for i in range(REGIONS.size()):
+			data["owner"].append(-1 if not (i in WINTER_REGIONS) else (0 if i == 22 else 1))
+		var w0 = _add_army(0, 22, 12)
+		w0["veh"] = ["jeep", "halftrack"]
+		var w1 = _add_army(0, 22, 10)
+		w1["veh"] = ["jeep"]
+		_add_army(0, 22, 8)
+		_add_army(1, 25, 11 + bs)
+		_add_army(1, 26, 10 + bs)
+		var wb = _add_army(1, 27, 10 + bs)
+		wb["veh"] = ["jeep"]
+		var wc = _add_army(1, 30, 12 + bs)
+		wc["veh"] = ["armoredcar"]
+		data["log"] = ["The winter war begins. Frostgate is yours and nothing else: march through the snow to the Winter Palace, past the White Ridge or the Northern Depot. Deep snow slows every man off the roads. Up to three companies can share a region."]
+	elif islands:
 		for i in range(REGIONS.size()):
 			data["owner"].append(-1 if not (i in ISLAND_REGIONS) else (0 if i == 12 else 1))
 		var i0 = _add_army(0, 12, 12)
@@ -1327,7 +1359,7 @@ static func _power(a, defending: bool, sup: bool) -> float:
 	for m in a["men"]:
 		pw += 1.0 + 0.15 * int(m.get("vet", 0))
 	for v in a["veh"]:
-		pw += float({"jeep": 2.0, "technical": 2.5, "motorbike": 1.0, "halftrack": 4.0, "armoredcar": 6.0, "tank": 10.0, "heavytank": 14.0}.get(v, 2.0))
+		pw += float({"jeep": 2.0, "technical": 2.5, "motorbike": 1.0, "halftrack": 4.0, "armoredcar": 6.0, "tank": 10.0, "heavytank": 14.0, "flametank": 10.0}.get(v, 2.0))
 	return maxf(0.5, pw * (1.3 if defending else 1.0) * (1.0 if sup else 0.8))
 
 static func odds() -> Array:

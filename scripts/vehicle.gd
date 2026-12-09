@@ -160,6 +160,8 @@ const L_VEH = 8
 
 var kind = "jeep"
 var heavy = false        # a heavy tank: a tank with thicker armour, a bigger gun, and slower
+var flame_fuel = 0.0     # a flame tank: seconds of flame left in the tanks
+var flame_cd = 0.0
 var spec: Dictionary
 var team = 0
 var pos = Vector3.ZERO
@@ -272,6 +274,18 @@ static func make(kind_: String, team_: int, p: Vector3, yaw_: float) -> Vehicle:
 		for st in hs["seats"]:
 			st["o"] = st["o"] * 1.16
 		v.spec = hs
+	elif kind_ == "flametank":
+		# a tank with a flame projector in place of the gun: 26 m of burning fuel, a minute of it in the tanks,
+		# and a machine gun for anything further off. It has to get close, and it's built to.
+		v.kind = "tank"
+		var fs = SPECS["tank"].duplicate(true)
+		fs["name"] = "Flame tank"
+		fs["hp"] = 2000.0
+		fs["speed"] = 6.6
+		fs["standoff"] = 16.0
+		v.spec = fs
+		v.set_meta("flame", true)
+		v.flame_fuel = 60.0
 	elif kind_ == "plough":
 		v.kind = "tank"
 		var ps = SPECS["tank"].duplicate(true)
@@ -314,6 +328,8 @@ static func make(kind_: String, team_: int, p: Vector3, yaw_: float) -> Vehicle:
 		v._place(0.0)
 	if v.has_meta("plough"):
 		VehExt.plough_blade(v)
+	if v.has_meta("flame"):
+		VehExt.flame_kit(v)
 	return v
 
 static func _m(key: String, c: Color) -> StandardMaterial3D:
@@ -920,6 +936,13 @@ func _weapons(dt: float) -> void:
 	if kind == "atgun":
 		_atgun(controller, dt, want, shoot)
 		return
+	# a flame tank: the projector for anything within 26 m while there's fuel, the machine gun beyond
+	var flamer = has_meta("flame")
+	if flamer and want != null:
+		if controller.is_player:
+			use_cannon = flame_fuel > 0.0 and not Input.is_key_pressed(KEY_SHIFT)
+		else:
+			use_cannon = flame_fuel > 0.0 and (want as Vector3).distance_to(muzzle()) < 26.0
 	if want == null:
 		# no target: watch where the enemy was last seen, or sweep the front
 		var look = 0.0
@@ -957,7 +980,24 @@ func _weapons(dt: float) -> void:
 			return
 		if AI.friendly_in_line(controller, muzzle(), dir, muzzle().distance_to(want), ((4.5 if kind == "armoredcar" else (15.0 if heavy else 11.5)) if use_cannon else -1.0)) != null:
 			return
-	if use_cannon and kind == "armoredcar":
+	if use_cannon and flamer:
+		flame_cd -= dt
+		if flame_cd <= 0.0:
+			flame_cd = 0.06
+			var fd = _gun_dir()
+			# (not with one of our own in the fan)
+			if not controller.is_player:
+				for o in G.soldiers:
+					if o.team == team and o.state != "dead" and not o.hidden_in_vehicle:
+						var vv = o.chest() - muzzle()
+						var tt = vv.dot(fd)
+						if tt > 0.0 and tt < 28.0 and (vv - fd * tt).length() < 1.4 + tt * 0.14:
+							return
+			Combat.flame(controller, muzzle(), fd, 26.0, 1.6)
+			flame_fuel -= 0.06
+			if flame_fuel <= 0.0 and controller.is_player:
+				G.ui.message("The flame tanks are empty: the machine gun only now")
+	elif use_cannon and kind == "armoredcar":
 		if cannon_cd <= 0.0:
 			cannon_cd = 0.45
 			Combat.launch_shell(self, controller, muzzle(), Combat.spread_dir(_gun_dir(), 0.008), 0.5, 140.0, 110.0)
@@ -3885,4 +3925,4 @@ func _gunship_rockets(dt: float) -> void:
 			return
 	for side in [-1.0, 1.0]:
 		var o = global_transform * Vector3(side * 1.3, 1.15, 1.5)
-		Combat.launch_rocket(shooter, o, Combat.spread_dir((p - o).normalized(), 0.03), self)
+		Combat.launch_rocket(shooter, o, Combat.spread_dir((p - o).normalized(), 0.03), self, p)

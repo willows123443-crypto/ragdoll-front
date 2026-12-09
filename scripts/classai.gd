@@ -585,12 +585,20 @@ static func _rifle_grenade(s, known: bool, threat: Vector3) -> void:
 	# (and a clear way out for it: nothing solid in the first six metres of its climb)
 	if G.blocked(s.head_pos() + Vector3(0, 0.1, 0), s.head_pos() + to3 * 6.0 + Vector3(0, 2.0, 0)):
 		return
-	# (and nobody of his own where its arc really comes down, short of the target on a wall or a roof edge)
-	var lands = Combat.gl_impact(s, s.head_pos() + Vector3(0, 0.1, 0), p)
+	# (and nobody of his own where its arc really comes down, short of the target on a wall or a roof edge -
+	# worked out for the very spot it's fired at: the arc was looked along to the target, then the grenade
+	# was fired a couple of metres to one side of it, at 40 to 100 m a different arc, and ten of thirteen
+	# rifle grenades that came down near his own men in a full run of the test battles were these, mostly
+	# clipping a wall or a tree halfway there)
+	var aim_p = p + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
+	var lands = Combat.gl_impact(s, s.head_pos() + Vector3(0, 0.1, 0), aim_p)
 	if Combat.friend_near(s, lands, 9.0) != null:
 		return
+	# (and a grenade that comes down well short of what it was fired at hit something on the way: not worth it)
+	if G.dist2d(lands, aim_p) > 10.0 and Combat.friend_near(s, lands, 16.0) != null:
+		return
 	s.aim_yaw = atan2(p.x - s.pos.x, p.z - s.pos.z)
-	Combat.launch_rifle_grenade(s, s.head_pos() + Vector3(0, 0.1, 0), p + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)))
+	Combat.launch_rifle_grenade(s, s.head_pos() + Vector3(0, 0.1, 0), aim_p)
 	s.rgren -= 1
 	s.job_cd = 10.0
 	G.fx.callout(s, G.pick(["Rifle grenade out!", "Lobbing one over!"]))
@@ -647,7 +655,7 @@ static func _rocket_structure(s) -> bool:
 		s.job_cd = 3.0
 		return false
 	s.aim_yaw = atan2(aim.x - s.pos.x, aim.z - s.pos.z)
-	Combat.launch_rocket(s, s.head_pos() + Vector3(0, 0.1, 0), (aim - s.head_pos()).normalized())
+	Combat.launch_rocket(s, s.head_pos() + Vector3(0, 0.1, 0), (aim - s.head_pos()).normalized(), null, aim)
 	s.rockets -= 1
 	s.job_cd = 8.0
 	G.fx.callout(s, G.pick(["Rocket on their position!", "Hitting the bunker!"]))

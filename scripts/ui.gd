@@ -3,7 +3,7 @@ extends CanvasLayer
 
 var tool = "ctl"
 var tab = "units"
-const MAP_IDS = ["town", "field", "trenches", "forest", "city", "factory", "office", "beach", "valley", "front", "river", "pass", "huge", "random", "snowvillage"]
+const MAP_IDS = ["town", "field", "trenches", "forest", "city", "factory", "office", "beach", "valley", "front", "river", "pass", "huge", "random", "snowvillage", "harbour"]
 const TIPS = {"z:rally": "Click a place: every one of the dead goes there and waits, until one of them can see one of the living. Gather them out of sight",
 	"z:attack": "Click a place: every one of the dead goes there, and hunts from there",
 	"z:pit": "Click open ground, no nearer than 28 m to a living man: the dead come up from the pit nearest where you send them",
@@ -430,7 +430,7 @@ var dock_cards_list: Array = []      # [id, button] in order, for the number key
 var dock_pts_shown = -1
 
 const SB_VEH = [["jeep", "Jeep"], ["truck", "Truck"], ["motorbike", "Motorbike"], ["halftrack", "Half-track"], ["armoredcar", "Armoured car"],
-	["tank", "Tank"], ["heavytank", "Heavy tank"], ["plough", "Mine plough tank"], ["technical", "Technical"], ["ambulance", "Ambulance"], ["radar", "Command truck"], ["bridger", "Bridge layer"], ["gunship", "Gunship"],
+	["tank", "Tank"], ["heavytank", "Heavy tank"], ["flametank", "Flame tank"], ["plough", "Mine plough tank"], ["technical", "Technical"], ["ambulance", "Ambulance"], ["radar", "Command truck"], ["bridger", "Bridge layer"], ["gunship", "Gunship"],
 	["fighter", "Fighter"], ["bomber", "Dive bomber"], ["nest", "MG nest"], ["mortar", "Mortar"], ["artillery", "Field gun"], ["aagun", "AA gun"], ["atgun", "AT gun"], ["searchlight", "Searchlight"], ["dinghy", "Assault boat"]]
 const BUILD_LIST = [["fob", "FOB"], ["sandbags", "Sandbags"], ["wire", "Barbed wire"], ["traps", "Tank traps"], ["mgnest", "MG nest"],
 	["mortarpit", "Mortar pit"], ["aa", "AA gun"], ["cbgun", "Counter-battery gun"], ["tower", "Watchtower"], ["bunker", "Bunker"], ["hospital", "Field hospital"],
@@ -470,7 +470,7 @@ const RECRUIT = {
 		"desc": "A radio operator with two riflemen to guard him. Only a man with a radio can call artillery"},
 }
 # call-ins that happen as soon as you pay (no map click needed)
-const INSTANT = ["plough", "technical", "oldtank", "gunbus", "techaa", "recon", "atgun", "heavytank", "paradrop", "heli", "jeep", "motorbike", "halftrack", "armoredcar", "tank", "gunship", "fighter", "bomber", "bridger", "radar", "ambulance", "supplytruck", "ammotruck"]
+const INSTANT = ["plough", "technical", "oldtank", "gunbus", "techaa", "recon", "atgun", "heavytank", "flametank", "paradrop", "heli", "jeep", "motorbike", "halftrack", "armoredcar", "tank", "gunship", "fighter", "bomber", "bridger", "radar", "ambulance", "supplytruck", "ammotruck"]
 
 func _tabs() -> Array:
 	if G.mode == "commander":
@@ -534,7 +534,7 @@ func _cards(t: String) -> Array:
 				else:
 					out.append(["sup:" + k, Support.NAMES[k].split(" (")[0], "%d pts" % Support.COSTS[k] + ("" if k in INSTANT else " · click the map")])
 		"armour":
-			for k in ["jeep", "technical", "techaa", "motorbike", "halftrack", "gunbus", "armoredcar", "tank", "oldtank", "heavytank", "plough", "atgun", "ambulance", "radar", "bridger"]:
+			for k in ["jeep", "technical", "techaa", "motorbike", "halftrack", "gunbus", "armoredcar", "tank", "oldtank", "heavytank", "flametank", "plough", "atgun", "ambulance", "radar", "bridger"]:
 				if not Faction.support_ok(0, k) or not Rules.callin_ok(0, k):
 					continue
 				out.append(["sup:" + k, Support.NAMES[k], ("%d pts" % Support.COSTS[k]) if Support.unlocked(0, k) else Support.need_text(k)])
@@ -739,6 +739,7 @@ const SUP_DESC = {
 	"armoredcar": "Fast armoured car with a cannon; tough against infantry, vulnerable to rockets",
 	"tank": "Main battle tank: a big gun and thick armour. Infantry ride on the back",
 	"heavytank": "Slower, tougher and harder-hitting than the tank",
+	"flametank": "A flame projector instead of a gun: burns out anything within 26 m (a minute of fuel), a machine gun beyond",
 	"plough": "A tank with a mine plough that clears the road ahead of it",
 	"atgun": "Towed anti-tank gun, set up at the rally point",
 	"ambulance": "Picks up the wounded and takes them to a field hospital",
@@ -1176,7 +1177,7 @@ func _row(parent: Control, label: String, ctrl: Control) -> void:
 	parent.add_child(h)
 
 const MAP_NAMES = ["Town ruins", "Farmland", "Trenches", "Forest", "City blocks", "Tank factory (indoor)", "Ministry offices (3 floors, indoor)", "Beach landing", "Valley offensive (large)",
-	"Western front (large)", "River crossing (large)", "Mountain pass (large)", "Huge battlefield (huge)", "Random map (seed below)", "Snowy village"]
+	"Western front (large)", "River crossing (large)", "Mountain pass (large)", "Huge battlefield (huge)", "Random map (seed below)", "Snowy village", "Harbour"]
 
 func _section(parent: Control, title: String) -> void:
 	var l = _label(title.to_upper(), 12, Color(0.95, 0.75, 0.3))
@@ -1652,7 +1653,8 @@ func _campaign_new() -> Control:
 	cols.add_theme_constant_override("separation", 12)
 	v.add_child(cols)
 	for mp in [["The Mainland", "Twelve regions. March east from Westfield to the Capital.", false, false], ["The Short War", "Six regions of the same country: a few evenings' work.", true, false],
-			["The Islands", "Ten regions. All you hold is Port Haven: land on a beach and fight inland to the Citadel, which has only two ways in.", false, true]]:
+			["The Islands", "Ten regions. All you hold is Port Haven: land on a beach and fight inland to the Citadel, which has only two ways in.", false, true],
+			["The Winter War", "Nine regions in deep snow. From Frostgate past the frozen lake and the Ice Harbour to the Winter Palace.", false, false, true]]:
 		var pc = PanelContainer.new()
 		var sb = StyleBoxFlat.new()
 		sb.bg_color = Color(0.12, 0.14, 0.15, 1.0)
@@ -1671,8 +1673,9 @@ func _campaign_new() -> Control:
 		pv.add_child(dl)
 		var short_m: bool = mp[2]
 		var isl_m: bool = mp[3]
+		var win_m: bool = mp.size() > 4 and mp[4]
 		pv.add_child(_button("  Start  ", func():
-			Campaign.new_campaign(short_m, isl_m, camp_new_diff, camp_new_iron)
+			Campaign.new_campaign(short_m, isl_m, camp_new_diff, camp_new_iron, win_m)
 			camp_new = false
 			camp_result = ""
 			camp_fallen = false
@@ -2476,7 +2479,7 @@ func _fill_title() -> void:
 		if not first_go:
 			_title_button("First battle", "a guided fight: learn to command in five minutes", lesson)
 		_title_button("Commander", "fight a battle from above, RTS style", func(): _quick("commander"))
-		_title_button("Campaign", "three wars to choose from, one battle at a time", func(): _show_campaign())
+		_title_button("Campaign", "four wars to choose from, one battle at a time", func(): _show_campaign())
 		_title_button("Night assault", "three flags in the dark, before first light", func(): night_assault())
 		var hb = maxi(Modes.horde_best("town"), Modes.horde_best("office"))
 		_title_button("Zombie horde", "hold the town or the Ministry against the waves" + ((" · best: wave %d" % hb) if hb > 0 else ""), func(): _show_horde())
@@ -2682,8 +2685,8 @@ func _ach_tick(dt: float) -> void:
 	ach_plate.add_child(h)
 	root.add_child(ach_plate)
 	ach_t = 4.5
-	if G.audio != null and G.audio.has_method("ui_click"):
-		G.audio.ui_click()
+	if G.audio != null:
+		G.audio.achieve()
 
 # The five quick-battle slots: saving into one (with a name), or loading or clearing one
 var slots_panel: PanelContainer = null

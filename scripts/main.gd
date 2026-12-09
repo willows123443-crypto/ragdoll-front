@@ -114,6 +114,8 @@ func _ready() -> void:
 			_ab_test()
 		if a == "--idlewhy":
 			_idle_why()
+		if a == "--rlog":
+			Combat.rlog = true
 		if a == "--matrix":
 			_matrix_test()
 		if a == "--fuzz":
@@ -630,6 +632,7 @@ func quit_to_title() -> void:
 	Modes.daily = {}
 	Campaign.leave_battle()
 	G.storm = false
+	G.winter = false
 	G.fx.set_storm(false)
 	Weather.reset()
 	apply_time()
@@ -700,6 +703,7 @@ func start_game(o: Dictionary) -> void:
 	spawn_q.clear()
 	Prep.reset()
 	G.storm = false
+	G.winter = false
 	G.fx.set_storm(false)
 	Weather.reset()
 	# (the sky put back as well: a campaign storm left its grey sky, weak sun and fog on whatever battle
@@ -737,6 +741,7 @@ func start_game(o: Dictionary) -> void:
 	G.reinforce = o.get("reinforce", true)
 	G.reinf_mode = o.get("reinf_mode", G.reinf_mode)
 	G.armor = o.get("armor", G.armor)
+	G.winter = Campaign.winter_battle() or o.get("winter", false)
 	G.world.load_map(o.get("map", "town"))
 	Stats.reset()
 	Reinforce.reset()
@@ -3022,7 +3027,7 @@ func _recruit_test() -> void:
 func _camp_full() -> void:
 	await _wait(0.5)
 	seed(int(_arg("seed", "3")))
-	Campaign.new_campaign(_arg("short", "1") == "1")
+	Campaign.new_campaign(_arg("short", "1") == "1" and _arg("winter", "") == "", false, "normal", false, _arg("winter", "") != "")
 	var play_n = int(_arg("play", "3"))
 	var cap = float(_arg("cap", "240"))
 	var turns = int(_arg("turns", "40"))
@@ -8432,7 +8437,7 @@ func _war_test() -> void:
 	var stack_max = [0, 0]
 	var stacked = [0, 0]
 	var held_on = 0
-	Campaign.new_campaign(_arg("short", "") != "", _arg("islands", "") != "", _arg("diff", "normal"), _arg("iron", "1") != "0")
+	Campaign.new_campaign(_arg("short", "") != "", _arg("islands", "") != "", _arg("diff", "normal"), _arg("iron", "1") != "0", _arg("winter", "") != "")
 	for turn in range(turns):
 		D = Campaign.data
 		if Campaign.over() >= 0:

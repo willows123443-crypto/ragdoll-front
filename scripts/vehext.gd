@@ -1209,6 +1209,30 @@ static func _front_at(v, y: float) -> float:
 	return best
 
 # a rake of steel tines on arms out in front of the hull: it digs up mines and sets them off ahead of the tracks
+# a flame tank's look: two big fuel tanks strapped on the engine deck, armoured pipe running forward, and
+# a stubby projector nozzle at the end of the barrel with a pilot light
+static func flame_kit(v) -> void:
+	var n = Node3D.new()
+	v.add_child(n)
+	var steel = VModel.mat(Color(0.24, 0.24, 0.22))
+	var drum = VModel.mat(Color(0.34, 0.31, 0.2))
+	var L: float = v.spec["len"]
+	for x in [-0.55, 0.55]:
+		VModel.box(null, n, Vector3(0.7, 0.7, 1.5), Vector3(x, 2.3, -L * 0.34), Color(0.34, 0.31, 0.2), {"b": 0.2, "m": drum})
+		VModel.box(null, n, Vector3(0.74, 0.06, 0.08), Vector3(x, 2.65, -L * 0.34 + 0.5), Color(0.2, 0.2, 0.18), {"b": 0.01, "m": steel})
+		VModel.box(null, n, Vector3(0.74, 0.06, 0.08), Vector3(x, 2.65, -L * 0.34 - 0.5), Color(0.2, 0.2, 0.18), {"b": 0.01, "m": steel})
+	VModel.box(null, n, Vector3(0.14, 0.14, L * 0.55), Vector3(0.95, 1.6, 0.0), Color(0.22, 0.22, 0.2), {"b": 0.03, "m": steel})
+	if v.gun_pivot != null:
+		var nz = Node3D.new()
+		v.gun_pivot.add_child(nz)
+		VModel.box(null, nz, Vector3(0.34, 0.34, 0.5), Vector3(0, 0.02, 3.55), Color(0.18, 0.18, 0.17), {"b": 0.06, "m": steel})
+		var pl = OmniLight3D.new()
+		pl.light_color = Color(1.0, 0.6, 0.25)
+		pl.light_energy = 0.6
+		pl.omni_range = 1.6
+		pl.position = Vector3(0, 0.02, 3.85)
+		nz.add_child(pl)
+
 static func plough_blade(v) -> void:
 	var n = Node3D.new()
 	v.add_child(n)

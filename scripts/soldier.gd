@@ -4015,7 +4015,7 @@ func _tick_alive() -> void:
 		sm *= 0.6 if has_meta("helper") else 0.38
 	# deep snow: off the trodden roads in the snowy village a man ploughs through it a fifth slower
 	# (the dead too, and a man on the frozen pond goes carefully)
-	if G.map_id == "snowvillage" and G.world != null and not G.world.on_road(pos.x, pos.z) and Levels.level_of(pos) == 0 and not G.world.floor_at(pos.x, pos.z, pos.y + 0.4):
+	if (G.map_id == "snowvillage" or G.winter) and G.world != null and not G.world.on_road(pos.x, pos.z) and Levels.level_of(pos) == 0 and not G.world.floor_at(pos.x, pos.z, pos.y + 0.4):
 		sm *= 0.82
 	# water: wading slows you down the deeper it gets; past chest height you swim, rifle slung
 	var was_swim = swim

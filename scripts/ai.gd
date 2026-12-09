@@ -3017,6 +3017,14 @@ static func aim_and_fire(s) -> void:
 						s.nf_why = "friend in the line of fire"
 						s.ff_t += 0.15
 						s.fire_cd = 0.15
+						# (on the move with one of his own a few metres ahead in the way: he drifts out to the side
+						# of him as he goes, rather than walking along in his shadow with the shot blocked - in the
+						# office battles, men on the move with a friend in front were the biggest share of those
+						# who could see the enemy and hadn't fired in half a minute)
+						if s.move_target != null and not s.is_player and ff is Node3D and ff.has_method("chest") and G.dist2d(ff.pos, s.pos) < 10.0:
+							var sd0 = Vector3(-dir.z, 0, dir.x).normalized()
+							s.set_meta("ff_side", sd0 * (-1.0 if sd0.dot(ff.pos - s.pos) > 0.0 else 1.0))
+							s.set_meta("ff_side_t", G.sim_time + 1.2)
 						if s.ff_t > 1.2 and s.move_target == null and not s.in_cover and not s.is_player:
 							s.ff_t = 0.0
 							if not _step_past_friend(s, point, dir, ff):
@@ -3057,6 +3065,9 @@ static func aim_and_fire(s) -> void:
 						spread += 0.006       # nobody's a perfect shot under fire
 						if Faction.militia(s.team):
 							spread += 0.008   # irregulars: less training, worn-out rifles
+						# (the point he aimed at and looked round for his own men: a rifle grenade is lobbed onto it)
+						s.set_meta("aim_pt", point)
+						s.set_meta("aim_pt_t", G.sim_time)
 						Combat.fire_weapon(s, s.muzzle, dir, spread)
 						if tgt == null and veh_t == null and s.task == "raze" and s.has_meta("raze_st") and not W["rocket"]:
 							Build.raze_damage(s.get_meta("raze_st"), W["dmg"] * 0.5 * W["pellets"])
@@ -3477,7 +3488,7 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 	# the line of the shot and never at who was standing where it would land)
 	# (a blast reaches seven metres for each unit of its power, and a rocket's is 1.25: 8.75 m, with a
 	# little more for the men moving while it flies)
-	var burst_r = (12.0 if G.mode == "horde" else 9.5) if rocket else (6.5 if s.W["gl"] else 0.0)
+	var burst_r = (12.0 if G.mode == "horde" else 9.5) if rocket else (8.0 if s.W["gl"] else 0.0)
 	# (a vehicle's gun fired by its crew: the shell's blast, not the gunner's own rifle - the tank and gun
 	# crews' shells were killing their own men round the target, the gunner's rifle having no blast at all)
 	if burst_over >= 0.0:
@@ -3656,6 +3667,9 @@ static func _keep_apart(s) -> void:
 		push += rel / d * (0.71 - d) / 0.71
 		if o.want.length_squared() > 0.04:
 			passer = true
+	if moving and s.has_meta("ff_side") and G.sim_time < float(s.get_meta("ff_side_t", 0.0)):
+		var sp0 = s.want.length()
+		s.want = (s.want + (s.get_meta("ff_side") as Vector3) * sp0 * 0.8).limit_length(sp0 * 1.1)
 	if push != Vector3.ZERO:
 		if moving:
 			var sp = s.want.length()

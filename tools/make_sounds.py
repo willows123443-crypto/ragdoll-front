@@ -650,6 +650,54 @@ def make_stings():
     put("lose", fade(hall(x, 0.5, n, False), sr=MR, r=0.6), MR, False, peak=0.85)
 
 
+# ------------------------------------------------------------------ added later (made last, so the
+# random numbers every older sound was made from stay as they were)
+def make_ground_and_air():
+    # footfalls in snow: the squeak and crunch of packed crystals, a burst of tiny grains
+    n = int(0.2 * SR)
+    t = np.arange(n) / SR
+    x = np.zeros(n)
+    for k in range(14):
+        at0 = int(rng.uniform(0.0, 0.09) * SR)
+        g = int(0.012 * SR)
+        grain = unit(bp(noise(g), rng.uniform(1800, 3200), rng.uniform(4500, 7500))) * np.hanning(g) * rng.uniform(0.3, 1.0)
+        x[at0:at0 + g] += grain[:max(0, min(g, n - at0))]
+    x += unit(lp(noise(n), 600)) * np.exp(-t / 0.03) * 0.5
+    put("step_snow", fade(x * (1 - np.exp(-t / 0.004)), r=0.04), peak=0.55)
+    # footfalls in mud: a wet slap, then the suck of the boot coming out
+    n = int(0.3 * SR)
+    t = np.arange(n) / SR
+    slap = unit(bp(noise(n), 250, 2200)) * np.exp(-t / 0.025) * (1 - np.exp(-t / 0.003))
+    f = 900 - 600 * np.clip((t - 0.12) / 0.15, 0, 1)
+    suck = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-np.abs(t - 0.2) / 0.035) * 0.35
+    suck += unit(bp(noise(n), 500, 1800)) * np.exp(-np.abs(t - 0.2) / 0.03) * 0.25
+    put("step_mud", fade(slap + suck, r=0.05), peak=0.6)
+    # winter wind: a low rush that gusts and drops, with a thin whistle riding the gusts (a seamless loop)
+    dur = 12.0
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    gust = 0.55 + 0.25 * np.sin(2 * np.pi * t / dur * 2 + 0.7) + 0.2 * np.sin(2 * np.pi * t / dur * 5 + 2.1)
+    body = unit(lp(noise(n), 420, 2)) * gust
+    whist = moving_band(dur, 900, 1300, 60, 1.0) * np.clip(gust - 0.6, 0, 1) * 0.5
+    x = body + unit(whist) * 0.12 * np.clip(gust - 0.5, 0, 1)
+    k = int(1.5 * SR)
+    x[:k] = x[:k] * np.linspace(0, 1, k) + x[-k:] * np.linspace(1, 0, k)
+    x = x[:-k]
+    put("wind", x, loop=True, peak=0.6)
+    # an achievement: two bright struck notes, a fifth then the octave, ringing out
+    n = int(1.6 * SR)
+    t = np.arange(n) / SR
+    def bell(f0, start):
+        y = np.zeros(n)
+        i0 = int(start * SR)
+        tt = t[: n - i0]
+        for mult, tau, g in [(1.0, 0.6, 1.0), (2.0, 0.35, 0.4), (2.76, 0.2, 0.25), (5.4, 0.1, 0.12)]:
+            y[i0:] += np.sin(2 * np.pi * f0 * mult * tt) * np.exp(-tt / tau) * g
+        return y
+    x = bell(784.0, 0.0) * 0.8 + bell(1175.0, 0.12) + bell(1568.0, 0.24) * 0.7
+    put("achieve", fade(wet(x, room(0.8, 0.35, 6000), 0.25), r=0.2), peak=0.6)
+
+
 # ------------------------------------------------------------------ out
 def main():
     make_guns()
@@ -660,6 +708,7 @@ def main():
     make_menu_music()
     make_battle_music()
     make_stings()
+    make_ground_and_air()
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     os.makedirs(os.path.join(root, "sounds"), exist_ok=True)
     index = {}

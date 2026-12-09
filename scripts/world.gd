@@ -64,6 +64,7 @@ var MAPS = {
 	"factory": {"name": "Tank factory (indoor)", "ground": Color(0.44, 0.43, 0.4), "seed": 6060, "size": Vector2(300, 200)},
 	"office": {"name": "Ministry offices (3 floors, indoor)", "ground": Color(0.42, 0.43, 0.38), "seed": 7070, "size": Vector2(200, 130)},
 	"snowvillage": {"name": "Snowy village", "ground": Color(0.86, 0.88, 0.91), "seed": 1212, "size": Vector2(300, 220)},
+	"harbour": {"name": "Harbour", "ground": Color(0.46, 0.45, 0.41), "seed": 5005, "size": Vector2(320, 240)},
 }
 
 # the extra ground round a map enlarged for commander mode: woods, hedges, farms and ruins,
@@ -334,6 +335,9 @@ func paint_at(x: float, z: float) -> int:
 	return paint[i] if i < paint.size() else 0
 
 func build_terrain(base: Color) -> void:
+	# (the winter war: snow over whatever ground the map has)
+	if G.winter and G.map_id != "snowvillage":
+		base = base.lerp(Color(0.86, 0.88, 0.91), 0.8)
 	var W = TW + 1
 	var painted = paint.size() == th.size()
 	for iz in range(TH_ + 1):
@@ -4438,6 +4442,117 @@ func build_snowvillage() -> void:
 				hedge_row(x, z, rnd(6, 10), rng.randf() < 0.5)
 	_std_end("farm", objs, W2 - 40.0)
 
+# A harbour: the sea along the south edge behind a stone quay, three piers out into the basin, a cargo
+# ship tied up alongside, cranes over the quay, warehouses and stacks of shipping containers behind it,
+# a railway siding, and the old town climbing the slope to the north. The flags are the west docks, the
+# container yard in the middle and the fuel depot on the east pier's root.
+func build_harbour() -> void:
+	var W2 = TW / 2.0
+	var D2 = TH_ / 2.0
+	var qz = -D2 + 60.0            # the quay edge
+	_each_vert(-W2, -D2, W2, D2, func(i, vx, vz):
+		if vz < qz - 2.0:
+			th[i] = -3.2
+		elif vz < qz:
+			th[i] = lerpf(-3.2, 0.4, (vz - (qz - 2.0)) / 2.0)
+		else:
+			th[i] = 0.4 + maxf(0.0, vz - (qz + 70.0)) * 0.06 + sin(vx * 0.03) * maxf(0.0, vz - (qz + 70.0)) * 0.012
+	)
+	for i in range(10):
+		hill(rnd(-W2, W2), rnd(qz + 110.0, D2), rnd(14, 26), rnd(1.0, 3.0))
+	var objs = [Vector3(-95, 0, qz + 18.0), Vector3(0, 0, qz + 34.0), Vector3(95, 0, qz + 20.0)]
+	flatten_rect(-W2, qz + 1.0, W2, qz + 75.0, 6.0)
+	for sx in [-1.0, 1.0]:
+		flatten_rect(sx * (W2 - 40.0) - 20.0, -24.0, sx * (W2 - 40.0) + 20.0, 24.0, 6.0)
+	roads = [[-W2, W2, qz + 50.0, qz + 57.0], [-60.0, -53.0, qz + 50.0, D2], [53.0, 60.0, qz + 50.0, D2]]
+	_flatten_roads()
+	build_terrain(MAPS["harbour"]["ground"])
+	add_water(-W2 - 1300.0, W2 + 1300.0, -D2 - 1300.0, qz - 1.0, -0.6, Color(0.16, 0.3, 0.38, 0.9))
+	var stone = Color(0.55, 0.53, 0.49)
+	var concrete = Color(0.5, 0.5, 0.48)
+	flat_plane(0, qz + 25.0, TW, 50.0, concrete, 0.014)
+	for rd in roads:
+		flat_plane((rd[0] + rd[1]) / 2.0, (rd[2] + rd[3]) / 2.0, rd[1] - rd[0], rd[3] - rd[2], Color(0.3, 0.3, 0.31), 0.016)
+	# the quay wall's coping and bollards
+	add_box(0.0, 0.0, qz + 0.4, TW, 0.25, 0.8, stone, {"collide": false})
+	var bx = -W2 + 8.0
+	while bx < W2 - 8.0:
+		add_box(bx, 0.0, qz + 1.0, 0.45, 0.7, 0.45, Color(0.18, 0.18, 0.18), {"shape": "cyl"})
+		bx += 14.0
+	# piers: decks on posts out over the water
+	for px in [-110.0, 20.0, 115.0]:
+		add_box(px, -0.25, qz - 22.0, 8.0, 0.5, 44.0, Color(0.42, 0.34, 0.25), {"abs": true, "dest": false})
+		for k in range(6):
+			for sx2 in [-3.5, 3.5]:
+				add_box(px + sx2, -3.4, qz - 4.0 - k * 7.5, 0.4, 3.2, 0.4, Color(0.3, 0.24, 0.18), {"abs": true, "collide": false})
+	# a cargo ship tied up along the quay between the first two piers
+	var sx3 = -45.0
+	var sz = qz - 9.0
+	add_box(sx3, -3.2, sz, 62.0, 6.4, 11.0, Color(0.22, 0.24, 0.26), {"abs": true})
+	add_box(sx3, 3.2, sz, 62.0, 0.5, 11.0, Color(0.5, 0.2, 0.15), {"abs": true, "collide": false})
+	add_box(sx3 + 22.0, 3.7, sz, 10.0, 6.0, 9.0, Color(0.85, 0.85, 0.82), {"abs": true})
+	add_box(sx3 + 22.0, 9.7, sz, 6.0, 2.0, 7.0, Color(0.8, 0.8, 0.78), {"abs": true, "collide": false})
+	add_box(sx3 + 18.0, 11.7, sz, 1.6, 5.0, 1.6, Color(0.25, 0.25, 0.25), {"abs": true, "collide": false, "shape": "cyl"})
+	for k in range(3):
+		add_box(sx3 - 18.0 + k * 9.0, 3.7, sz, 6.0, 2.6, 8.0, [Color(0.6, 0.25, 0.16), Color(0.2, 0.35, 0.5), Color(0.55, 0.5, 0.2)][k], {"abs": true})
+	# cranes on the quay: four legs, a cab and a long jib out over the water
+	for cx in [-80.0, -10.0, 60.0]:
+		var cz = qz + 6.0
+		for lx in [-3.0, 3.0]:
+			for lz in [-3.0, 3.0]:
+				add_box(cx + lx, 0.0, cz + lz, 0.6, 14.0, 0.6, Color(0.75, 0.55, 0.15), {"dest": false})
+		add_box(cx, 14.0, cz, 7.0, 3.0, 7.0, Color(0.75, 0.55, 0.15), {"collide": false})
+		add_box(cx, 17.0, cz - 10.0, 1.4, 1.2, 30.0, Color(0.75, 0.55, 0.15), {"collide": false})
+		add_box(cx, 17.0, cz + 8.0, 1.4, 1.2, 8.0, Color(0.75, 0.55, 0.15), {"collide": false})
+		add_box(cx, 8.0, cz - 22.0, 0.08, 9.0, 0.08, Color(0.15, 0.15, 0.15), {"collide": false})
+	# warehouses along the back of the quay
+	for wx in [-40.0, 40.0]:
+		warehouse(wx, qz + 40.0, 24.0, 14.0)
+	warehouse(-95.0, qz + 42.0, 18.0, 12.0)
+	# the container yard round the middle flag, stacked one and two high in rows with lanes between
+	var ccol = [Color(0.6, 0.22, 0.15), Color(0.18, 0.36, 0.52), Color(0.25, 0.45, 0.28), Color(0.62, 0.55, 0.2), Color(0.45, 0.45, 0.47)]
+	for row in range(4):
+		for k in range(5):
+			var x = -24.0 + k * 12.0
+			var z = qz + 18.0 + row * 8.0
+			if absf(x - objs[1].x) < 7.0 and absf(z - objs[1].z) < 6.0:
+				continue
+			if rng.randf() < 0.2:
+				continue
+			add_box(x, 0.0, z, 6.0, 2.6, 2.4, ccol[rng.randi() % ccol.size()], {"dest": true, "hp": 600.0})
+			if rng.randf() < 0.45:
+				add_box(x + rnd(-0.3, 0.3), 2.6, z, 6.0, 2.6, 2.4, ccol[rng.randi() % ccol.size()], {"dest": true, "hp": 600.0})
+	# the fuel depot at the root of the east pier: tanks and drums, and they burn
+	for k in range(3):
+		add_box(objs[2].x - 14.0 + k * 7.0, 0.0, objs[2].z + 12.0, 5.0, 5.5, 5.0, Color(0.7, 0.7, 0.66), {"shape": "cyl", "dest": true, "hp": 500.0})
+	fuel_drums(objs[2].x + 8.0, objs[2].z - 4.0, 3)
+	fuel_drums(objs[2].x - 6.0, objs[2].z - 8.0, 3)
+	sandbags(objs[2].x, objs[2].z - 12.0, 5.0, true)
+	# west docks: crates, sandbags, a little office
+	house(objs[0].x + 14.0, objs[0].z + 6.0, 8.0, 7.0)
+	for k in range(6):
+		crate(objs[0].x - 10.0 + k * 3.0, objs[0].z - 6.0 + (k % 2) * 2.0, 1.2)
+	sandbags(objs[0].x - 4.0, objs[0].z + 10.0, 5.0, true)
+	ammo_crate(objs[1].x + 4.0, objs[1].z + 4.0, -1)
+	# the railway siding along the quay
+	for rz in [qz + 61.0, qz + 62.4]:
+		add_box(0.0, 0.0, rz, 180.0, 0.12, 0.12, Color(0.35, 0.32, 0.3), {"collide": false})
+	for k in range(4):
+		add_box(-30.0 + k * 13.0, 0.0, qz + 61.7, 11.0, 3.0, 2.8, Color(0.36, 0.25, 0.18), {"dest": true, "hp": 500.0})
+	# the old town up the slope behind
+	for k in range(14):
+		var hx = rnd(-W2 + 70.0, W2 - 70.0)
+		var hz = rnd(qz + 80.0, D2 - 20.0)
+		if on_road(hx, hz) or inside_any(hx, hz, 7.0):
+			continue
+		if rng.randf() < 0.3:
+			flat_house(hx, hz, 9.0, 8.0)
+		elif rng.randf() < 0.5:
+			big_house(hx, hz, 11.0, 9.0)
+		else:
+			house(hx, hz, 9.0, 8.0)
+	_std_end("farm", objs, W2 - 40.0)
+
 # a fir in the snow: a dark cone in three tiers, each with a cap of snow
 func snow_fir(x: float, z: float) -> void:
 	var h = rnd(5.0, 8.0)
@@ -5045,7 +5160,7 @@ func build_decor() -> void:
 	# grass tufts
 	var n = int(7000.0 * TW * TH_ / (260.0 * 190.0)) if G.settings["grass"] else 0
 	# (under deep snow, only a few dead stalks poke through)
-	if G.map_id == "snowvillage":
+	if G.map_id == "snowvillage" or G.winter:
 		n /= 12
 	var mm = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -5060,7 +5175,7 @@ func build_decor() -> void:
 		var x = rnd(bounds.position.x, bounds.end.x)
 		var z = rnd(bounds.position.y, bounds.end.y)
 		var gy = ground_y(x, z)
-		if on_road(x, z) or inside_any(x, z, 0.3) or gy < -0.4 or in_water(x, z) or not PAINT_GRASS[paint_at(x, z)]:
+		if on_road(x, z) or inside_any(x, z, 0.3) or gy < -0.4 or in_water(x, z) or not PAINT_GRASS[paint_at(x, z)] or (G.map_id == "harbour" and z < -TH_ / 2.0 + 120.0):
 			continue
 		var inb = false
 		for b in buildings:
@@ -5202,6 +5317,8 @@ func load_map(id: String) -> void:
 		build_forest()
 	elif id == "snowvillage":
 		build_snowvillage()
+	elif id == "harbour":
+		build_harbour()
 	elif id == "city":
 		build_city()
 	elif id == "pass":
@@ -5252,6 +5369,6 @@ func load_map(id: String) -> void:
 	build_cover()
 	Office.cover(self)
 	build_decor()
-	build_backdrop({"factory": "urban", "office": "urban", "huge": "farm", "town": "urban", "field": "farm", "trenches": "war", "valley": "farm", "front": "war", "city": "urban", "river": "farm", "pass": "farm", "forest": "farm", "beach": "farm", "snowvillage": "snow"}.get(id, "farm"))
+	build_backdrop({"factory": "urban", "office": "urban", "huge": "farm", "town": "urban", "field": "farm", "trenches": "war", "valley": "farm", "front": "war", "city": "urban", "river": "farm", "pass": "farm", "forest": "farm", "beach": "farm", "snowvillage": "snow", "harbour": "urban"}.get(id, "farm") if not G.winter else "snow")
 	for s in smoke_sources:
 		G.fx.wreck_smoke(s, geo_root)

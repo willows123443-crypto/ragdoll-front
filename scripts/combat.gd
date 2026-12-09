@@ -47,11 +47,23 @@ static func fire_weapon(s, origin: Vector3, dir: Vector3, spread: float) -> void
 		flame(s, origin, dir)
 		return
 	if W["rocket"]:
-		launch_rocket(s, origin, spread_dir(dir, spread))
+		var aim_d = 60.0
+		if s.has_meta("aim_pt") and G.sim_time - float(s.get_meta("aim_pt_t", -99.0)) < 0.1:
+			aim_d = (s.get_meta("aim_pt") as Vector3).distance_to(origin)
+		elif s.vis_t != null and is_instance_valid(s.vis_t):
+			aim_d = s.vis_t.pos.distance_to(origin)
+		launch_rocket(s, origin, spread_dir(dir, spread), null, origin + dir * aim_d)
 	elif W["gl"]:
-		# lobbed: aimed at where the target stands (or a long way out along the aim), not straight at it
+		# lobbed: aimed at where the target stands (or a long way out along the aim), not straight at it.
+		# (Exactly the point the friend check looked at: a rifle grenade lobbed at a different man than the
+		# one aimed at came down on a wall 8 m out, beside two of his own.)
 		var tp: Vector3 = origin + dir * 45.0
-		if s.target != null and is_instance_valid(s.target) and not s.is_player:
+		var aim_t = s.vis_t if s.vis_t != null and is_instance_valid(s.vis_t) and s.vis_t.state != "dead" else null
+		if not s.is_player and s.has_meta("aim_pt") and G.sim_time - float(s.get_meta("aim_pt_t", -99.0)) < 0.1:
+			tp = s.get_meta("aim_pt")
+		elif aim_t != null and not s.is_player:
+			tp = aim_t.pos + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
+		elif s.target != null and is_instance_valid(s.target) and not s.is_player:
 			tp = s.target.pos + Vector3(randf_range(-2.5, 2.5), 0, randf_range(-2.5, 2.5))
 		if G.dist2d(tp, origin) < 14.0:
 			tp = origin + G.flat(dir).normalized() * 14.0      # never lob one at his own feet
@@ -613,8 +625,84 @@ static func dry(s) -> bool:
 	return s.mag <= 0 and s.reserve <= 0 and s.reload_t <= 0.0
 
 # ---------------------------------------------------------------- rockets
-static func launch_rocket(s, origin: Vector3, dir: Vector3, veh = null) -> void:
+# --rlog (tests): every rocket or rifle grenade fired by the AI carries a note of what the man who fired it
+# saw - where it was aimed, what the friend check said, where each of his own men was - and when one
+# bursts with any of his own men within 8 m, all of it is printed as an RLOG line next to where it went off.
+static var rlog = false
+
+static func _rl_note(s, origin: Vector3, dir: Vector3, aim: Vector3, kind: String, veh) -> Dictionary:
+	var fr = []
+	for o in G.soldiers:
+		if o.team == s.team and o != s and o.state != "dead" and o.pos.distance_to(origin) < 90.0:
+			fr.append([o.id, o.pos, o.vehicle != null])
+	var L = origin.distance_to(aim)
+	var ff = AI.friendly_in_line(s, origin, (aim - origin).normalized(), L) if not s.is_player else null
+	var st = []
+	for f in get_stack():
+		st.append(str(f.get("function", "?")))
+	var tg = "nobody"
+	if s.vis_t != null and is_instance_valid(s.vis_t):
+		tg = "sees %s at %.0f m" % [BugBox.who(s.vis_t), s.vis_t.pos.distance_to(origin)]
+	if s.target != null and is_instance_valid(s.target) and s.target != s.vis_t:
+		tg += ", target %s at %.0f m" % [BugBox.who(s.target), s.target.pos.distance_to(origin)]
+	return {"t": G.sim_time, "from": origin, "dir": dir, "aim": aim, "kind": kind, "who": BugBox.who(s), "id": s.id, "player": s.is_player, "fr": fr,
+		"ff": "nobody" if ff == null else (BugBox.who(ff) if ff is Node and ff.has_method("chest") else str(ff)), "calls": " < ".join(st.slice(1, 5)), "tg": tg,
+		"veh": "" if veh == null or not is_instance_valid(veh) else str(veh.kind)}
+
+static func _rl_burst(r: Dictionary, at: Vector3, hit: Dictionary) -> void:
+	var n = r["rl"]
+	var owner = r["owner"]
+	if owner == null or not is_instance_valid(owner):
+		return
+	var near = []
+	for o in G.soldiers:
+		if o.team == owner.team and o != owner and o.state != "dead" and o.pos.distance_to(at) < 8.0:
+			near.append(o)
+	if near.is_empty():
+		return
+	var what = "nothing (ran out of flight)"
+	if not hit.is_empty():
+		if hit.collider.has_meta("soldier"):
+			var hs = hit.collider.get_meta("soldier")
+			what = "%s%s (%s)" % ["one of ours: " if hs.team == owner.team else "", BugBox.who(hs), hs.state]
+		elif hit.collider.has_meta("vehicle"):
+			var hv = hit.collider.get_meta("vehicle")
+			what = "%s %s" % ["our" if hv.team == owner.team else "their", hv.kind]
+		else:
+			what = "the world (%s)" % str(hit.collider.name).substr(0, 24)
+	var from: Vector3 = n["from"]
+	var dir: Vector3 = n["dir"]
+	var lines = []
+	for o in near:
+		var was = null
+		for f in n["fr"]:
+			if f[0] == o.id:
+				was = f
+		var wtxt = "not within 90 m when it was fired"
+		if was != null:
+			var v: Vector3 = was[1] - from
+			var t = v.dot(dir)
+			wtxt = "was %.0f m from where it burst, %.1f m off its line %.0f m out%s" % [was[1].distance_to(at), (v - dir * t).length(), t, ", in a vehicle" if was[2] else ""]
+		lines.append("%s now %.1f m from it (%s)" % [BugBox.who(o), o.pos.distance_to(at), wtxt])
+	var pred_txt = ""
+	if n.has("pred"):
+		pred_txt = " [the arc worked out beforehand came down %.0f m out, %.1f m from where it really burst]" % [from.distance_to(n["pred"]), (n["pred"] as Vector3).distance_to(at)]
+	print("RLOG%s %s %s by %s%s, %.1f s after it was fired, %.0f m out (aimed %.0f m out, %.1f m from where it burst) | hit %s | %s | friend check said: %s | fired from %s | %s" % [
+		pred_txt, BugBox.clock(G.sim_time), n["kind"], n["who"], (" from a " + n["veh"]) if n["veh"] != "" else "", G.sim_time - n["t"], from.distance_to(at),
+		from.distance_to(n["aim"]), at.distance_to(n["aim"]), what, n["tg"], n["ff"], n["calls"], "; ".join(lines)])
+
+static func launch_rocket(s, origin: Vector3, dir: Vector3, veh = null, aim = null) -> void:
 	var faust = veh == null and s.wid == "pfaust"
+	# A rocket drops on its way: 0.15 g at 48 m/s is three metres over 100 m, a faust's 0.35 g at 34 m/s
+	# more than two over 40. Fired straight at the target, a long shot came down into the ground or the
+	# wall short of it - with the men of his own who were nearer - and that was most of the rockets that
+	# burst near his own men in a logged run of the test battles (burst 10-45 m out, aimed 30-120 m).
+	# The AI holds a little high for the drop, so it flies the line it was aimed and looked along.
+	if aim != null and s != null and is_instance_valid(s) and not s.is_player:
+		var ad: float = origin.distance_to(aim)
+		var tt = ad / (34.0 if faust else 48.0)
+		var lift = 0.5 * absf(G.GRAV) * (0.35 if faust else 0.15) * tt * tt
+		dir = (dir * ad + Vector3(0, lift, 0)).normalized()
 	var m = G.fx.rocket_model(faust)
 	G.fx.add_child(m)
 	m.global_position = origin
@@ -624,6 +712,8 @@ static func launch_rocket(s, origin: Vector3, dir: Vector3, veh = null) -> void:
 		rockets.append({"p": origin, "v": dir * 34.0, "owner": s, "veh": veh, "mesh": m, "life": 3.0, "trail": 0.0, "g": 0.35, "vdmg": 760.0, "power": 1.1})
 	else:
 		rockets.append({"p": origin, "v": dir * 48.0, "owner": s, "veh": veh, "mesh": m, "life": 5.0, "trail": 0.0})
+	if rlog and s != null and is_instance_valid(s) and not s.is_player:
+		rockets[-1]["rl"] = _rl_note(s, origin, dir, aim if aim != null else origin + dir * 60.0, "faust" if faust else "rocket", veh)
 	G.fx.dust_cloud(origin - dir * 1.4, 1.2)
 	G.audio.rocket(origin)
 	if faust:
@@ -677,6 +767,8 @@ static func step_rockets() -> void:
 					hs.hp -= 60.0
 					if hs.hp <= 0.0:
 						kill(hs, r["owner"], false)
+			if r.has("rl"):
+				_rl_burst(r, at, hit)
 			G.bal_add("boom: " + (("shell from a " + r["veh"].kind) if r.get("veh") != null and is_instance_valid(r["veh"]) else ("rocket" if r.get("power", 1.25) > 0.8 else "rifle grenade")))
 			boom("rocket", at - stepv.normalized() * 0.1, r["owner"] if is_instance_valid(r["owner"]) else null, r.get("power", 1.25))
 			r["mesh"].queue_free()
@@ -939,7 +1031,12 @@ static func throw_grenade(s, target: Vector3, type: String, cook: float = 0.0) -
 static var held_n = 0          # grenades not thrown because a friend was too close to where they'd land
 static func friend_near(s, p: Vector3, r: float):
 	for o in G.soldiers:
-		if o != s and o.team == s.team and o.state != "dead" and not o.zombie and G.dist2d(o.pos, p) < r and absf(o.pos.y - p.y) < 3.0:
+		if o == s or o.team != s.team or o.state == "dead" or o.zombie:
+			continue
+		# (level with it, or under it: a rifle grenade that clipped a tree or the top of a wall 5 m up went
+		# off over men standing 4 m from the trunk - they weren't "near" it for being more than 3 m below,
+		# and the blast reaches down as well as out)
+		if (G.dist2d(o.pos, p) < r and absf(o.pos.y - p.y) < 3.0) or o.chest().distance_to(p) < r:
 			return o
 	return null
 
@@ -1253,6 +1350,9 @@ static func launch_rifle_grenade(s, origin: Vector3, target: Vector3) -> void:
 	G.fx.add_child(m)
 	m.global_position = origin
 	rockets.append({"p": origin, "v": dir * speed, "owner": s, "veh": null, "mesh": m, "life": 8.0, "trail": 1.0, "power": 0.75, "vdmg": 260.0, "g": 1.0})
+	if rlog and s != null and is_instance_valid(s) and not s.is_player:
+		rockets[-1]["rl"] = _rl_note(s, origin, G.flat(target - origin).normalized(), target, "rifle grenade", null)
+		rockets[-1]["rl"]["pred"] = gl_impact(s, origin, target)
 	G.audio.shot(origin, G.WEAPONS["shotgun"])
 	G.fx.muzzle(origin, false)
 
@@ -1373,12 +1473,12 @@ static func _explode(pos: Vector3, owner_s, power: float) -> void:
 			d["b"].apply_central_impulse(aw.normalized() * 6.0 * d["b"].mass * (1.0 - aw.length() / R) + Vector3(0, 3, 0))
 
 # ---------------------------------------------------------------- flamethrower
-static func flame(s, origin: Vector3, dir: Vector3) -> void:
+static func flame(s, origin: Vector3, dir: Vector3, reach_max: float = 17.0, size: float = 0.9) -> void:
 	var d = spread_dir(dir, 0.05)
-	G.fx.flame_puff(origin + d * 0.3, d * 15.0 + Vector3(0, 1.0, 0), 0.9)
+	G.fx.flame_puff(origin + d * 0.3, d * 15.0 * (reach_max / 17.0) + Vector3(0, 1.0, 0), size)
 	if randf() < 0.3:
-		G.audio.play(G.audio.s_rocket, origin, -10.0, 0.5)
-	var reach = 17.0
+		G.audio.play(G.audio.s_rocket, origin, -10.0 + (3.0 if size > 1.0 else 0.0), 0.5)
+	var reach = reach_max
 	var hit = G.ray(origin, origin + d * reach, G.L_WORLD)
 	if not hit.is_empty():
 		reach = origin.distance_to(hit.position)

@@ -121,6 +121,10 @@ func _ready() -> void:
 	s_tear = snd("tear")
 	s_slam = snd("slam")
 	s_glass = snd("glass")
+	s_step_snow = snd("step_snow")
+	s_step_mud = snd("step_mud")
+	s_wind = snd("wind")
+	s_achieve = snd("achieve")
 	for g in ["rifle", "lmg", "sniper", "shotgun", "hmg", "smg", "pistol", "atrifle", "carbine", "bar", "dmr", "silenced"]:
 		s_guns[g] = snd("gun_" + g)
 	s_distant = snd("gun_distant")
@@ -344,6 +348,47 @@ func _far_shot(delay: float, vol: float, pit: float) -> void:
 
 # a crackle and a squelch, for orders going out over the radio
 var s_radio: AudioStreamWAV = null
+var s_step_snow: AudioStreamWAV = null
+var s_step_mud: AudioStreamWAV = null
+var s_wind: AudioStreamWAV = null
+var s_achieve: AudioStreamWAV = null
+var wind_player: AudioStreamPlayer = null
+var ach_player: AudioStreamPlayer = null
+
+# an achievement earned: two bright struck notes
+func achieve() -> void:
+	if s_achieve == null or G.settings["volume"] <= 0.0:
+		return
+	if ach_player == null:
+		ach_player = AudioStreamPlayer.new()
+		ach_player.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(ach_player)
+	ach_player.stream = s_achieve
+	ach_player.volume_db = -8.0 + fx_db()
+	ach_player.play()
+
+# the wind over the snowy village: a loop under everything, a little louder from up high
+func wind(on: bool) -> void:
+	if s_wind == null:
+		return
+	if wind_player == null:
+		wind_player = AudioStreamPlayer.new()
+		wind_player.stream = s_wind
+		add_child(wind_player)
+	if on and not wind_player.playing:
+		wind_player.volume_db = -20.0 + fx_db()
+		wind_player.play(randf() * 8.0)
+	elif not on and wind_player.playing:
+		wind_player.stop()
+
+func wind_tick() -> void:
+	if wind_player == null or not wind_player.playing:
+		return
+	var cam = get_viewport().get_camera_3d()
+	var up = 0.0
+	if cam != null and G.world != null:
+		up = clampf((cam.global_position.y - G.world.ground_y(cam.global_position.x, cam.global_position.z) - 3.0) / 40.0, 0.0, 1.0)
+	wind_player.volume_db = lerpf(-22.0, -13.0, up) + fx_db()
 
 func radio_click() -> void:
 	if G.settings["volume"] <= 0.0:
@@ -722,6 +767,10 @@ func step(pos: Vector3) -> void:
 		play(s_step_floor, pos, -11.0, randf_range(0.85, 1.2))
 	elif W != null and s_step_road != null and W.on_road(pos.x, pos.z):
 		play(s_step_road, pos, -12.0, randf_range(0.85, 1.2))
+	elif W != null and s_step_snow != null and (G.map_id == "snowvillage" or G.winter or W.paint_at(pos.x, pos.z) == 7):
+		play(s_step_snow, pos, -12.0, randf_range(0.85, 1.15))
+	elif W != null and s_step_mud != null and (W.paint_at(pos.x, pos.z) == 4 or (Weather.kind == "rain" and W.paint_at(pos.x, pos.z) in [3, 0])):
+		play(s_step_mud, pos, -12.0, randf_range(0.85, 1.15))
 	else:
 		play(s_step, pos, -13.0, randf_range(0.8, 1.2))
 

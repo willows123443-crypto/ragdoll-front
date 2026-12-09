@@ -3065,6 +3065,11 @@ static func aim_and_fire(s) -> void:
 						spread += 0.006       # nobody's a perfect shot under fire
 						if Faction.militia(s.team):
 							spread += 0.008   # irregulars: less training, worn-out rifles
+						# A rocket is fired steady or not at all: the friend check looks along the line and a
+						# few degrees either side of it, and one fired on the move at five times the spread
+						# clipped a crate 10 m out beside the line, with two of his own men standing by it.
+						if W["rocket"]:
+							spread = minf(spread, 0.028)
 						# (the point he aimed at and looked round for his own men: a rifle grenade is lobbed onto it)
 						s.set_meta("aim_pt", point)
 						s.set_meta("aim_pt_t", G.sim_time)
@@ -3530,7 +3535,7 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 		var sd = Vector3(-dir.z, 0, dir.x).normalized()
 		var upv = dir.cross(sd).normalized()
 		for dv in [sd, -sd, upv, -upv]:
-			var d2: Vector3 = (dir + dv * 0.045).normalized()
+			var d2: Vector3 = (dir + dv * 0.05).normalized()
 			var h2 = G.ray(from, from + d2 * L, G.L_WORLD)
 			if not h2.is_empty():
 				early.append(h2.position)
@@ -3619,6 +3624,13 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 		var cv: Vector3 = fv.center()
 		if rocket and cv.distance_to(end) < 9.0:
 			return fv
+		# (or where a rocket would go off short of it or past it: one was fired point-blank into the side of
+		# our own truck by the man standing beside it, two of ours in the back)
+		if rocket:
+			var rr = maxf(fv.spec["len"], fv.spec["wid"]) * 0.5 + 3.0
+			for ep in early:
+				if cv.distance_to(ep) < rr:
+					return fv
 		var v2 = cv - from
 		var t2 = v2.dot(dir)
 		if t2 < 0.0 or t2 > L + 3.0:

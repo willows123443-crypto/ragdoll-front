@@ -3534,6 +3534,27 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 			var h2 = G.ray(from, from + d2 * L, G.L_WORLD)
 			if not h2.is_empty():
 				early.append(h2.position)
+	# (and where a rocket that misses goes off: it doesn't stop at the man it was fired at but flies on,
+	# dropping, into whatever is behind him. In a logged run three fausts aimed 22-37 m out went on
+	# 9-21 m past and burst on the ground or a wall 5 m from men of his own further along.)
+	if rocket and burst_over < 0.0:
+		var faust = s.wid == "pfaust"
+		var rsp = 34.0 if faust else 48.0
+		var rg = absf(G.GRAV) * (0.35 if faust else 0.15)
+		# (flown from the muzzle the way launch_rocket flies it: held a little high for the drop to the
+		# aim point, then on past it, falling)
+		var lift = 0.5 * rg * pow(L / rsp, 2.0)
+		var rv: Vector3 = (dir * L + Vector3.UP * lift).normalized() * rsp
+		var rp: Vector3 = from
+		var steps = int(ceil((L + 60.0) / rsp / 0.1))
+		for k in range(steps):
+			var rq = rp + rv * 0.1
+			rv.y -= rg * 0.1
+			var hm = G.ray(rp, rq, G.L_WORLD | G.L_VEH, s.rids)
+			if not hm.is_empty():
+				early.append(hm.position)
+				break
+			rp = rq
 	# (and where his own men will be when it gets there, not just where they are now)
 	var fly_t = L / 48.0 if rocket else 0.0
 	# how far past the target a miss can go on and still hit someone: 45 m against the dead, 4 m

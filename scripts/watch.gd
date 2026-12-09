@@ -420,8 +420,9 @@ static func fire_state(fol) -> String:
 	var cv = "-"
 	if fol.cover != null:
 		cv = "%s%s" % [str(fol.cover.type), " upper" if fol.cover.upper else ""]
-	return "target %s | last stop '%s' %.1f s ago, sees %s | task %s, state %s, burst %d, burst_cd %.1f, fire_cd %.1f, reload %.1f, mag %d+%d | in cover %s (%s), peek %s, force %s, crouch %.1f, prone %s | gun blocked %s, block %.1f, hold fire %s, squad holding %s | up a tower %s, post %s, order %s, weapon %s" % [
-		tgs, str(fol.nf_why), G.sim_time - fol.nf_t, "nobody" if fol.vis_t == null or not is_instance_valid(fol.vis_t) else BugBox.who(fol.vis_t), str(fol.task), fol.state, fol.burst, fol.burst_cd, fol.fire_cd, fol.reload_t, fol.mag, fol.reserve,
+	return "target %s | last stop '%s' %.1f s ago, sees %s, aim %.2f/bearing %.2f/body %.2f/pitch %.2f | task %s, state %s, burst %d, burst_cd %.1f, fire_cd %.1f, reload %.1f, mag %d+%d | in cover %s (%s), peek %s, force %s, crouch %.1f, prone %s | gun blocked %s, block %.1f, hold fire %s, squad holding %s | up a tower %s, post %s, order %s, weapon %s" % [
+		tgs, str(fol.nf_why), G.sim_time - fol.nf_t, "nobody" if fol.vis_t == null or not is_instance_valid(fol.vis_t) else BugBox.who(fol.vis_t),
+		fol.aim_yaw, (atan2(fol.vis_t.pos.x - fol.pos.x, fol.vis_t.pos.z - fol.pos.z) if fol.vis_t != null and is_instance_valid(fol.vis_t) else 0.0), fol.body_yaw, fol.aim_pitch, str(fol.task), fol.state, fol.burst, fol.burst_cd, fol.fire_cd, fol.reload_t, fol.mag, fol.reserve,
 		str(fol.in_cover), cv, str(fol.peek_vis), str(fol.force_peek), fol.crouch, str(fol.prone),
 		str(fol.gun_blocked), fol.block_t, str(fol.get_meta("hold_fire", 0)), str(fol.squad != null and (fol.squad.get("dig", false) or (fol.squad.get("cmd") != null and str(fol.squad["cmd"].get("job", "")) == "defend"))),
 		str(fol.tower != null), str(fol.cover != null and fol.cover.upper), str(fol.order.get("mode", "")) if fol.order is Dictionary else "-", str(fol.wid)]

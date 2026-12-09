@@ -2438,6 +2438,42 @@ func set_class(c: String) -> void:
 				break
 
 # what each kind of soldier carries, so you can tell them apart at a glance (front is -z, back +z)
+# A ghillie suit: the sniper is covered head to foot in shaggy strips of hessian and scrim in the colours
+# of the ground (white and grey in the snow), and hard to pick out at a distance while he's still
+# (AI.ghillie_hidden: the perception side of it).
+func _ghillie() -> void:
+	set_meta("ghillie", true)
+	var snow = G.map_id == "snowvillage"
+	var cols = [Color(0.88, 0.9, 0.92), Color(0.74, 0.76, 0.78), Color(0.95, 0.96, 0.97), Color(0.6, 0.62, 0.6)] if snow \
+		else [Color(0.36, 0.38, 0.2), Color(0.42, 0.37, 0.24), Color(0.27, 0.31, 0.16), Color(0.5, 0.46, 0.3)]
+	var mats = []
+	for i in range(cols.size()):
+		mats.append(_mat("gh%d%s" % [i, "s" if snow else ""], cols[i], false))
+	# (head, torso, hips, the arms and the thighs: where the strips hang from, how wide the part is)
+	var spots = [[2, 0.16, 0.1, 14], [1, 0.2, 0.2, 18], [0, 0.2, 0.0, 8]]
+	for pi in [3, 4, 5, 6]:
+		if pi < parts.size():
+			spots.append([pi, 0.08, 0.0, 6])
+	for pi in [7, 9]:
+		if pi < parts.size():
+			spots.append([pi, 0.1, 0.05, 7])
+	for sp in spots:
+		var part: Node3D = parts[sp[0]]
+		for k in range(sp[3]):
+			var m = MeshInstance3D.new()
+			var bm = BoxMesh.new()
+			bm.size = Vector3(randf_range(0.03, 0.06), randf_range(0.14, 0.3), 0.01)
+			m.mesh = bm
+			m.material_override = mats[randi() % mats.size()]
+			m.layers = 2
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.visibility_range_end = 60.0
+			var a = randf() * TAU
+			var r: float = sp[1]
+			m.position = Vector3(cos(a) * r, sp[2] + randf_range(-0.12, 0.1), sin(a) * r)
+			m.rotation = Vector3(randf_range(-0.5, 0.5), a, randf_range(-0.5, 0.5))
+			part.add_child(m)
+
 func _class_kit(c: String) -> void:
 	var wood = _mat("kwood", Color(0.42, 0.3, 0.18), false)
 	var steel = _mat("ksteel", Color(0.3, 0.31, 0.32), false)
@@ -2484,7 +2520,9 @@ func _class_kit(c: String) -> void:
 			# grenades hung on the chest straps
 			for k in range(3):
 				_mesh(parts[1], Vector3(0.06, 0.08, 0.06), Vector3((k - 1) * 0.1, 0.12, -0.2), _mat("kgren", Color(0.25, 0.29, 0.2), false))
-		"sniper", "spotter":
+		"sniper":
+			_ghillie()
+		"spotter":
 			# scrim and strips of hessian on the helmet and shoulders break up the outline
 			var hess = [_mat("kh1", Color(0.4, 0.36, 0.24), false), _mat("kh2", Color(0.28, 0.33, 0.18), false)]
 			for k in range(9):
@@ -3975,6 +4013,10 @@ func _tick_alive() -> void:
 	if has_meta("leg_wound"):
 		# hobbling on the good leg; leaning on a mate he goes a little better
 		sm *= 0.6 if has_meta("helper") else 0.38
+	# deep snow: off the trodden roads in the snowy village a man ploughs through it a fifth slower
+	# (the dead too, and a man on the frozen pond goes carefully)
+	if G.map_id == "snowvillage" and G.world != null and not G.world.on_road(pos.x, pos.z) and Levels.level_of(pos) == 0 and not G.world.floor_at(pos.x, pos.z, pos.y + 0.4):
+		sm *= 0.82
 	# water: wading slows you down the deeper it gets; past chest height you swim, rifle slung
 	var was_swim = swim
 	swim = false

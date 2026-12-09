@@ -829,6 +829,7 @@ func start_game(o: Dictionary) -> void:
 	G.pc.free_yaw = PI / 2.0 + 0.12
 	G.pc.free_pitch = -0.12
 	G.started = true
+	Career.battle_started()
 	# (the row of tools at the bottom belongs to the mode: it was left showing the last battle's tabs
 	# until one of them was clicked)
 	G.ui.tab = ""
@@ -1325,6 +1326,7 @@ func end_game(t: int) -> void:
 	if G.over or G.attract:
 		return
 	G.win_team = t
+	Career.battle_ended(t, G.sim_time)
 	if OS.get_cmdline_user_args().has("--enddbg"):
 		print("ENDGAME team ", t, " at ", G.sim_time, " ", get_stack())
 	G.over = true
@@ -2076,6 +2078,28 @@ func _shot_mode(dir: String) -> void:
 		G.ui.show_menu()
 		await _wait(1.0)
 		await _snap(dir, "title")
+	if _arg("recordshot", "") != "":
+		G.ui.visible = true
+		G.main.quit_to_title()
+		G.ui.show_menu()
+		Career.load_data()
+		Career.data["battles"] = 23; Career.data["wins"] = 15; Career.data["losses"] = 8; Career.data["kills"] = 212; Career.data["heads"] = 31
+		Career.data["secs"] = 14520.0; Career.data["maps"] = {"town": 9, "snowvillage": 4}; Career.data["best_wave"] = 12
+		Career.data["ach"] = {"first_win": 1796000000, "ten_wins": 1796500000, "wave10": 1796600000, "kills100": 1796700000}
+		G.ui._fill_title()
+		await _wait(0.5)
+		await _snap(dir, "title_rec")
+		G.ui._show_record()
+		await _wait(0.8)
+		await _snap(dir, "record")
+		G.ui.record_panel.visible = false
+		G.ui._show_news()
+		await _wait(0.8)
+		await _snap(dir, "news")
+		G.ui.news_panel.visible = false
+		Career.pending.append(Career.ACH[3])
+		await _wait(0.8)
+		await _snap(dir, "ach_toast")
 	if _arg("settingsshot", "") != "":
 		G.ui.visible = true
 		G.pc.force_free = false
@@ -3723,6 +3747,32 @@ func _ed_test() -> void:
 	E.tool = "point"
 	for p in [Vector3(-30, 0, 0), Vector3(0, 0, 25), Vector3(30, 0, -10)]:
 		E._click(p)
+	# the new props, one of each
+	var newk = ["bighouse", "flathouse", "church", "warehouse", "apartment", "fence", "bunker", "strongpoint", "bush", "drums", "tent"]
+	for i in range(newk.size()):
+		place.call(newk[i], Vector3(-80 + i * 15, 0, -60))
+	# undo, redo, copy and paste
+	var before = E.data["items"].size()
+	place.call("crate", Vector3(50, 0, 50))
+	var u_ok = E.data["items"].size() == before + 1
+	E.undo()
+	u_ok = u_ok and E.data["items"].size() == before
+	E.redo()
+	u_ok = u_ok and E.data["items"].size() == before + 1
+	E.copy_at(Vector3(50, 0, 50))
+	E.paste_at(Vector3(55, 0, 55))
+	E.paste_at(Vector3(60, 0, 60))
+	var c_ok = E.data["items"].size() == before + 3 and E.data["items"][-1]["t"] == "crate"
+	E.undo()
+	c_ok = c_ok and E.data["items"].size() == before + 2
+	# a unit copied with its waypoints
+	E.tool = "squadA"
+	E._click(Vector3(-50, 0, 30))
+	E.sel["wp"] = [Vector3(-40, 0, 30)]
+	E.copy_at(Vector3(-50, 0, 30))
+	E.paste_at(Vector3(-50, 0, 40))
+	c_ok = c_ok and E.data["units"].size() == 2 and E.data["units"][1]["wp"][0].z == 40.0
+	print("EDTEST undo/redo %s, copy/paste %s" % [str(u_ok), str(c_ok)])
 	var n_items = E.data["items"].size()
 	E.name_edit.text = "edtest"
 	E.save()
@@ -3741,7 +3791,13 @@ func _ed_test() -> void:
 	var kills = Stats.teams.map(func(x): return int(x.get("kills", 0)))
 	print("EDTEST map made with %d items (%d after saving and opening it again), saved %s | battle on it: map %s, mode %s, started %s, %d flags, alive %d v %d, kills %s | script errors %d" % [
 		n_items, reopened, str(saved), G.map_id, G.mode, str(G.started), Obj.points.size(), alive[0], alive[1], str(kills), BugBox.script_err_n - e0])
-	var ok = saved and reopened == n_items and G.map_id == "custom" and G.started and Obj.points.size() == 3 and alive[0] > 0 and alive[1] > 0 and BugBox.script_err_n == e0
+	var ok = saved and reopened == n_items and G.map_id == "custom" and G.started and Obj.points.size() == 3 and alive[0] > 0 and alive[1] > 0 and BugBox.script_err_n == e0 and u_ok and c_ok
+	# and straight back into the editor from the battle
+	G.editor.back_to_editor()
+	await _wait(0.5)
+	var back_ok = G.editor.active and G.editor.data["items"].size() == n_items
+	print("EDTEST back to the editor: %s" % str(back_ok))
+	ok = ok and back_ok
 	if _arg("pic", "") != "":
 		G.pc.set_rts(true)
 		await _wait(1.5)
@@ -11344,7 +11400,7 @@ func _idle_reason(sx, tg) -> String:
 	if sx.task != null and str(sx.task) in ["medic", "resupply", "regroup", "withdraw", "drag", "help_walk", "get_radio", "descend", "construct", "build", "repair", "post"]:
 		return "busy: task %s" % str(sx.task)
 	if sx.move_target != null or sx.route != null:
-		return "on the move: %s" % (sx.nf_why if G.sim_time - sx.nf_t < 0.5 else "firing code not running (task %s)" % str(sx.task))
+		return "on the move: %s" % ((sx.nf_why if sx.nf_why != "-" else "between shots / no stop") if G.sim_time - sx.nf_t < 0.5 else "firing code not running (task %s)" % str(sx.task))
 	if not clear_eye and not clear_peek:
 		if sx.in_cover:
 			return "in cover with no line from it"

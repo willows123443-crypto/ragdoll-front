@@ -980,6 +980,22 @@ static func follow_route(s) -> void:
 	s.want = G.flat(wp - s.pos) / maxf(d, 0.01) * 2.6
 
 # ---------------------------------------------------------------- perception
+# A sniper in his ghillie suit, still and quiet, can't be picked out beyond 45 m lying or crouched low
+# (70 m on his feet), a tenth less on grass or snow and four tenths less in cover. Moving, showing a
+# light, or for a few seconds after a shot, he's as plain to see as anyone.
+static func ghillie_hidden(o, d: float) -> bool:
+	if not o.has_meta("ghillie") or o.zombie or o.state != "alive":
+		return false
+	if G.sim_time - o.fired_t < 4.0 or Vector2(o.vel.x, o.vel.z).length() > 1.2 or o.light_on:
+		return false
+	var low = o.prone or o.crouch > 0.6
+	var lim = 45.0 if low else 70.0
+	if G.world != null and G.world.paint_at(o.pos.x, o.pos.z) in [0, 1, 2, 7]:
+		lim *= 0.9
+	if o.in_cover:
+		lim *= 0.6
+	return d > lim
+
 static func perceive(s) -> void:
 	s.think = randf_range(0.25, 0.4) if G.soldiers.size() < 90 else randf_range(0.45, 0.75)
 	if G.main.is_night():
@@ -1096,6 +1112,8 @@ static func perceive(s) -> void:
 					and (o.vehicle.kind != "searchlight" or o.vehicle._gun_dir().dot(G.flat(s.pos - o.vehicle.pos).normalized()) > 0.8)):
 				rng = 150.0
 		if d > rng:
+			continue
+		if ghillie_hidden(o, d):
 			continue
 		var ch = o.chest()
 		var seen = false
@@ -2662,6 +2680,7 @@ static func update(s) -> void:
 	if not far_s:
 		_round_vehicles(s)
 	_keep_from_zombies(s)
+	s.nf_why = "-"
 	aim_and_fire(s)
 	stance(s)
 	if s.vis_t == null and s.move_target == null:
@@ -2939,7 +2958,7 @@ static func aim_and_fire(s) -> void:
 		if pd < 8.0:
 			err = maxf(0.0, err - (atan(0.3 / maxf(pd, 0.5)) - 0.04))
 		s.want_peek = s.in_cover and (s.burst > 0 or s.burst_cd < 0.35) and s.reload_t <= 0.0
-		var nfw = "reloading" if s.reload_t > 0.0 else ("turning to aim" if err >= 0.12 else ("not exposed (in cover)" if not exposed_for_shot(s) else ""))
+		var nfw = "reloading" if s.reload_t > 0.0 else (("turning to aim" + (" (vaulting)" if s.vault != null else "")) if err >= 0.12 else ("not exposed (in cover)" if not exposed_for_shot(s) else ""))
 		if nfw != "":
 			s.nf_why = nfw
 		if s.reload_t <= 0.0 and err < 0.15 and s.gun_blocked and tgt != null:
@@ -3073,7 +3092,7 @@ static func aim_and_fire(s) -> void:
 						s.burst = 0
 					s.burst_cd = (randf_range(0.35, 1.1) if W["auto"] else randf_range(0.2, 0.6)) * (1.0 + s.supp) * (3.0 if far else 1.0)
 	else:
-		if s.nf_why in ["", "fired", "turning to aim", "reloading", "not exposed (in cover)", "barrel blocked", "friend in the line of fire", "gun in the wall", "between bursts (chose none)"] or s.nf_why.begins_with("held"):
+		if s.nf_why in ["", "-", "fired", "turning to aim", "reloading", "not exposed (in cover)", "barrel blocked", "friend in the line of fire", "gun in the wall", "between bursts (chose none)"] or s.nf_why.begins_with("held"):
 			s.nf_why = "no target in sight" if tgt == null else "no aim point"
 		s.burst = 0
 		s.want_peek = false
@@ -3503,6 +3522,15 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 				early.append(h2.position)
 	# (and where his own men will be when it gets there, not just where they are now)
 	var fly_t = L / 48.0 if rocket else 0.0
+	# how far past the target a miss can go on and still hit someone: 45 m against the dead, 4 m
+	# otherwise - but not through a wall or a floor. Indoors, against the dead, a man of his own 30 m
+	# beyond the target, in the next room, used to hold his fire: in the office battles a friend "in the
+	# line" was the main reason a man who could see one of them hadn't fired in half a minute.
+	var past = 45.0 if G.mode == "horde" else 4.0
+	if past > 4.0 and not rocket and not flame:
+		var hw = G.ray(end, end + dir * past, G.L_WORLD)
+		if not hw.is_empty():
+			past = maxf(4.0, end.distance_to(hw.position) + 0.5)
 	# against the dead: the one he's aiming at, if it is one of them
 	var zt = s.target if G.mode == "horde" and not s.is_player and s.target != null and is_instance_valid(s.target) and s.target.zombie else null
 	for o in G.soldiers:
@@ -3533,7 +3561,7 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 		# on into whoever is beyond, so the look goes a good way past the target there)
 		# (45 m past it against the dead: one man was killed by a round fired at one of them that went on
 		# 88 m into him)
-		if t < 0.0 or t > (17.5 if flame else L + (45.0 if G.mode == "horde" else 4.0)):
+		if t < 0.0 or t > (17.5 if flame else L + past):
 			continue
 		var perp = (v - dir * t).length()
 		# (his whole height, not just his chest: a man lying wounded at the feet of the one being shot

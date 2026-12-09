@@ -63,6 +63,7 @@ var MAPS = {
 	"huge": {"name": "Huge battlefield (huge)", "ground": Color(0.43, 0.46, 0.31), "seed": 5150, "size": Vector2(840, 340)},
 	"factory": {"name": "Tank factory (indoor)", "ground": Color(0.44, 0.43, 0.4), "seed": 6060, "size": Vector2(300, 200)},
 	"office": {"name": "Ministry offices (3 floors, indoor)", "ground": Color(0.42, 0.43, 0.38), "seed": 7070, "size": Vector2(200, 130)},
+	"snowvillage": {"name": "Snowy village", "ground": Color(0.86, 0.88, 0.91), "seed": 1212, "size": Vector2(300, 220)},
 }
 
 # the extra ground round a map enlarged for commander mode: woods, hedges, farms and ruins,
@@ -3668,6 +3669,8 @@ func build_backdrop(style: String) -> void:
 	var x0 = -(maxf(hw, hd) + R)
 	var base_c: Color = MAPS.get(G.map_id, {}).get("ground", Color(0.45, 0.45, 0.35))
 	var hill_c = base_c.lerp(Color(0.3, 0.38, 0.2), 0.45) if style != "war" else base_c.darkened(0.15)
+	if style == "snow":
+		hill_c = base_c.darkened(0.06)
 	var far_c = Color(0.42, 0.47, 0.5)
 	var verts = PackedVector3Array()
 	var cols = PackedColorArray()
@@ -4119,7 +4122,8 @@ func build_front() -> void:
 	spawn = [Vector3(-(W2 - 55.0), 0, 0), Vector3(W2 - 55.0, 0, 0)]
 
 # ---------------------------------------------------------------- custom maps (from the map editor)
-const ITEM_KINDS = ["house", "tower", "wall", "sandbags", "crate", "hedge", "tree", "deadtree", "hedgehog", "tankwreck", "truckwreck", "ammo", "road", "trench"]
+const ITEM_KINDS = ["house", "tower", "wall", "sandbags", "crate", "hedge", "tree", "deadtree", "hedgehog", "tankwreck", "truckwreck", "ammo", "road", "trench",
+	"bighouse", "flathouse", "church", "warehouse", "apartment", "fence", "bunker", "strongpoint", "bush", "drums", "tent"]
 
 func build_item(it: Dictionary) -> void:
 	rng.seed = it.get("seed", 1)
@@ -4145,6 +4149,28 @@ func build_item(it: Dictionary) -> void:
 			dead_tree(x, z)
 		"hedgehog":
 			hedgehog(x, z)
+		"bighouse":
+			big_house(x, z, 12.0 if ax else 9.0, 9.0 if ax else 12.0)
+		"flathouse":
+			flat_house(x, z, 9.0 if ax else 8.0, 8.0 if ax else 9.0)
+		"church":
+			church(x, z, 22.0 if ax else 14.0, 14.0 if ax else 22.0)
+		"warehouse":
+			warehouse(x, z, 22.0 if ax else 15.0, 15.0 if ax else 22.0)
+		"apartment":
+			apartment(x, z, 20.0 if ax else 14.0, 14.0 if ax else 20.0)
+		"fence":
+			fence_row(x, z, 8.0, ax)
+		"bunker":
+			bunker(x, z)
+		"strongpoint":
+			strongpoint(x, z, 1.0 if ax else -1.0)
+		"bush":
+			bush(x, z, 1.2)
+		"drums":
+			fuel_drums(x, z, 3)
+		"tent":
+			ridge_tent(x, z, Color(0.36, 0.38, 0.26))
 		"tankwreck":
 			tank(x, z)
 		"truckwreck":
@@ -4319,6 +4345,114 @@ func build_forest() -> void:
 		sandbags(c.x - 4.0, c.z - 8.0, 4.0, true)
 		ammo_crate(c.x, c.z + 8.0, -1)
 	_std_end("farm", clear, W2 - 40.0)
+
+# A village in deep winter: a square with a church, houses along two lanes, farms and fences on the
+# edges, a frozen pond to the south and dark firs heavy with snow. Off the trodden lanes the snow
+# slows everyone down; the lanes are churned to slush.
+func build_snowvillage() -> void:
+	var W2 = TW / 2.0
+	var D2 = TH_ / 2.0
+	for i in range(22):
+		hill(rnd(-W2, W2), rnd(-D2, D2), rnd(16, 34), rnd(0.8, 2.6))
+	var objs = [Vector3(-75, 0, -30), Vector3(0, 0, 6), Vector3(75, 0, 28)]
+	flatten_rect(-38.0, -26.0, 38.0, 34.0, 6.0)
+	for o in [objs[0], objs[2]]:
+		flatten_rect(o.x - 18.0, o.z - 15.0, o.x + 18.0, o.z + 15.0, 6.0)
+	for sx in [-1.0, 1.0]:
+		flatten_rect(sx * (W2 - 40.0) - 20.0, -24.0, sx * (W2 - 40.0) + 20.0, 24.0, 6.0)
+	# the pond, frozen over, in a hollow south of the square
+	var pond = Vector3(18, 0, -62)
+	_each_vert(pond.x - 30.0, pond.z - 22.0, pond.x + 30.0, pond.z + 22.0, func(i, vx, vz):
+		var d = Vector2((vx - pond.x) / 26.0, (vz - pond.z) / 17.0).length()
+		if d < 1.0:
+			th[i] = lerpf(-0.6, th[i], d * d)
+	)
+	roads = [[-W2, W2, 2.0, 9.0], [-4.0, 3.0, -D2 + 20.0, D2 - 20.0]]
+	_flatten_roads()
+	build_terrain(MAPS["snowvillage"]["ground"])
+	var slush = Color(0.55, 0.53, 0.52)
+	for rd in roads:
+		flat_plane((rd[0] + rd[1]) / 2.0, (rd[2] + rd[3]) / 2.0, rd[1] - rd[0], rd[3] - rd[2], slush, 0.015)
+	# ice: a pale sheet with a few darker cracks
+	flat_plane(pond.x, pond.z, 46.0, 30.0, Color(0.72, 0.8, 0.88), 0.02)
+	for k in range(5):
+		add_box(pond.x + rnd(-16, 16), 0.0, pond.z + rnd(-9, 9), rnd(4, 9), 0.03, 0.12, Color(0.5, 0.58, 0.66), {"collide": false, "ry": rnd(0, PI)})
+	# the square: church on the north side, houses round it, a well in the middle
+	church(-2.0, 26.0, 14.0, 20.0)
+	for h in [[-24.0, -14.0], [22.0, -14.0], [-26.0, 22.0], [26.0, 22.0], [-46.0, 0.0], [46.0, 16.0]]:
+		if rng.randf() < 0.5:
+			big_house(h[0], h[1], 11.0, 9.0)
+		else:
+			house(h[0], h[1], 9.0, 8.0)
+	add_box(0.0, 0.0, -4.0, 1.6, 0.9, 1.6, Color(0.5, 0.48, 0.45), {"dest": true, "hp": 200.0, "shape": "cyl"})
+	# houses along the lane, both ways out of the village
+	for i in range(5):
+		var x = -70.0 + i * 13.0 + rnd(-2, 2)
+		if absf(x) < 52.0:
+			continue
+		house(x, 20.0, 8.0, 7.0)
+		house(x + 2.0, -10.0, 8.0, 7.0)
+	for i in range(5):
+		var x = 58.0 + i * 13.0 + rnd(-2, 2)
+		if x > W2 - 65.0:
+			break
+		house(x, -10.0, 8.0, 7.0)
+	# the two farms the flags stand by: a barn, a house, fences and a stack of logs
+	for o in [objs[0], objs[2]]:
+		warehouse(o.x - 6.0, o.z + 4.0, 16.0, 11.0)
+		house(o.x + 10.0, o.z - 7.0, 8.0, 7.0)
+		fence_row(o.x, o.z - 14.0, 26.0, true)
+		fence_row(o.x - 15.0, o.z, 20.0, false)
+		sandbags(o.x + 6.0, o.z + 12.0, 4.0, true)
+		ammo_crate(o.x - 12.0, o.z - 10.0, -1)
+		add_box(o.x + 14.0, 0.0, o.z + 6.0, 3.6, 0.9, 1.0, Color(0.36, 0.27, 0.18), {"dest": true, "hp": 140.0})
+	# firs, thick in the north and south, thinning toward the village
+	var n = 0
+	var tries = 0
+	while n < 300 and tries < 3000:
+		tries += 1
+		var x = rnd(-W2 + 4.0, W2 - 4.0)
+		var z = rnd(-D2 + 4.0, D2 - 4.0)
+		var far_v = maxf(absf(x) - 40.0, absf(z - 4.0) - 36.0)
+		if far_v < 6.0 or absf(x) > W2 - 62.0 or on_road(x, z) or Vector2((x - pond.x) / 26.0, (z - pond.z) / 17.0).length() < 1.1:
+			continue
+		var near_obj = false
+		for o in objs:
+			if absf(x - o.x) < 20.0 and absf(z - o.z) < 17.0:
+				near_obj = true
+		if near_obj or inside_any(x, z, 1.4):
+			continue
+		if rng.randf() < 0.85:
+			snow_fir(x, z)
+		else:
+			dead_tree(x, z)
+		n += 1
+	# hedges and broken fences between the fields
+	for i in range(14):
+		var x = rnd(-W2 + 70.0, W2 - 70.0)
+		var z = rnd(-D2 + 10.0, D2 - 10.0)
+		if not inside_any(x, z, 3.0) and not on_road(x, z) and absf(x) > 44.0:
+			if rng.randf() < 0.5:
+				fence_row(x, z, rnd(8, 14), rng.randf() < 0.5)
+			else:
+				hedge_row(x, z, rnd(6, 10), rng.randf() < 0.5)
+	_std_end("farm", objs, W2 - 40.0)
+
+# a fir in the snow: a dark cone in three tiers, each with a cap of snow
+func snow_fir(x: float, z: float) -> void:
+	var h = rnd(5.0, 8.0)
+	var trunk = Color(0.27, 0.2, 0.14)
+	var tc = add_col(x, ground_y(x, z), z, 0.45, h, 0.45, 1)
+	piece_start()
+	add_box(x, 0.0, z, 0.38, h * 0.5, 0.38, trunk, {"collide": false, "shape": "cyl"})
+	var green = [Color(0.13, 0.22, 0.15), Color(0.15, 0.25, 0.17), Color(0.12, 0.2, 0.14)]
+	for k in range(3):
+		var w = (2.9 - k * 0.8) * rnd(0.9, 1.1)
+		var y0 = h * (0.25 + k * 0.22)
+		add_box(x, y0, z, w, h * 0.3, w, green[k], {"collide": false, "shape": "blob", "ry": rnd(0, 3)})
+		add_box(x, y0 + h * 0.2, z, w * 0.75, h * 0.1, w * 0.75, Color(0.92, 0.94, 0.97), {"collide": false, "shape": "blob", "ry": rnd(0, 3)})
+	piece_end(tc, trunk, 240.0)
+	tc.set_meta("tree", h)
 
 # a grid of streets lined with houses, alleys between them
 func build_city() -> void:
@@ -4910,6 +5044,9 @@ func grass_recover() -> void:
 func build_decor() -> void:
 	# grass tufts
 	var n = int(7000.0 * TW * TH_ / (260.0 * 190.0)) if G.settings["grass"] else 0
+	# (under deep snow, only a few dead stalks poke through)
+	if G.map_id == "snowvillage":
+		n /= 12
 	var mm = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -5063,6 +5200,8 @@ func load_map(id: String) -> void:
 		build_river()
 	elif id == "forest":
 		build_forest()
+	elif id == "snowvillage":
+		build_snowvillage()
 	elif id == "city":
 		build_city()
 	elif id == "pass":
@@ -5113,6 +5252,6 @@ func load_map(id: String) -> void:
 	build_cover()
 	Office.cover(self)
 	build_decor()
-	build_backdrop({"factory": "urban", "office": "urban", "huge": "farm", "town": "urban", "field": "farm", "trenches": "war", "valley": "farm", "front": "war", "city": "urban", "river": "farm", "pass": "farm", "forest": "farm", "beach": "farm"}.get(id, "farm"))
+	build_backdrop({"factory": "urban", "office": "urban", "huge": "farm", "town": "urban", "field": "farm", "trenches": "war", "valley": "farm", "front": "war", "city": "urban", "river": "farm", "pass": "farm", "forest": "farm", "beach": "farm", "snowvillage": "snow"}.get(id, "farm"))
 	for s in smoke_sources:
 		G.fx.wreck_smoke(s, geo_root)

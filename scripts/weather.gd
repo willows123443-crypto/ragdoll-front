@@ -13,6 +13,7 @@ static var puff_mm: MultiMesh = null
 static var puffs: Array = []         # [age, life, pos, vel, size]
 static var puff_i = 0
 static var drop_t = 0.0
+static var flakes: CPUParticles3D = null
 static var breath_t = 0.0
 const RIPS = 28
 const PUFFS = 96
@@ -20,6 +21,9 @@ const PUFFS = 96
 static func wanted() -> String:
 	if G.storm:
 		return "rain"
+	# (the snowy village is always cold, and it snows there)
+	if G.map_id == "snowvillage":
+		return "cold"
 	return G.settings.get("weather", "clear")
 
 static func reset() -> void:
@@ -31,6 +35,7 @@ static func reset() -> void:
 	puffs.clear()
 	rip_mm = null
 	puff_mm = null
+	flakes = null
 	kind = "clear"
 
 # once the map is built (and again if the weather is changed)
@@ -50,6 +55,34 @@ static func apply() -> void:
 		_ripple_pool()
 	else:
 		_puff_pool()
+		if G.map_id == "snowvillage":
+			_snowfall()
+
+# snow drifting down round the camera: a box of flakes that follows the view
+static func _snowfall() -> void:
+	flakes = CPUParticles3D.new()
+	flakes.amount = 900 if G.settings.get("render_scale", 1.0) >= 0.85 else 450
+	flakes.lifetime = 6.0
+	flakes.preprocess = 6.0
+	flakes.local_coords = false
+	flakes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	flakes.emission_box_extents = Vector3(30, 1, 30)
+	flakes.direction = Vector3(0.15, -1, 0.05)
+	flakes.spread = 12.0
+	flakes.gravity = Vector3(0, -0.6, 0)
+	flakes.initial_velocity_min = 1.2
+	flakes.initial_velocity_max = 2.2
+	var qm = QuadMesh.new()
+	qm.size = Vector2(0.07, 0.07)
+	var mat = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1, 1, 1, 0.9)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	qm.material = mat
+	flakes.mesh = qm
+	flakes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(flakes)
 
 static func _hidden() -> Transform3D:
 	return Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -500, 0))
@@ -228,6 +261,8 @@ static func step(dt: float) -> void:
 	var cam = G.main.get_viewport().get_camera_3d()
 	if cam == null:
 		return
+	if flakes != null and is_instance_valid(flakes):
+		flakes.global_position = cam.global_position + Vector3(0, 12, 0) - cam.global_transform.basis.z * 10.0
 	if kind == "rain" and rip_mm != null:
 		# drops landing in the puddles nearest the view
 		drop_t -= dt

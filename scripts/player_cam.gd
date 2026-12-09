@@ -161,6 +161,8 @@ func possess(s) -> void:
 		selection = []
 	if G.player != null and G.player != s and is_instance_valid(G.player):
 		G.player.is_player = false
+	if G.player != s:
+		Career.took_over()
 	G.player = s
 	s.is_player = true
 	s.broken = false

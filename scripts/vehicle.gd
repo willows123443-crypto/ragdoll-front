@@ -1585,6 +1585,7 @@ func take_damage(amount: float, attacker, at: Vector3) -> void:
 func destroy(attacker) -> void:
 	if dead:
 		return
+	Career.vehicle_destroyed(self, attacker)
 	dead = true
 	hp = 0.0
 	burning = false
@@ -2252,6 +2253,13 @@ func _ai_drive(dt: float) -> Array:
 		return [0.0, 0.0]
 	elif kind == "atgun" and _at_post() != null:
 		target = _at_post()
+		# (within a few metres of it and getting no closer - boxed in between a wall and a block - where it
+		# is will do: an anti-tank gun sawed back and forth 7 m from its post for 20 s and more, in two runs
+		# of the test battles running. Its post was only ever "reached" from 5 m.)
+		if _parked(target, 5.0):
+			why = "w8"
+			zr = 2025
+			return [0.0, 0.0]
 	else:
 		var obj: Vector3 = AI.objective_for(d)
 		var enemy = null

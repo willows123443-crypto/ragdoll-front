@@ -1040,6 +1040,7 @@ static func kill_pay(z) -> int:
 	return int(f) + (1 if randf() < f - floorf(f) else 0)
 
 static func _record_wave() -> void:
+	Career.wave_survived(horde_wave)
 	if G.attract or not OS.get_cmdline_user_args().is_empty() and not ("--keeprecord" in OS.get_cmdline_user_args()):
 		return            # (not from the automatic tests)
 	var hb: Dictionary = G.settings.get("horde_best", {})

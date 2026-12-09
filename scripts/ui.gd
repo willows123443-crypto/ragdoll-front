@@ -3,7 +3,7 @@ extends CanvasLayer
 
 var tool = "ctl"
 var tab = "units"
-const MAP_IDS = ["town", "field", "trenches", "forest", "city", "factory", "office", "beach", "valley", "front", "river", "pass", "huge", "random"]
+const MAP_IDS = ["town", "field", "trenches", "forest", "city", "factory", "office", "beach", "valley", "front", "river", "pass", "huge", "random", "snowvillage"]
 const TIPS = {"z:rally": "Click a place: every one of the dead goes there and waits, until one of them can see one of the living. Gather them out of sight",
 	"z:attack": "Click a place: every one of the dead goes there, and hunts from there",
 	"z:pit": "Click open ground, no nearer than 28 m to a living man: the dead come up from the pit nearest where you send them",
@@ -167,8 +167,8 @@ func _on_node_added(n: Node) -> void:
 	if n is Label and root != null and root.is_ancestor_of(n):
 		_plain_label.call_deferred(n)
 
-func _plain_label(l: Label) -> void:
-	if not is_instance_valid(l) or l.get_theme_constant("outline_size") == 0:
+func _plain_label(l) -> void:
+	if not is_instance_valid(l) or not (l is Label) or l.get_theme_constant("outline_size") == 0:
 		return
 	var p = l.get_parent()
 	while p != null and p != root:
@@ -1176,7 +1176,7 @@ func _row(parent: Control, label: String, ctrl: Control) -> void:
 	parent.add_child(h)
 
 const MAP_NAMES = ["Town ruins", "Farmland", "Trenches", "Forest", "City blocks", "Tank factory (indoor)", "Ministry offices (3 floors, indoor)", "Beach landing", "Valley offensive (large)",
-	"Western front (large)", "River crossing (large)", "Mountain pass (large)", "Huge battlefield (huge)", "Random map (seed below)"]
+	"Western front (large)", "River crossing (large)", "Mountain pass (large)", "Huge battlefield (huge)", "Random map (seed below)", "Snowy village"]
 
 func _section(parent: Control, title: String) -> void:
 	var l = _label(title.to_upper(), 12, Color(0.95, 0.75, 0.3))
@@ -2500,6 +2500,20 @@ func _fill_title() -> void:
 		b.custom_minimum_size = Vector2(119, 34)
 		h.add_child(b)
 	title_box.add_child(h)
+	var h2 = HBoxContainer.new()
+	h2.add_theme_constant_override("separation", 6)
+	Career.load_data()
+	var rb = _button("Record · %d/%d achievements" % [Career.data["ach"].size(), Career.ACH.size()], func(): _show_record())
+	rb.custom_minimum_size = Vector2(244, 34)
+	h2.add_child(rb)
+	var nb = _button("What's new", func(): _show_news())
+	nb.custom_minimum_size = Vector2(119, 34)
+	h2.add_child(nb)
+	title_box.add_child(h2)
+	# (back from a test battle to the map you were building)
+	if G.started and G.map_id == "custom" and not G.editor.tested.is_empty():
+		_title_button("Back to the map editor", "with \"%s\" as it was when you pressed Test play" % G.editor.tested_name, func():
+			G.editor.back_to_editor())
 	if G.started:
 		_title_button("Quit to title screen", "", func():
 			G.main.quit_to_title()
@@ -2520,6 +2534,156 @@ func _close_title() -> void:
 	get_tree().paused = false
 	if G.player != null:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+# ---------------------------------------------------------------- your record, achievements, what's new
+var record_panel: PanelContainer = null
+func _show_record() -> void:
+	if record_panel != null:
+		record_panel.queue_free()
+	Career.load_data()
+	var d = Career.data
+	record_panel = _panel(Color(0.1, 0.12, 0.14, 0.98))
+	_place(record_panel, Control.PRESET_CENTER, -380, -320, 760, 640)
+	var outer = VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	outer.add_child(_label("Your record", 26, Color(0.97, 0.93, 0.82)))
+	var g = GridContainer.new()
+	g.columns = 4
+	g.add_theme_constant_override("h_separation", 18)
+	var played = int(d["battles"])
+	var mins = int(float(d["secs"]) / 60.0)
+	var fav = Career.fav_map()
+	var fav_name = fav
+	var mi = MAP_IDS.find(fav)
+	if mi >= 0 and mi < MAP_NAMES.size():
+		fav_name = MAP_NAMES[mi]
+	elif fav == "custom":
+		fav_name = "a map of your own"
+	elif fav == "snowvillage":
+		fav_name = "Snowy village"
+	var rows = [
+		["Battles fought", str(played)], ["Won", "%d%s" % [int(d["wins"]), (" (%d%%)" % int(round(100.0 * int(d["wins"]) / played))) if played > 0 else ""]],
+		["Lost", str(int(d["losses"]))], ["Time in battle", "%d h %d min" % [mins / 60, mins % 60]],
+		["Kills of your own", str(int(d["kills"]))], ["Headshots", str(int(d["heads"]))],
+		["Vehicles you destroyed", str(int(d["vehicles"]))], ["Soldiers taken over", str(int(d["taken"]))],
+		["Times you fell", str(int(d["deaths"]))], ["Best wave against the dead", str(int(d["best_wave"]))],
+		["Favourite map", fav_name if fav != "" else "-"], ["Battles started", str(_sum_vals(d["maps"]))],
+	]
+	for r in rows:
+		g.add_child(_label(r[0], 14, Color(0.75, 0.77, 0.74)))
+		g.add_child(_label(r[1], 15, Color(0.97, 0.93, 0.82)))
+	outer.add_child(g)
+	outer.add_child(_label("Achievements · %d of %d" % [d["ach"].size(), Career.ACH.size()], 18, Color(0.96, 0.74, 0.27)))
+	var sc = ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.custom_minimum_size = Vector2(740, 330)
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var lv = VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 4)
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# (the ones you have first, then the rest)
+	var order = []
+	for a in Career.ACH:
+		if d["ach"].has(a[0]):
+			order.append(a)
+	for a in Career.ACH:
+		if not d["ach"].has(a[0]):
+			order.append(a)
+	for a in order:
+		var got = d["ach"].has(a[0])
+		var row = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var mark = _label("★" if got else "☆", 20, Color(0.96, 0.74, 0.27) if got else Color(0.4, 0.42, 0.44))
+		mark.custom_minimum_size = Vector2(26, 0)
+		row.add_child(mark)
+		var tv = VBoxContainer.new()
+		tv.add_theme_constant_override("separation", -2)
+		tv.add_child(_label(a[1], 15, Color(0.97, 0.93, 0.82) if got else Color(0.62, 0.64, 0.62)))
+		var sub = a[2]
+		if got:
+			sub += " · " + Time.get_date_string_from_unix_time(int(d["ach"][a[0]]))
+		tv.add_child(_label(sub, 12, Color(0.72, 0.74, 0.7) if got else Color(0.5, 0.52, 0.5)))
+		row.add_child(tv)
+		lv.add_child(row)
+	sc.add_child(lv)
+	outer.add_child(sc)
+	var done = _button("Done", func():
+		record_panel.visible = false)
+	done.custom_minimum_size = Vector2(120, 34)
+	outer.add_child(done)
+	record_panel.add_child(outer)
+	root.add_child(record_panel)
+
+func _sum_vals(dd: Dictionary) -> int:
+	var n = 0
+	for k in dd:
+		n += int(dd[k])
+	return n
+
+var news_panel: PanelContainer = null
+func _show_news() -> void:
+	if news_panel != null:
+		news_panel.queue_free()
+	news_panel = _panel(Color(0.1, 0.12, 0.14, 0.98))
+	_place(news_panel, Control.PRESET_CENTER, -300, -210, 600, 420)
+	var v = VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	v.add_child(_label("What's new", 26, Color(0.97, 0.93, 0.82)))
+	v.add_child(_label("Version %s" % Career.VERSION, 12, Color(0.65, 0.67, 0.64)))
+	for line in Career.NEWS:
+		var l = _label("•  " + line, 14, Color(0.88, 0.89, 0.86))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(560, 0)
+		v.add_child(l)
+	var gap = Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(gap)
+	var done = _button("Got it", func():
+		Career.news_seen()
+		news_panel.visible = false)
+	done.custom_minimum_size = Vector2(120, 34)
+	v.add_child(done)
+	news_panel.add_child(v)
+	root.add_child(news_panel)
+
+# an achievement earned: a plate slides in at the top right for a few seconds
+var ach_plate: PanelContainer = null
+var ach_t = 0.0
+func _ach_tick(dt: float) -> void:
+	if ach_t > 0.0:
+		ach_t -= dt
+		if ach_t <= 0.0 and ach_plate != null:
+			ach_plate.visible = false
+		return
+	if Career.pending.is_empty():
+		return
+	var a = Career.pending.pop_front()
+	if ach_plate != null:
+		ach_plate.queue_free()
+	ach_plate = _panel(Color(0.12, 0.1, 0.06, 0.95))
+	var sb = ach_plate.get_theme_stylebox("panel").duplicate()
+	if sb is StyleBoxFlat:
+		sb.border_color = Color(0.96, 0.74, 0.27)
+		sb.border_width_left = 4
+		ach_plate.add_theme_stylebox_override("panel", sb)
+	_place(ach_plate, Control.PRESET_TOP_RIGHT, -330, 70, 310, 0)
+	var h = HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.add_child(_label("★", 30, Color(0.96, 0.74, 0.27)))
+	var v = VBoxContainer.new()
+	v.add_theme_constant_override("separation", -2)
+	v.add_child(_label("Achievement earned", 11, Color(0.96, 0.74, 0.27)))
+	v.add_child(_label(a[1], 17, Color(0.97, 0.93, 0.82)))
+	var sl = _label(a[2], 12, Color(0.78, 0.78, 0.74))
+	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sl.custom_minimum_size = Vector2(240, 0)
+	v.add_child(sl)
+	h.add_child(v)
+	ach_plate.add_child(h)
+	root.add_child(ach_plate)
+	ach_t = 4.5
+	if G.audio != null and G.audio.has_method("ui_click"):
+		G.audio.ui_click()
 
 # The five quick-battle slots: saving into one (with a name), or loading or clearing one
 var slots_panel: PanelContainer = null
@@ -2803,6 +2967,9 @@ func _quick(mode: String) -> void:
 func show_menu() -> void:
 	_fill_title()
 	title.visible = true
+	# (what's new: once, the first time the title screen comes up after the game has changed)
+	if not G.started and Career.news_due():
+		_show_news.call_deferred()
 	if dock != null:
 		dock.visible = false
 		tip.visible = false
@@ -2935,7 +3102,7 @@ func show_win(team: int) -> void:
 	win.visible = true
 
 func menu_open() -> bool:
-	return (bug != null and bug.is_open()) or menu.visible or (title != null and title.visible) or help.visible or win.visible or (report != null and report.visible) or (scen_panel != null and scen_panel.visible) or (camp_panel != null and camp_panel.visible) or (teams_panel != null and teams_panel.visible) or (settings_panel != null and settings_panel.visible)
+	return (bug != null and bug.is_open()) or menu.visible or (title != null and title.visible) or help.visible or win.visible or (report != null and report.visible) or (scen_panel != null and scen_panel.visible) or (camp_panel != null and camp_panel.visible) or (teams_panel != null and teams_panel.visible) or (settings_panel != null and settings_panel.visible) or (record_panel != null and record_panel.visible) or (news_panel != null and news_panel.visible)
 
 func typing() -> bool:
 	return false
@@ -3022,6 +3189,7 @@ func _perf(dt: float) -> void:
 var attract_hud = false
 
 func update_hud(dt: float) -> void:
+	_ach_tick(dt)
 	radio_t -= dt
 	if radio_t <= 0.0:
 		radio_t = 0.5

@@ -1017,6 +1017,7 @@ static func _new_turn() -> Array:
 	var res_now = over()        # (this is also where a lost headquarters falls back, when it can)
 	if res_now == 0:
 		lines.append("%s has fallen to us. The campaign is won!" % REGIONS[HQ[1]]["name"])
+		Career.campaign_won()
 	elif res_now == 1 or ours == 0:
 		lines.append("%s is lost. The campaign is lost." % REGIONS[HQ[0]]["name"])
 	return lines

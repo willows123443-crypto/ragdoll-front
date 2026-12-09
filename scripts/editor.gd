@@ -29,12 +29,24 @@ var insp: PanelContainer = null   # inspector for the selection
 var insp_box: VBoxContainer
 var veh_pick = "jeep"
 var paint_t2 = 0.0
+# undo and redo: each change pushes a copy of the map as it was (ground heights and paint included), up
+# to 60 steps back. Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes.
+var undo_stack: Array = []
+var redo_stack: Array = []
+# copy and paste: Ctrl+C copies the object, unit or trigger under the cursor, Ctrl+V puts a copy of it
+# under the cursor (as many times as you like)
+var clip = null
+var clip_kind = ""
+var last_p = null                 # where the cursor is on the ground
+# the map last taken from the editor into a battle, to come back to from the menu
+var tested: Dictionary = {}
+var tested_name = ""
 
 const TOOLS = [
 	["Ground", [["raise", "Raise"], ["lower", "Lower"], ["flatten", "Flatten"], ["smooth", "Smooth"], ["crater", "Crater"]]],
-	["Buildings", [["house", "House"], ["tower", "Two-storey"], ["wall", "Wall"]]],
-	["Cover", [["sandbags", "Sandbags"], ["crate", "Crate"], ["hedge", "Hedge"], ["hedgehog", "Tank trap"], ["trench", "Trench (drag)"]]],
-	["Props", [["tree", "Tree"], ["deadtree", "Dead tree"], ["tankwreck", "Tank wreck"], ["truckwreck", "Truck wreck"], ["ammo", "Ammo crate"], ["road", "Road (drag)"]]],
+	["Buildings", [["house", "House"], ["tower", "Two-storey"], ["bighouse", "Big house"], ["flathouse", "Flat-roof house"], ["church", "Church"], ["warehouse", "Warehouse"], ["apartment", "Apartments"], ["wall", "Wall"]]],
+	["Cover", [["sandbags", "Sandbags"], ["crate", "Crate"], ["hedge", "Hedge"], ["fence", "Fence"], ["hedgehog", "Tank trap"], ["bunker", "Bunker"], ["strongpoint", "Strongpoint"], ["trench", "Trench (drag)"]]],
+	["Props", [["tree", "Tree"], ["deadtree", "Dead tree"], ["bush", "Bush"], ["drums", "Fuel drums"], ["tent", "Tent"], ["tankwreck", "Tank wreck"], ["truckwreck", "Truck wreck"], ["ammo", "Ammo crate"], ["road", "Road (drag)"]]],
 	["Markers", [["spawnA", "Alpha spawn"], ["spawnB", "Bravo spawn"], ["point", "Control point"]]],
 	["Paint the ground", [["paint:1", "Grass"], ["paint:2", "Dry grass"], ["paint:3", "Dirt"], ["paint:4", "Mud"], ["paint:5", "Sand"],
 		["paint:6", "Rock"], ["paint:7", "Snow"], ["paint:8", "Scorched"], ["paint:9", "Tarmac"], ["paint:0", "Unpaint"]]],
@@ -73,6 +85,8 @@ func typing() -> bool:
 
 # ---------------------------------------------------------------- opening / closing
 func new_map(size: Vector2) -> void:
+	undo_stack.clear()
+	redo_stack.clear()
 	var h = PackedFloat32Array()
 	h.resize((int(size.x) + 1) * (int(size.y) + 1))
 	h.fill(0.0)
@@ -115,6 +129,21 @@ func _open() -> void:
 		cursor.material_override = m
 		G.main.add_child(cursor)
 	cursor.visible = true
+
+# back from a test battle to the editor, with the map as it was when you pressed Test play (the undo
+# history was left behind with the editor, so it starts afresh)
+func back_to_editor() -> void:
+	if tested.is_empty():
+		return
+	data = tested.duplicate(true)
+	undo_stack.clear()
+	redo_stack.clear()
+	G.ui.title.visible = false
+	G.ui.menu.visible = false
+	G.ui.win.visible = false
+	get_tree().paused = false
+	_open()
+	_status("Back in the editor with \"%s\"" % tested_name)
 
 func close() -> void:
 	active = false
@@ -274,6 +303,8 @@ func _ground_at(screen: Vector2):
 func handle(ev: InputEvent) -> void:
 	if ev is InputEventMouseMotion:
 		var p = _ground_at(ev.position)
+		if p != null:
+			last_p = p
 		if p != null and cursor:
 			cursor.global_position = p + Vector3(0, 0.15, 0)
 			var r = brush if (tool in ["raise", "lower", "flatten", "smooth", "crater"] or tool.begins_with("paint:")) else 2.0
@@ -284,6 +315,7 @@ func handle(ev: InputEvent) -> void:
 			if p == null:
 				return
 			if tool in ["raise", "lower", "flatten", "smooth"] or tool.begins_with("paint:"):
+				_push_undo()
 				painting = true
 				flatten_h = G.world.ground_y(p.x, p.z)
 				if tool.begins_with("paint:"):
@@ -302,6 +334,26 @@ func handle(ev: InputEvent) -> void:
 			if drag_a != null and p != null:
 				_drag_done(drag_a, p)
 			drag_a = null
+	elif ev is InputEventKey and ev.pressed and not typing() and (ev.ctrl_pressed or ev.meta_pressed):
+		match ev.keycode:
+			KEY_Z:
+				if ev.shift_pressed:
+					redo()
+				else:
+					undo()
+			KEY_Y:
+				redo()
+			KEY_C:
+				if not ev.echo:
+					copy_at(last_p)
+			KEY_V:
+				if not ev.echo:
+					paste_at(last_p)
+			KEY_D:
+				if not ev.echo:
+					copy_at(last_p)
+					if clip != null and last_p != null:
+						paste_at(last_p + Vector3(4, 0, 4))
 	elif ev is InputEventKey and ev.pressed and not ev.echo and not typing():
 		match ev.keycode:
 			KEY_R:
@@ -393,6 +445,130 @@ func _paint(p: Vector3) -> void:
 	w.paint = pa2
 	data["paint"] = pa2
 
+# ---------------------------------------------------------------- undo, redo, copy and paste
+func _state() -> Dictionary:
+	return {"items": data["items"].duplicate(true), "units": data["units"].duplicate(true), "triggers": data["triggers"].duplicate(true),
+		"points": data["points"].duplicate(), "spawns": data["spawns"].duplicate(), "th": G.world.th.duplicate(), "paint": G.world.paint.duplicate()}
+
+func _push_undo() -> void:
+	undo_stack.append(_state())
+	if undo_stack.size() > 60:
+		undo_stack.pop_front()
+	redo_stack.clear()
+
+func _restore(st: Dictionary) -> void:
+	for k in ["items", "units", "triggers", "points", "spawns"]:
+		data[k] = st[k]
+	G.world.th = st["th"]
+	G.world.paint = st["paint"]
+	data["heights"] = G.world.th
+	data["paint"] = G.world.paint
+	_select(null, "")
+	G.world.build_terrain(data["ground"])
+	_rebuild_items()
+
+func undo() -> void:
+	if undo_stack.is_empty():
+		_status("Nothing to undo")
+		return
+	redo_stack.append(_state())
+	_restore(undo_stack.pop_back())
+	_status("Undone · %d more step%s back" % [undo_stack.size(), "" if undo_stack.size() == 1 else "s"])
+
+func redo() -> void:
+	if redo_stack.is_empty():
+		_status("Nothing to redo")
+		return
+	undo_stack.append(_state())
+	_restore(redo_stack.pop_back())
+	_status("Redone")
+
+# the nearest object, unit or trigger to p (within a few metres)
+func _thing_at(p: Vector3) -> Array:
+	var best = null
+	var bk = ""
+	var bd = 5.0
+	for u in data["units"]:
+		var d = G.dist2d(Vector3(u["x"], 0, u["z"]), p)
+		if d < bd:
+			bd = d; best = u; bk = "unit"
+	for tr in data["triggers"]:
+		var d = G.dist2d(Vector3(tr["x"], 0, tr["z"]), p)
+		if d < bd:
+			bd = d; best = tr; bk = "trigger"
+	if best == null:
+		for it in data["items"]:
+			var d = Vector2(it["x"] - p.x, it["z"] - p.z).length()
+			if d < bd:
+				bd = d; best = it; bk = "item"
+	return [best, bk]
+
+func copy_at(p) -> void:
+	if p == null:
+		return
+	var r = _thing_at(p)
+	if r[0] == null:
+		_status("Nothing under the cursor to copy")
+		return
+	clip = r[0].duplicate(true)
+	clip_kind = r[1]
+	_status("Copied: %s · Ctrl+V puts a copy under the cursor" % _clip_name())
+
+func _clip_name() -> String:
+	if clip_kind == "unit":
+		return ("Alpha " if clip["team"] == 0 else "Bravo ") + (str(clip.get("vtype", "vehicle")) if clip["kind"] == "vehicle" else "squad")
+	if clip_kind == "trigger":
+		return "trigger"
+	for grp in TOOLS:
+		for t in grp[1]:
+			if t[0] == clip["t"]:
+				return t[1].replace(" (drag)", "").to_lower()
+	return str(clip["t"])
+
+func paste_at(p) -> void:
+	if p == null or clip == null:
+		if clip == null:
+			_status("Nothing copied yet: Ctrl+C over something first")
+		return
+	_push_undo()
+	var c: Dictionary = clip.duplicate(true)
+	var dx = snappedf(p.x, 0.5) - float(c["x"])
+	var dz = snappedf(p.z, 0.5) - float(c["z"])
+	c["x"] = float(c["x"]) + dx
+	c["z"] = float(c["z"]) + dz
+	match clip_kind:
+		"unit":
+			var wps = []
+			for w in c.get("wp", []):
+				wps.append(w + Vector3(dx, 0, dz))
+			c["wp"] = wps
+			data["units"].append(c)
+			_rebuild_markers()
+			_select(c, "unit")
+		"trigger":
+			if c.has("ax"):
+				c["ax"] = float(c["ax"]) + dx
+				c["az"] = float(c["az"]) + dz
+			data["triggers"].append(c)
+			_rebuild_markers()
+			_select(c, "trigger")
+		_:
+			if c["t"] == "trench":
+				c["x2"] = float(c["x2"]) + dx
+				c["z2"] = float(c["z2"]) + dz
+				G.world.trench_ter([Vector2(c["x"], c["z"]), Vector2(c["x2"], c["z2"])], 2.4, 1.15)
+				data["items"].append(c)
+				_terrain_changed()
+			elif c["t"] == "road":
+				G.world.flatten_rect(c["x"] - c["w"] / 2.0, c["z"] - c["d"] / 2.0, c["x"] + c["w"] / 2.0, c["z"] + c["d"] / 2.0, 2.5)
+				data["items"].append(c)
+				_terrain_changed()
+			else:
+				c["seed"] = randi() % 100000
+				data["items"].append(c)
+				nodes.append(_make_item_node(c))
+	_status("Pasted: %s" % _clip_name())
+
 func _terrain_changed() -> void:
 	G.world.build_terrain(data["ground"])
 	data["heights"] = G.world.th
@@ -417,6 +593,8 @@ func _click(p: Vector3) -> void:
 		_inspect()
 		_status("Action spot set")
 		return
+	if tool != "sel":
+		_push_undo()
 	match tool:
 		"squadA", "squadB":
 			var u = {"kind": "squad", "team": 0 if tool == "squadA" else 1, "x": snappedf(p.x, 0.5), "z": snappedf(p.z, 0.5), "rot": rot, "size": 6, "order": "hold", "wp": []}
@@ -453,6 +631,8 @@ func _click(p: Vector3) -> void:
 			nodes.append(_make_item_node(it))
 
 func _drag_done(a: Vector3, b: Vector3) -> void:
+	if a.distance_to(b) >= 2.0 or tool == "road":
+		_push_undo()
 	if tool == "road":
 		var w = absf(b.x - a.x)
 		var d = absf(b.z - a.z)
@@ -542,6 +722,8 @@ func open_saved(n: String) -> void:
 		_status("Couldn't open \"%s\"" % n)
 		return
 	data = m
+	undo_stack.clear()
+	redo_stack.clear()
 	_open()
 	_status("Opened \"%s\"" % n)
 
@@ -550,6 +732,11 @@ func play() -> void:
 	data["heights"] = G.world.th
 	data["paint"] = G.world.paint
 	_select(null, "")
+	if name_edit != null:
+		data["name"] = name_edit.text
+	# (kept, so the menu can bring you straight back to the editor with the map as it was)
+	tested = data.duplicate(true)
+	tested_name = str(data.get("name", "My map"))
 	G.custom_map = data.duplicate(true)
 	active = false
 	visible = false
@@ -590,6 +777,11 @@ func _build_ui() -> void:
 			flow.add_child(b)
 		v.add_child(flow)
 	v.add_child(ui._label("R rotate · [ ] brush size · right-drag look · WASD fly · Esc exit", 11, Color(0.65, 0.65, 0.65)))
+	v.add_child(ui._label("Ctrl+Z undo · Ctrl+Y redo · Ctrl+C copy what's under the cursor · Ctrl+V paste · Ctrl+D duplicate", 11, Color(0.65, 0.65, 0.65)))
+	var ur = HBoxContainer.new()
+	ur.add_child(ui._button("Undo", func(): undo()))
+	ur.add_child(ui._button("Redo", func(): redo()))
+	v.add_child(ur)
 	var sc = ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.custom_minimum_size = Vector2(240, minf(660.0, root.get_viewport().get_visible_rect().size.y - 40.0))
@@ -614,7 +806,7 @@ func _build_ui() -> void:
 	h.add_child(mode_opt)
 	armies_opt = ui._option(["Armies + my units", "Only my units"], 0)
 	h.add_child(armies_opt)
-	var pb = ui._button(" Play", func(): play())
+	var pb = ui._button(" Test play", func(): play())
 	pb.icon = Icons.sym("play")
 	pb.modulate = Color(0.6, 1.0, 0.6)
 	h.add_child(pb)

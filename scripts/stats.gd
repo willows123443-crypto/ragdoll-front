@@ -55,6 +55,7 @@ static func _death_note(victim, attacker) -> void:
 		"fired_recently": G.sim_time - float(victim.fired_t) < 5.0, "prone": bool(victim.prone_t) if "prone_t" in victim else false})
 
 static func killed(victim, attacker, head: bool) -> void:
+	Career.killed(victim, attacker, head)
 	if _ok(victim):
 		victim.rec["deaths"] += 1
 		victim.rec["death_t"] = G.game_time

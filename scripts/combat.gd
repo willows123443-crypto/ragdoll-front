@@ -643,6 +643,14 @@ static func step_rockets() -> void:
 		if r.get("veh") != null and is_instance_valid(r["veh"]):
 			ex.append(r["veh"].body.get_rid())
 		var hit = G.ray(r["p"], r["p"] + stepv, G.L_WORLD | G.L_BODY | G.L_VEH, ex)
+		# (through the dead: a rocket aimed low over the bodies lying in front of the man who fired it went
+		# off on the first corpse it touched, a few metres out among his own men - three men killed by one
+		# of their own rockets that burst 5 m from the launcher. The living still set it off.)
+		var tries = 0
+		while not hit.is_empty() and tries < 4 and hit.collider.has_meta("soldier") and hit.collider.get_meta("soldier").state == "dead":
+			ex.append(hit.rid)
+			hit = G.ray(r["p"], r["p"] + stepv, G.L_WORLD | G.L_BODY | G.L_VEH, ex)
+			tries += 1
 		if not hit.is_empty() or r["life"] <= 0.0:
 			var at: Vector3 = r["p"] if hit.is_empty() else hit.position
 			if not hit.is_empty() and hit.collider.has_meta("vehicle"):

@@ -592,7 +592,7 @@ static func _rifle_grenade(s, known: bool, threat: Vector3) -> void:
 	# clipping a wall or a tree halfway there)
 	var aim_p = p + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
 	var lands = Combat.gl_impact(s, s.head_pos() + Vector3(0, 0.1, 0), aim_p)
-	if Combat.friend_near(s, lands, 9.0) != null:
+	if Combat.friend_near(s, lands, 9.0) != null or Combat.arc_friend(s, s.head_pos() + Vector3(0, 0.1, 0), aim_p) != null:
 		return
 	# (and a grenade that comes down well short of what it was fired at hit something on the way: not worth it)
 	if G.dist2d(lands, aim_p) > 10.0 and Combat.friend_near(s, lands, 16.0) != null:

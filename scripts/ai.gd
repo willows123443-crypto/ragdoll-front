@@ -3503,6 +3503,9 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 		# (a rifle grenade is lobbed: where its arc really comes down, not the straight line - two men
 		# killed together 27 m out by one fired over them)
 		burst_at = Combat.gl_impact(s, from, end)
+		var af = Combat.arc_friend(s, from, end)
+		if af != null:
+			return af
 	elif burst_r > 0.0:
 		var bh = G.ray(from, end, G.L_WORLD)
 		if not bh.is_empty():

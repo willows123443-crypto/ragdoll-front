@@ -1315,17 +1315,64 @@ static func gl_impact(s, origin: Vector3, target: Vector3) -> Vector3:
 		ang = atan2(v2 - sqrt(disc), g * d)
 	var flat = G.flat(target - origin).normalized()
 	var v: Vector3 = (flat * cos(ang) + Vector3(0, sin(ang), 0)).normalized() * speed
-	var p = origin
 	var ex: Array = s.rids if s != null else []
-	for k in range(60):
-		var dt = 0.05
-		var q = p + v * dt
-		v.y += G.GRAV * dt
-		var h = G.ray(p, q, G.L_WORLD | G.L_BODY | G.L_VEH, ex)
-		if not h.is_empty():
-			return h.position
-		p = q
+	# (the very points the grenade itself will pass through, frame by frame - gravity first, then the step -
+	# looked along three frames at a time, and a second line 0.4 m under it: in a logged run one was
+	# worked out to come down 72 m out and went off on a wall top 34 m out instead, the two arcs a few
+	# tens of centimetres apart where it grazed the wall. A near miss counts as a hit.)
+	var low = Vector3(0, -0.4, 0)
+	var prev = origin
+	var best = target
+	var bd = INF
+	for k in range(1, 61):
+		var q = arc_point(origin, v, k * 3)
+		for o in [Vector3.ZERO, low]:
+			var h = G.ray(prev + (o if k > 2 else Vector3.ZERO), q + (o if k > 2 else Vector3.ZERO), G.L_WORLD | G.L_BODY | G.L_VEH, ex)
+			if not h.is_empty():
+				var hd = origin.distance_to(h.position)
+				if hd < bd:
+					bd = hd
+					best = h.position
+		if bd < INF:
+			return best
+		prev = q
 	return target
+
+# where a grenade fired from origin at v is after n frames, stepped the way step_rockets steps it
+static func arc_point(origin: Vector3, v: Vector3, n: int) -> Vector3:
+	var h = G.DT
+	return origin + v * (h * n) + Vector3(0, G.GRAV * h * h * n * (n + 1) * 0.5, 0)
+
+# one of his own anywhere close to the arc on its way: a rifle grenade flies flat, two or three metres up
+# at 60 m, and a jeep of ours drove into the path of one fired over it (logged: burst on the jeep with
+# two of ours in it). Men are looked at where they stand, vehicles where they'll be when it gets there.
+static func arc_friend(s, origin: Vector3, target: Vector3):
+	var speed = 46.0
+	var d = G.dist2d(target, origin)
+	var dy = target.y - origin.y
+	var g = -G.GRAV
+	var v2 = speed * speed
+	var disc = v2 * v2 - g * (g * d * d + 2.0 * dy * v2)
+	var ang = 0.6
+	if disc > 0.0:
+		ang = atan2(v2 - sqrt(disc), g * d)
+	var flat = G.flat(target - origin).normalized()
+	var v: Vector3 = (flat * cos(ang) + Vector3(0, sin(ang), 0)).normalized() * speed
+	var n_end = int(ceil(d / maxf(speed * cos(ang), 1.0) / G.DT))
+	for k in range(6, n_end + 1, 3):
+		var q = arc_point(origin, v, k)
+		var t = k * G.DT
+		for o in G.soldiers:
+			if o == s or o.team != s.team or o.state == "dead" or o.zombie:
+				continue
+			if o.chest().distance_to(q) < 2.5:
+				return o
+		for vh in G.vehicles:
+			if vh.team != s.team or vh.dead:
+				continue
+			if (vh.center() + vh.forward() * vh.speed * t).distance_to(q) < 4.5:
+				return vh
+	return null
 
 # rifle grenades: a lobbed round on a ballistic arc, solved for the distance to the target
 static func launch_rifle_grenade(s, origin: Vector3, target: Vector3) -> void:

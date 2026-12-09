@@ -3515,6 +3515,15 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 		# (and where it comes down if it misses the man it's fired at: it flies on over him. One fired at a
 		# man 11 m off went on and burst 33 m out beside an officer of his own.)
 		early.append(Combat.gl_impact(s, from, end, false))
+		# (and the first few metres a little either side of it: the launcher scatters, and one fired past a
+		# wall corner 3 m away went off on it, a man of his own 2 m from it)
+		var gsd = Vector3(-dir.z, 0, dir.x).normalized()
+		var gup = Vector3.UP
+		for gdv in [gsd, -gsd, gup, -gup]:
+			var gd2: Vector3 = (dir + gdv * 0.09).normalized()
+			var gh = G.ray(from, from + gd2 * 9.0, G.L_WORLD, s.rids)
+			if not gh.is_empty():
+				early.append(gh.position)
 	elif burst_r > 0.0:
 		var bh = G.ray(from, end, G.L_WORLD)
 		if not bh.is_empty():

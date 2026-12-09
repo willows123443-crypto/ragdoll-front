@@ -3504,6 +3504,7 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 	# (a rocket or a shell goes off at the first thing it hits: the wall or the corner in front of the
 	# target, with the men who were waiting beside it - so the blast is looked for there too)
 	var burst_at = end
+	var early = []
 	if burst_r > 0.0 and s.W["gl"] and burst_over < 0.0:
 		# (a rifle grenade is lobbed: where its arc really comes down, not the straight line - two men
 		# killed together 27 m out by one fired over them)
@@ -3511,6 +3512,9 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 		var af = Combat.arc_friend(s, from, end)
 		if af != null:
 			return af
+		# (and where it comes down if it misses the man it's fired at: it flies on over him. One fired at a
+		# man 11 m off went on and burst 33 m out beside an officer of his own.)
+		early.append(Combat.gl_impact(s, from, end, false))
 	elif burst_r > 0.0:
 		var bh = G.ray(from, end, G.L_WORLD)
 		if not bh.is_empty():
@@ -3518,7 +3522,6 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 	# (and a shell or a rocket goes off on the first man it strikes: an enemy standing in its path short
 	# of the target, with our own men fighting round him - an anti-tank gun's shells killed two men 3 and
 	# 6 m from where they burst, 17 m out, short of what it was aiming at)
-	var early = []
 	if burst_r > 0.0 and not s.W["gl"]:
 		for e in G.soldiers:
 			if e.team == s.team or e.state == "dead":
@@ -3615,6 +3618,11 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 		# (a shotgun's pattern is wider than a bullet's path: two men were killed by the man beside them
 		# firing one at something that had hold of them)
 		if perp < ((1.1 + t * 0.2) if flame else ((1.0 + t * 0.14) if s.wid == "shotgun" else (0.75 + t * 0.03))):
+			return o
+		# (a rocket goes off on whatever it touches near the line - the ground under a long flat shot, a jeep
+		# that drives across it - so nobody of his own close beside its path: logged, a man standing 2.7 m
+		# off the line 50 m out was 4 m from where it burst on a jeep that came between)
+		if rocket and burst_over < 0.0 and perp < 3.2 + t * 0.02:
 			return o
 	# our own vehicles in the way (or, for a rocket, near where it'll burst)
 	var own = s.vehicle if s.vehicle != null and is_instance_valid(s.vehicle) else null

@@ -1303,7 +1303,7 @@ static func _marker_popped(at: Vector3, owner_s) -> void:
 
 # where a rifle grenade fired at target would really come down: its arc stepped through until it meets
 # the ground, a wall, a man or a vehicle (for the check for our own men round where it bursts)
-static func gl_impact(s, origin: Vector3, target: Vector3) -> Vector3:
+static func gl_impact(s, origin: Vector3, target: Vector3, bodies: bool = true) -> Vector3:
 	var speed = 46.0
 	var d = G.dist2d(target, origin)
 	var dy = target.y - origin.y
@@ -1327,7 +1327,7 @@ static func gl_impact(s, origin: Vector3, target: Vector3) -> Vector3:
 	for k in range(1, 61):
 		var q = arc_point(origin, v, k * 3)
 		for o in [Vector3.ZERO, low]:
-			var h = G.ray(prev + (o if k > 2 else Vector3.ZERO), q + (o if k > 2 else Vector3.ZERO), G.L_WORLD | G.L_BODY | G.L_VEH, ex)
+			var h = G.ray(prev + (o if k > 2 else Vector3.ZERO), q + (o if k > 2 else Vector3.ZERO), G.L_WORLD | (G.L_BODY if bodies else 0) | G.L_VEH, ex)
 			if not h.is_empty():
 				var hd = origin.distance_to(h.position)
 				if hd < bd:

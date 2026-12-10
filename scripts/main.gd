@@ -998,7 +998,9 @@ func base_spawn(team: int) -> void:
 func cleanup_bodies(force: bool) -> void:
 	var dead = G.soldiers.filter(func(s): return s.state == "dead" and s != G.player)
 	# (a horde leaves bodies faster than anything: fewer of them are kept lying about)
-	var lim = maxi(0, dead.size() - 10) if force else (24 if G.mode == "horde" and Soldier.horde_lean else 60)
+	# (and the settings' "bodies left lying about": a slow machine keeps fewer ragdolls)
+	var keep = int(G.settings.get("max_bodies", 60))
+	var lim = maxi(0, dead.size() - 10) if force else (mini(24, keep) if G.mode == "horde" and Soldier.horde_lean else keep)
 	if dead.size() > lim:
 		dead.sort_custom(func(a, b): return a.dead_t > b.dead_t)
 		for i in range(dead.size() - lim):
@@ -1199,10 +1201,14 @@ var shadow_ups = 0
 # ---------------------------------------------------------------- graphics presets
 # Low, medium and high set several things at once: how sharp the 3D picture is drawn, shadows, how far
 # off men and vehicles are shown in full detail, how many soldiers there can be, and the grass.
+# "verylow" is for a cheap laptop: the picture drawn smaller still, men and vehicles in full detail only close
+# by, a smaller army, only twenty bodies left lying about, and the frame rate held at 30 so it runs even rather
+# than racing and stalling (and the laptop keeps cooler)
 const GRAPHICS = {
-	"low": {"render_scale": 0.75, "shadow_mode": "off", "lod_dist": 30.0, "max_soldiers": 200, "grass": false},
-	"medium": {"render_scale": 1.0, "shadow_mode": "auto", "lod_dist": 55.0, "max_soldiers": 300, "grass": true},
-	"high": {"render_scale": 1.0, "shadow_mode": "all", "lod_dist": 80.0, "max_soldiers": 450, "grass": true},
+	"verylow": {"render_scale": 0.6, "shadow_mode": "off", "lod_dist": 30.0, "max_soldiers": 120, "grass": false, "max_bodies": 20, "fps_cap": 30},
+	"low": {"render_scale": 0.75, "shadow_mode": "off", "lod_dist": 30.0, "max_soldiers": 200, "grass": false, "max_bodies": 40},
+	"medium": {"render_scale": 1.0, "shadow_mode": "auto", "lod_dist": 55.0, "max_soldiers": 300, "grass": true, "max_bodies": 60},
+	"high": {"render_scale": 1.0, "shadow_mode": "all", "lod_dist": 80.0, "max_soldiers": 450, "grass": true, "max_bodies": 100},
 }
 
 # which preset the settings match now ("custom" if none)
@@ -1210,15 +1216,19 @@ func graphics_preset() -> String:
 	for k in GRAPHICS:
 		var ok = true
 		for f in GRAPHICS[k]:
-			if str(G.settings.get(f, GRAPHICS["medium"][f])) != str(GRAPHICS[k][f]):
+			if str(G.settings.get(f, GRAPHICS["medium"].get(f, 0))) != str(GRAPHICS[k][f]):
 				ok = false
 		if ok:
 			return k
 	return "custom"
 
 func set_graphics(k: String) -> void:
+	# (leaving "very low" lifts its frame-rate cap again; the others don't touch one the player set)
+	if graphics_preset() == "verylow" and not GRAPHICS[k].has("fps_cap"):
+		G.settings["fps_cap"] = 0
 	for f in GRAPHICS[k]:
 		G.settings[f] = GRAPHICS[k][f]
+	apply_display()
 	G.settings["shadows"] = true
 	shadow_auto = 2
 	apply_graphics()
@@ -11356,6 +11366,11 @@ func _matrix_test() -> void:
 		print("MATRIX %2d %-26s %3.0f s in %3.0f s | %s | objective '%s' -> '%s' | %.1f ms a step | idle %d/%d | physics %d active, %d pairs, %d islands | watchdogs: %s%s" % [i, name, t, (Time.get_ticks_msec() - t0) / 1000.0,
 			"; ".join(fight), st0, st1, cost / maxi(cost_n, 1), idle_n, idle_of, PhysicsServer3D.get_process_info(PhysicsServer3D.INFO_ACTIVE_OBJECTS),
 			PhysicsServer3D.get_process_info(PhysicsServer3D.INFO_COLLISION_PAIRS), PhysicsServer3D.get_process_info(PhysicsServer3D.INFO_ISLAND_COUNT), Watch.summary(), " | OVER, winner %d" % G.win_team if G.over else ""])
+		# (how often the newer tactics came up in this battle: the counts run on through the run, so the
+		# totals are the last line's)
+		print("MATRIXEV %2d rearguard %d, road smoke %d, door grenades %d of %d stacks, magazines thrown %d, walked for %d, belts carried %d" % [i,
+			int(Squad.events.get("rearguard", 0)), int(Tactics.events.get("road_smoke", 0)), int(Tactics.events.get("stack_nade", 0)), int(Tactics.events.get("stack", 0)),
+			int(AmmoShare.events.get("mag", 0)), int(AmmoShare.events.get("walk", 0)), int(AmmoShare.events.get("belt", 0))])
 		for kx in Watch.examples:
 			for ex in Watch.examples[kx].slice(0, 3):
 				print("     %s: %s" % [kx, str(ex).substr(0, 1800)])
@@ -11465,7 +11480,7 @@ func _idle_why() -> void:
 				ex[r].append("%s at %s: %s" % [BugBox.who(sx), BugBox.where(sx.pos), Watch.fire_state(sx)])
 	print("IDLEWHY %s %s: %d of %d looks at men with an enemy in sight hadn't fired in 30 s" % [_arg("map", "city"), _arg("mode", "sandbox"), n, of])
 	print("IDLETIME %s %s: %d of %d looks were men who had had an enemy in sight for 10 s or more since their last shot; where that time went:" % [_arg("map", "city"), _arg("mode", "sandbox"), n2, of])
-	print("IDLEWATCH %s %s: %s" % [_arg("map", "city"), _arg("mode", "sandbox"), str(Watch.counts)])
+	print("IDLEWATCH %s %s: %s | tactics %s | squad %s | ammo %s" % [_arg("map", "city"), _arg("mode", "sandbox"), str(Watch.counts), str(Tactics.events), str(Squad.events), str(AmmoShare.events)])
 	var hk = hist.keys()
 	hk.sort_custom(func(a, b): return hist[a] > hist[b])
 	for k in hk:

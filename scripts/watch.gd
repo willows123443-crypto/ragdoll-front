@@ -254,7 +254,9 @@ static func step(dt: float) -> void:
 			elif now - float(o["t0"]) > 60.0 and Doors.building_at(p) != int(o["in"]) and now - float(s.fired_t) > 10.0 \
 					and not (str(s.task) in ["patch", "medic", "drag", "stretcher", "help_walk", "crawl_med"]) \
 					and not (s.move_target is Vector3 and Doors.building_at(s.move_target) == int(o["in"])) \
-					and not (o.get("point") is Vector3 and G.dist2d(o["point"], p) < 2.0):
+					and not (o.get("point") is Vector3 and G.dist2d(o["point"], p) < 2.0) \
+					and not (o.get("point") is Vector3 and s.move_target is Vector3 and G.dist2d(o["point"], s.move_target) < 3.0):
+				# (nor one still on his way to that place)
 				# (nor a man at the place he was given: a doorway of the house is one of its places, and it
 				# stands on the line of the wall, just outside the house as building_at reckons it)
 				_found("outside his house", uid, "%s at %s, sent to hold the house at %s a minute ago; order %s to %s, task %s, going to %s; %s" % [BugBox.who(s), BugBox.where(p), BugBox.where(Vector3(W.buildings[int(o["in"])]["x"], 0, W.buildings[int(o["in"])]["z"])),

@@ -1079,7 +1079,7 @@ static func throw_grenade(s, target: Vector3, type: String, cook: float = 0.0) -
 			s.nade_cd = maxf(s.nade_cd, 3.0)
 			held_n += 1
 			return
-		if type == "frag" and (crowded or friend_near(s, target, 12.0 if G.mode == "horde" else 7.0) != null or (G.mode == "horde" and not s.is_player and G.dist2d(s.pos, target) < 14.0)):
+		if type == "frag" and (crowded or friend_near(s, target, 12.0 if G.mode == "horde" else 7.0, true) != null or (G.mode == "horde" and not s.is_player and G.dist2d(s.pos, target) < 14.0)):
 			s.nade_cd = maxf(s.nade_cd, 4.0)
 			held_n += 1
 			return
@@ -1099,9 +1099,14 @@ static func throw_grenade(s, target: Vector3, type: String, cook: float = 0.0) -
 
 # one of his own side (not himself) standing within r of p, or null
 static var held_n = 0          # grenades not thrown because a friend was too close to where they'd land
-static func friend_near(s, p: Vector3, r: float):
+static func friend_near(s, p: Vector3, r: float, walls_shield: bool = false):
 	for o in G.soldiers:
 		if o == s or o.team != s.team or o.state == "dead" or o.zombie:
+			continue
+		# (with walls_shield: a man with a wall between him and the blast takes a third of it, so one behind the
+		# wall beside a door isn't in the way of a grenade thrown in through it - the men stacked either side of
+		# a door kept the grenade from ever going in)
+		if walls_shield and o.chest().distance_to(p) > 2.5 and G.blocked(p + Vector3(0, 0.4, 0), o.chest()):
 			continue
 		# (level with it, or under it: a rifle grenade that clipped a tree or the top of a wall 5 m up went
 		# off over men standing 4 m from the trunk - they weren't "near" it for being more than 3 m below,
@@ -1136,7 +1141,7 @@ static func release_throw(s) -> void:
 	if s.state != "alive":
 		return
 	# (a second look as it leaves his hand: the men he's throwing past have had a second and more to move)
-	if pend[1] in ["frag", "satchel", "sticky"] and not s.is_player and friend_near(s, pend[0], (10.0 if G.mode == "horde" else 6.5) if pend[1] == "frag" else (12.0 if pend[1] == "satchel" else 7.0)) != null:
+	if pend[1] in ["frag", "satchel", "sticky"] and not s.is_player and friend_near(s, pend[0], (10.0 if G.mode == "horde" else 6.5) if pend[1] == "frag" else (12.0 if pend[1] == "satchel" else 7.0), pend[1] == "frag") != null:
 		s.nade_cd = maxf(s.nade_cd, 4.0)
 		s.throw_t = 0.0
 		held_n += 1

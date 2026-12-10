@@ -3093,7 +3093,13 @@ static func aim_and_fire(s) -> void:
 					if clear and int(s.get_meta("mw_n", 0)) >= 4 and G.sim_time - float(s.get_meta("mw_t", -99.0)) < 4.0:
 						clear = false
 					var ff = null
-					if clear:
+					# (not into fuel drums with his own men by them, nor at a man standing beside some: they go
+					# up - logged, two men of ours killed 5-8 m from drums a carbine 47 m off set off)
+					if clear and not s.is_player:
+						var dfr = drum_friend(s, hit, point)
+						if dfr != null:
+							ff = dfr
+					if clear and ff == null:
 						# (looked along with the scatter his rounds will really have - the same sum as the shot's
 						# own spread below, firing at where the enemy was included)
 						var spr0 = W["spread"] * (0.3 if W["pellets"] > 1 else 1.0) + dist * 0.00025 + s.supp * 0.03 + (W["move_spread"] if s.vel.length() > 0.6 else 0.0) + extra + (0.02 if s.task == "charge" else 0.0) + (0.025 if s.morale < Morale.SHAKEN else 0.0) + 0.006 + (0.008 if Faction.militia(s.team) else 0.0)
@@ -3701,6 +3707,27 @@ static func _call_spot(s, p: Vector3) -> void:
 				m.set_meta("fire_from", p + Vector3(randf_range(-2.0, 2.0), 0, randf_range(-2.0, 2.0)))
 				m.set_meta("fire_from_t", G.sim_time)
 				m.set_meta("spot_said_t", G.sim_time)
+
+# one of his own close to fuel drums his rounds would set off: the drum his line runs into, or drums within 2.5 m
+# of the man he's aiming at (his misses hit them)
+static func drum_friend(s, hit: Dictionary, point: Vector3):
+	var cand = []
+	if not hit.is_empty() and hit.collider.has_meta("col"):
+		var c = hit.collider.get_meta("col")
+		if c != null and c.alive and c.has_meta("boom"):
+			cand.append((c.lo + c.hi) * 0.5)
+	for c in G.world.drums:
+		if c.alive and G.dist2d((c.lo + c.hi) * 0.5, point) < 2.5:
+			cand.append((c.lo + c.hi) * 0.5)
+	if cand.is_empty():
+		return null
+	for o in G.soldiers:
+		if o == s or o.team != s.team or o.state == "dead" or o.zombie:
+			continue
+		for dp in cand:
+			if o.chest().distance_to(dp) < 7.0:
+				return o
+	return null
 
 static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_over: float = -1.0, spr: float = -1.0):
 	# (how far his rounds will really scatter: a man firing as he walks, or shaken, puts them several degrees

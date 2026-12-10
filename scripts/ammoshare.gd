@@ -17,6 +17,8 @@ static func step(s) -> bool:
 		return false
 	if s.task == "carry_ammo":
 		return _carry(s)
+	if s.task == "get_mag":
+		return _fetch(s)
 	if s.squad == null or s.W["rocket"] or s.W["flame"] or G.sim_time < float(s.get_meta("ammo_ask_cd", 0.0)):
 		return false
 	# a machine gunner low on belts: someone brings them up
@@ -62,14 +64,62 @@ static func step(s) -> bool:
 				gd = d
 				giver = m
 		if giver != null:
-			var n = 2 if giver.reserve >= int(giver.W["mag"]) * 4 else 1
-			s.reserve = mini(s.reserve + int(s.W["mag"]) * n, int(s.W["mag"]) * int(s.W["mags"]))
-			giver.reserve = maxi(0, giver.reserve - int(giver.W["mag"]) * n)
-			_toss(giver.head_pos() + Vector3(0, 0.1, 0), s.chest())
-			events["mag"] += 1
+			_give(giver, s)
 			G.fx.callout(s, G.pick(["I'm out! Ammo!", "Magazine! Anyone!", "I'm dry, need a mag!"]))
 			G.fx.callout(giver, G.pick(["Here, catch!", "Mag coming!", "Take this!"]))
+			return false
+		# nobody close enough to throw one: he goes over to the nearest mate within 30 m who has some
+		var far = null
+		var fd = 30.0
+		for m in s.squad["members"]:
+			if m == s or not is_instance_valid(m) or m.is_player or m.state != "alive" or m.vehicle != null or m.zombie:
+				continue
+			if m.W["rocket"] or m.W["flame"] or m.reserve < int(m.W["mag"]) * 2:
+				continue
+			var d2 = G.dist2d(m.pos, s.pos)
+			if d2 < fd and absf(m.pos.y - s.pos.y) < 3.0:
+				fd = d2
+				far = m
+		if far != null and s.task in [null, "", "hold", "advance", "post"] and not s.broken:
+			AI.release_cover(s)
+			s.task = "get_mag"
+			s.set_meta("mag_from", far)
+			s.set_meta("mag_t", G.sim_time)
+			AI.go_to(s, far.pos, 4.8)
+			events["walk"] = int(events.get("walk", 0)) + 1
+			G.fx.callout(s, G.pick(["I'm dry, coming to you for a mag!", "Out of ammo, moving to you!", "Need a mag, I'm coming over!"]))
 	return false
+
+# a magazine (two if he has plenty) from one man's pouches to another's, tossed across
+static func _give(giver, s) -> void:
+	var n = 2 if giver.reserve >= int(giver.W["mag"]) * 4 else 1
+	s.reserve = mini(s.reserve + int(s.W["mag"]) * n, int(s.W["mag"]) * int(s.W["mags"]))
+	giver.reserve = maxi(0, giver.reserve - int(giver.W["mag"]) * n)
+	_toss(giver.head_pos() + Vector3(0, 0.1, 0), s.chest())
+	events["mag"] += 1
+
+# walking over to a mate for a magazine: handed over once he's close, given up after 25 s
+static func _fetch(s) -> bool:
+	var m = s.get_meta("mag_from") if s.has_meta("mag_from") else null
+	if m == null or not is_instance_valid(m) or m.state != "alive" or m.reserve < int(m.W["mag"]) * 2 or s.reserve > 0 \
+			or G.sim_time - float(s.get_meta("mag_t", 0.0)) > 25.0 or s.broken:
+		var why = "mate gone" if m == null or not is_instance_valid(m) or m.state != "alive" else ("mate short" if m.reserve < int(m.W["mag"]) * 2 else ("got some" if s.reserve > 0 else ("too long, %.0f m off" % G.dist2d(s.pos, m.pos) if G.sim_time - float(s.get_meta("mag_t", 0.0)) > 25.0 else "broke")))
+		events["fetch stop: " + why] = int(events.get("fetch stop: " + why, 0)) + 1
+		s.task = null
+		s.remove_meta("mag_from")
+		s.decide_t = 0.0
+		return false
+	if G.dist2d(s.pos, m.pos) < 3.0:
+		_give(m, s)
+		G.fx.callout(m, G.pick(["Here.", "Take two, make them count.", "There you go."]))
+		s.task = null
+		s.remove_meta("mag_from")
+		s.decide_t = 0.0
+		AI.stop_move(s)
+		return false
+	if s.move_target == null and s.route == null or (s.move_target is Vector3 and G.dist2d(s.move_target, m.pos) > 4.0):
+		AI.go_to(s, m.pos, 4.8)
+	return true
 
 static func _carry(s) -> bool:
 	var mg = s.get_meta("ammo_for") if s.has_meta("ammo_for") else null

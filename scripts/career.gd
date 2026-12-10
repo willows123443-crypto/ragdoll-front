@@ -208,14 +208,15 @@ static func fav_map() -> String:
 
 # ---------------------------------------------------------------- what's new
 # (shown once when the game has changed since you last opened it, and any time from the title screen)
-const VERSION = "2026.12.13"
+const VERSION = "2026.12.14"
 const NEWS = [
-	"A new map: the factory complex - three halls, steel walkways along their walls, brick chimneys, a conveyor gallery out to the coal hopper and a rail spur",
-	"Ammunition passes between men: a man who runs dry is tossed a magazine, and someone carries belts up to a machine gunner running low",
-	"A squad falling back leaves one man behind to cover it, who runs for it once the rest are clear",
-	"Machine gunners hold their fire when their own men are well beyond the man they're shooting at",
-	"Roads cut through hills have gentler banks, so nobody ends up stuck in the ground beside them",
-	"Last update: base of fire, firing at remembered spots, cooked grenades and door stacks",
+	"Squads throw smoke on the enemy's side of an open road before they cross it, and wait a moment for it to thicken",
+	"The grenade really goes in when a squad stacks on a door: it was almost never thrown before",
+	"A man out of ammunition with nobody close enough to throw him a magazine goes over to a mate up to 30 m away",
+	"Nobody fires into fuel drums with their own men beside them",
+	"Mounted guns walled in by the wall in front of them stop trying, and a driver backs the car up",
+	"A 'Very low' graphics setting for cheap laptops (30 frames a second, fewer bodies), and a setting for how many bodies are left lying about",
+	"Last update: the factory complex, ammunition passed between men and a rear guard",
 ]
 
 static func news_due() -> bool:

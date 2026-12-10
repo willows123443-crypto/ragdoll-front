@@ -28,6 +28,7 @@ var bounds = Rect2(-128, -93, 256, 186)   # playable area (x, z)
 var water: Array = []          # [x0, x1, z0, z1, level] areas of deep water (rivers, sea)
 var bridges: Array = []        # [x0, x1, z0, z1, deck_y, col]
 var ammo_points: Array = []   # {"p": Vector3, "team": int (-1 = anyone)}
+var drums = []          # fuel drums that go up when hit (the AI won't fire into them by its own men)
 var objectives: Array = []    # control points, in order from Alpha's side to Bravo's: {"p", "name"}
 var geo_root: Node3D
 var rng = RandomNumberGenerator.new()
@@ -1910,6 +1911,7 @@ func fuel_drums(x: float, z: float, n: int) -> void:
 		add_box(dx + 0.15, 0.9, dz, 0.08, 0.03, 0.08, Color(0.2, 0.2, 0.2), {"collide": false, "shape": "cyl"})
 		piece_end(dc, tone, 35.0)
 		dc.set_meta("boom", 0.75)
+		drums.append(dc)
 
 func _drum_blow(c) -> void:
 	G.bal_add("drum")
@@ -4229,7 +4231,7 @@ func begin_edit(m: Dictionary) -> void:
 	geo_root = Node3D.new()
 	add_child(geo_root)
 	bushes = []
-	openings = []; tables = []; craters = []; cols = []; grid = {}; groups = {}; cover = []; cover_grid = {}; terrain_cover = []; towers = []; roof_cols = []; wall_marks = []; smoke_sources = []; buildings = []; cut_now = {}; grass_mm = null; grass_bush_mm = null; grass_bushes = []; grass_bent = []; roads = []; ammo_points = []; water = []; water_mats = []; bridges = []
+	openings = []; tables = []; craters = []; cols = []; grid = {}; groups = {}; cover = []; cover_grid = {}; terrain_cover = []; towers = []; roof_cols = []; wall_marks = []; smoke_sources = []; buildings = []; cut_now = {}; grass_mm = null; grass_bush_mm = null; grass_bushes = []; grass_bent = []; roads = []; ammo_points = []; drums = []; water = []; water_mats = []; bridges = []
 	_set_size(m["size"].x, m["size"].y)
 	th = m["heights"]
 	paint = m.get("paint", PackedByteArray())
@@ -5401,7 +5403,7 @@ func load_map(id: String) -> void:
 		geo_root.queue_free()
 	geo_root = Node3D.new()
 	add_child(geo_root)
-	openings = []; cols = []; grid = {}; groups = {}; cover = []; cover_grid = {}; terrain_cover = []; towers = []; roof_cols = []; wall_marks = []; smoke_sources = []; buildings = []; cut_now = {}; grass_mm = null; grass_bush_mm = null; grass_bushes = []; grass_bent = []; roads = []; ammo_points = []; water = []; water_mats = []; bridges = []
+	openings = []; cols = []; grid = {}; groups = {}; cover = []; cover_grid = {}; terrain_cover = []; towers = []; roof_cols = []; wall_marks = []; smoke_sources = []; buildings = []; cut_now = {}; grass_mm = null; grass_bush_mm = null; grass_bushes = []; grass_bent = []; roads = []; ammo_points = []; drums = []; water = []; water_mats = []; bridges = []
 	paint = PackedByteArray()
 	if id == "random":
 		var rs = RandomNumberGenerator.new()

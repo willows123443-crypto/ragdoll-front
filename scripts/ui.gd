@@ -3727,10 +3727,10 @@ func _show_settings() -> void:
 		_row(v, item[1], cb)
 	# one switch for a slower or a faster machine: it sets the rows under it, which can still be changed
 	# one by one afterwards
-	var gp_vals = ["low", "medium", "high"]
-	var gp = _option(["Low (slow machines, the browser on a laptop)", "Medium", "High", "Custom"], gp_vals.find(G.main.graphics_preset()) if gp_vals.has(G.main.graphics_preset()) else 3)
+	var gp_vals = ["verylow", "low", "medium", "high"]
+	var gp = _option(["Very low (a cheap laptop: 30 frames a second, fewer bodies)", "Low (slow machines, the browser on a laptop)", "Medium", "High", "Custom"], gp_vals.find(G.main.graphics_preset()) if gp_vals.has(G.main.graphics_preset()) else 4)
 	gp.item_selected.connect(func(i):
-		if i < 3:
+		if i < 4:
 			G.main.set_graphics(gp_vals[i])
 			_show_settings())
 	_row(v, "Graphics", gp)
@@ -3773,6 +3773,10 @@ func _show_settings() -> void:
 	var ms = _option(["120", "200", "300", "450", "600"], maxi(0, ms_vals.find(int(G.settings["max_soldiers"]))))
 	ms.item_selected.connect(func(i): G.settings["max_soldiers"] = ms_vals[i])
 	_row(v, "Most soldiers at once", ms)
+	var mb_vals = [20, 40, 60, 100]
+	var mb = _option(["20 (fastest)", "40", "60", "100"], maxi(0, mb_vals.find(int(G.settings.get("max_bodies", 60)))))
+	mb.item_selected.connect(func(i): G.settings["max_bodies"] = mb_vals[i])
+	_row(v, "Bodies left lying about", mb)
 	var ld_vals = [30.0, 55.0, 80.0, 120.0]
 	var ld = _option(["30 m (fastest)", "55 m", "80 m", "120 m (best looking)"], maxi(0, ld_vals.find(float(G.settings["lod_dist"]))))
 	ld.item_selected.connect(func(i): G.settings["lod_dist"] = ld_vals[i])

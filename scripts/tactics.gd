@@ -13,7 +13,7 @@ extends RefCounted
 const DANGER_LIFE = 150.0
 
 static var danger: Array = [[], [], [], []]       # per team: {"p", "w", "t"}
-static var events = {"pinned": 0, "help": 0, "stack": 0, "danger_smoke": 0, "doorwatch": 0, "screen": 0, "cover_smoke": 0, "duck": 0, "bail": 0}
+static var events = {"pinned": 0, "help": 0, "stack": 0, "danger_smoke": 0, "doorwatch": 0, "screen": 0, "cover_smoke": 0, "duck": 0, "bail": 0, "road_smoke": 0}
 
 static func reset() -> void:
 	danger = [[], [], [], []]
@@ -81,6 +81,7 @@ static func squad(q) -> void:
 	_pinned(q, L)
 	_call_help(q, L)
 	_danger_cross(q, L)
+	_road_cross(q, L)
 	_stack_up(q, L)
 	Rooms.squad(q, L)
 
@@ -169,6 +170,59 @@ static func _call_help(q, L) -> void:
 		if v.team == q["team"] and not v.dead and v.kind == "mortar" and v.gunner() != null:
 			AI.add_intel(v.gunner(), near_foe, near_foe.pos, 3.0, true)
 
+# about to cross an open road the enemy can see: smoke on their side of it first, a moment for it to thicken,
+# then over
+static func _road_cross(q, L) -> void:
+	if L.move_target == null or L.is_player or G.sim_time < float(q.get("rsmoke_cd", 0.0)) or not L.has_threat or G.mode == "horde":
+		return
+	if G.world.on_road(L.pos.x, L.pos.z):
+		return
+	var to = G.flat(L.move_target - L.pos)
+	var tl = to.length()
+	if tl < 6.0:
+		return
+	var u = to / tl
+	var cross = null
+	var along = 0.0
+	var k = 3.0
+	while k < minf(tl, 28.0):
+		var p = L.pos + u * k
+		if G.world.on_road(p.x, p.z):
+			if cross == null:
+				cross = p
+			along += 1.5
+		elif cross != null:
+			break
+		k += 1.5
+	if cross == null or along < 4.5:
+		return
+	var threat: Vector3 = L.threat
+	var dT = G.dist2d(threat, cross)
+	if dT > 150.0 or dT < 12.0:
+		return
+	var cp: Vector3 = cross
+	cp.y = G.world.ground_y(cp.x, cp.z)
+	if G.blocked(threat + Vector3(0, 1.5, 0), cp + Vector3(0, 1.0, 0)):
+		return
+	var thrower = null
+	for m in q["members"]:
+		if m.state == "alive" and not m.is_player and m.smokes > 0 and m.throw_t <= 0.0 and m.vehicle == null and G.dist2d(m.pos, cp) < 25.0 and G.dist2d(m.pos, cp) > 4.0:
+			thrower = m
+			break
+	q["rsmoke_cd"] = G.sim_time + 40.0
+	if thrower == null:
+		return
+	var at = cp + G.flat(threat - cp).normalized() * 5.0
+	Combat.throw_grenade(thrower, at, "smoke")
+	if thrower.throw_t <= 0.0 and not thrower.has_meta("throw_pending"):
+		return
+	# everyone close holds a moment while it thickens
+	for m in q["members"]:
+		if m.state == "alive" and not m.is_player and G.dist2d(m.pos, L.pos) < 20.0:
+			m.set_meta("halt_t", G.sim_time + 2.4)
+	events["road_smoke"] += 1
+	G.fx.callout(thrower, G.pick(["Smoke the road, then we go!", "Popping smoke, wait for it!", "Smoke on the street! Cross behind it!"]))
+
 # about to cross a place where men were killed: smoke it first, and keep low
 static func _danger_cross(q, L) -> void:
 	if L.move_target == null or G.sim_time < q.get("dsmoke_cd", 0.0):
@@ -214,19 +268,38 @@ static func _stack_up(q, L) -> void:
 					ready += 1
 			go = ready >= mini(2, sk["men"].size())
 		if go:
+			# (the grenade from a man who is at the door, not the first on the list wherever he's got to: the
+			# town test found the man picked still 17-38 m off when the others went, and the throw refused)
 			var thrower = null
+			var tbd = 3.5
 			for m in sk["men"]:
-				if is_instance_valid(m) and m.state == "alive" and m.grenades > 0:
+				if is_instance_valid(m) and m.state == "alive" and m.grenades > 0 and m.throw_t <= 0.0 and G.dist2d(m.pos, sk["at"]) < tbd:
+					tbd = G.dist2d(m.pos, sk["at"])
 					thrower = m
-					break
+			# (nobody with one at the door yet: the nearest within 8 m throws from where he is, if he can)
+			if thrower == null:
+				tbd = 8.0
+				for m in sk["men"]:
+					if is_instance_valid(m) and m.state == "alive" and m.grenades > 0 and m.throw_t <= 0.0 and G.dist2d(m.pos, sk["at"]) < tbd \
+							and Combat.arc_hit(m, m.head_pos() + Vector3(0, 0.1, 0), sk["in"]) == null:
+						tbd = G.dist2d(m.pos, sk["at"])
+						thrower = m
+			if thrower == null:
+				events["stack_nobody"] = events.get("stack_nobody", 0) + 1
 			if thrower != null:
-				# the door pushed open first, or the grenade comes straight back off it
+				# (a grenade thrown a few seconds ago elsewhere doesn't stop this one)
+				thrower.nade_cd = 0.0
+				# the door pushed open first, and given a moment to swing back, or the grenade comes straight
+				# back off it: thrown at once, the throw was refused with the door still in the way
 				var dr = q.get("breach_door")
-				if dr != null and dr["alive"]:
+				if dr != null and dr["alive"] and not sk.has("nade_t"):
 					Doors.open(dr, thrower.pos, true)
-				var ng = G.grenades.size()
+					sk["nade_t"] = G.sim_time + 0.6
+					return
+				if sk.has("nade_t") and G.sim_time < float(sk["nade_t"]):
+					return
 				Combat.throw_grenade(thrower, sk["in"], "frag")
-				if G.grenades.size() > ng:
+				if thrower.has_meta("throw_pending") or thrower.throw_t > 0.0:
 					Voice.say(thrower, "frag_in")
 					events["stack_nade"] = events.get("stack_nade", 0) + 1
 					# and out of the doorway, flat against the wall, until it's gone off
@@ -237,6 +310,14 @@ static func _stack_up(q, L) -> void:
 						q["stack_post"] = {"m": thrower, "p": sk["at"] + off, "t": G.sim_time + 0.7}
 				else:
 					events["stack_nonade"] = events.get("stack_nonade", 0) + 1
+					if Combat.rlog:
+						var ah = Combat.arc_hit(thrower, thrower.head_pos() + Vector3(0, 0.1, 0), sk["in"])
+						var hc = G.ray(thrower.head_pos(), sk["in"], G.L_WORLD, thrower.rids)
+						print("SLOG stack throw refused: thrower %.1f m from the door spot, %.1f m from where it goes, grenades %d, nade_cd %.1f, throw_t %.1f | arc touches %s | straight line meets %s | door %s" % [
+							G.dist2d(thrower.pos, sk["at"]), G.dist2d(thrower.pos, sk["in"]), thrower.grenades, thrower.nade_cd, thrower.throw_t,
+							"nothing" if ah == null else ("%.1f m from the spot" % G.dist2d(ah, sk["in"])),
+							"nothing" if hc.is_empty() else ("%s at %.1f m (%s)" % [hc.collider.name, thrower.head_pos().distance_to(hc.position), str(hc.collider.get_meta_list())]),
+							"open" if q.get("breach_door") != null and not q["breach_door"]["alive"] else str(q.get("breach_door", {}).get("goal", "?"))])
 			q["breach_p"] = sk["in"]
 			q["breach_go"] = G.sim_time + (2.6 if thrower != null else 0.3)
 			q["breach_rushed"] = false
@@ -282,12 +363,13 @@ static func _stack_up(q, L) -> void:
 		AI.release_cover(m)
 		m.task = "clear"
 		var k = men.size()
-		var spot = at if k == 0 and m.grenades > 0 else at + side * ((1.1 + 0.6 * ((k - 1) / 2)) * (1.0 if k % 2 == 1 else -1.0))
+		# (the others far enough along the wall that the wall, not the doorway, is between them and the room)
+		var spot = at if k == 0 and m.grenades > 0 else at + side * ((1.6 + 0.7 * ((k - 1) / 2)) * (1.0 if k % 2 == 1 else -1.0))
 		AI.go_to(m, spot, 4.6)
 		men.append(m)
 	if men.is_empty():
 		return
-	q["stack"] = {"men": men, "at": at, "in": door["c"] - door["n"] * 2.5, "t": G.sim_time + 12.0}
+	q["stack"] = {"men": men, "at": at, "in": door["c"] - door["n"] * 3.2, "t": G.sim_time + 12.0}
 	q["breach_door"] = door
 	q["breach_b"] = bi
 	events["stack"] += 1

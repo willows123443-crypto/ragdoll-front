@@ -1039,7 +1039,25 @@ func _weapons(dt: float) -> void:
 			var mz: Vector3 = muzzle()
 			var walled = int(controller.get_meta("mw_n", 0)) >= 5 and G.sim_time - float(controller.get_meta("mw_t", -99.0)) < 3.0
 			if walled or not G.ray(mz, mz + _gun_dir() * 2.5, G.L_WORLD, [body.get_rid()]).is_empty():
-				set_meta("mg_wall_t", G.sim_time + 3.0)
+				# (and walled in again straight after the pause - the same target from the same spot - he
+				# stops trying for a good while, and a driver shifts the car: the 3 s pause on its own let a
+				# jeep's gunner and a nest's put 5 rounds into the wall, wait, 5 more, the long test found,
+				# 15 rounds every 10 s)
+				var wn = (int(get_meta("mg_wall_n", 0)) + 1) if G.sim_time - float(get_meta("mg_wall_last", -99.0)) < 20.0 else 1
+				set_meta("mg_wall_n", wn)
+				set_meta("mg_wall_last", G.sim_time)
+				set_meta("mg_wall_t", G.sim_time + (3.0 if wn < 2 else 12.0))
+				if wn >= 2:
+					var dr = driver()
+					if not (kind in ["nest", "atgun"]) and dr != null and is_instance_valid(dr) and not dr.is_player and reverse_t <= 0.0 and not spec.get("air", false):
+						reverse_t = 1.6
+						set_meta("rev_steer", randf_range(-0.6, 0.6))
+					if Combat.rlog:
+						var wp = want as Vector3
+						print("WLOG %s %s's gun (%s) walled in %d times running: target %.0f m off, %.1f m above the muzzle, the wall %s m from the barrel; holds 12 s%s" % [
+							BugBox.clock(G.sim_time), kind, BugBox.who(controller), wn, wp.distance_to(mz), wp.y - mz.y,
+							str(snappedf(mz.distance_to((G.ray(mz, mz + _gun_dir() * 6.0, G.L_WORLD, [body.get_rid()]) as Dictionary).get("position", mz + _gun_dir() * 6.0)), 0.1)),
+							", backs up" if reverse_t > 0.0 else ""])
 				controller.set_meta("mw_n", 0)
 				burst = 0
 				return

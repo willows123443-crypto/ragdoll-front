@@ -253,7 +253,10 @@ static func step(dt: float) -> void:
 			# (not a medic gone out to the wounded, nor a man on his way back in)
 			elif now - float(o["t0"]) > 60.0 and Doors.building_at(p) != int(o["in"]) and now - float(s.fired_t) > 10.0 \
 					and not (str(s.task) in ["patch", "medic", "drag", "stretcher", "help_walk", "crawl_med"]) \
-					and not (s.move_target is Vector3 and Doors.building_at(s.move_target) == int(o["in"])):
+					and not (s.move_target is Vector3 and Doors.building_at(s.move_target) == int(o["in"])) \
+					and not (o.get("point") is Vector3 and G.dist2d(o["point"], p) < 2.0):
+				# (nor a man at the place he was given: a doorway of the house is one of its places, and it
+				# stands on the line of the wall, just outside the house as building_at reckons it)
 				_found("outside his house", uid, "%s at %s, sent to hold the house at %s a minute ago; order %s to %s, task %s, going to %s; %s" % [BugBox.who(s), BugBox.where(p), BugBox.where(Vector3(W.buildings[int(o["in"])]["x"], 0, W.buildings[int(o["in"])]["z"])),
 					str(o.get("tag", o.get("mode", ""))), BugBox.where(o["point"]) if o.get("point") is Vector3 else "-", str(s.task), BugBox.where(s.move_target) if s.move_target is Vector3 else "nowhere", fire_state(s)])
 	# (forget the ones that have gone)

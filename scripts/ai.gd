@@ -1512,6 +1512,19 @@ static func decide(s) -> void:
 		s.tower = null
 	if s.task == "stretcher" and Stretcher.busy(s):
 		return
+	# the man left behind to cover the others pulling back: he holds and fires until his time is up (or he's
+	# hit, or out of rounds), then runs for it after them
+	if s.task == "rearguard" and not s.is_player:
+		if G.sim_time > float(s.get_meta("rg_until", 0.0)) or s.hp < 35.0 or s.broken or s.ammo_frac() < 0.12:
+			s.task = null
+			if s.cover != null:
+				release_cover(s)
+			s.order = {"mode": "move", "point": s.get_meta("rg_back", s.pos)}
+			s.remove_meta("base_fire")
+			G.fx.callout(s, G.pick(["Moving! Right behind you!", "I'm coming back!", "Covering's done, moving!"]))
+			s.decide_t = 0.0
+			return
+		return
 	if s.task == "flee" or s.route != null or s.task == "board" or s.task == "get_radio" or s.task == "fortify":
 		if not (s.task == "get_radio" and _falling_back(s)):
 			return
@@ -1621,6 +1634,8 @@ static func decide(s) -> void:
 	if ammo_run(s):
 		return
 	# low on ammunition: go and get some
+	if AmmoShare.step(s):
+		return
 	if s.task == "resupply":
 		# (a body he was heading for may have been cleared away: asking a freed thing what it is fails)
 		if s.supply_target == null or (typeof(s.supply_target) == TYPE_OBJECT and (not is_instance_valid(s.supply_target) or s.supply_target.reserve + s.supply_target.mag <= 0)):
@@ -2585,9 +2600,20 @@ static func update(s) -> void:
 	# climbing into a vehicle
 	if s.task == "board":
 		var v = s.board_target
-		if v == null or not is_instance_valid(v) or v.dead or v.free_seat() < 0 or s.vis_t != null:
+		# (and not for ever: nothing gave up on a vehicle he couldn't get to or into - the long test found a
+		# rifleman stood 43 m from his lorry for two minutes, his every other decision skipped meanwhile)
+		if v != null and is_instance_valid(v) and (not s.has_meta("board_t0") or not is_same(s.get_meta("board_v", null), v)):
+			s.set_meta("board_t0", G.sim_time)
+			s.set_meta("board_v", v)
+		var board_long = G.sim_time - float(s.get_meta("board_t0", G.sim_time)) > 40.0
+		if board_long and v != null and is_instance_valid(v):
+			BugBox.note("unstick", "%s gives up boarding the %s" % [BugBox.who(s), v.kind])
+		if v == null or not is_instance_valid(v) or v.dead or v.free_seat() < 0 or s.vis_t != null or board_long:
 			s.task = null
 			s.board_target = null
+			s.remove_meta("board_t0")
+			s.remove_meta("board_v")
+			s.decide_t = 0.0
 		elif G.dist2d(v.pos, s.pos) < v.spec["len"] * 0.5 + (4.5 if v.has_meta("in_pit") else 1.5):
 			# (a gun in a dug pit: he climbs down into it from the lip rather than walking into the wall)
 			var want = "driver" if v.driver() == null else ("gunner" if v.gunner_seat() >= 0 and v.seats[v.gunner_seat()] == null else "pass")
@@ -3118,7 +3144,7 @@ static func aim_and_fire(s) -> void:
 							print("FFWHY %s %s, %s, task %s, moving %.1f, target %s %.0f m | friend %s, task %s, moving %.1f, %.1f m along (target at %.1f), %.2f m off the line, %s%s | wall between target and friend: %s | wall between shooter and friend: %s" % [
 								BugBox.clock(G.sim_time), BugBox.who(s), s.wid, str(s.task), s.vel.length(), BugBox.who(tgt), L, BugBox.who(ff), str(ff.task), ff.vel.length(), ft, L,
 								(fv - dir * ft).length(), "beyond the target" if ft > L else "short of the target", (", " + ff.state) if ff.state != "alive" else "",
-								str(G.blocked(point, ff.chest())), str(G.blocked(s.muzzle, ff.chest()))])
+								str(G.blocked(point, ff.chest())), str(G.blocked(s.muzzle, ff.chest()))] + " | friend's walk along the line %.1f, across it %.1f | shooter's walk along %.1f | shooter in cover %s ff_t %.1f move %s | friend in cover %s, fired %.1f s ago, lane_t %.1f" % [G.flat(ff.vel).dot(G.flat(dir).normalized()), (G.flat(ff.vel) - G.flat(dir).normalized() * G.flat(ff.vel).dot(G.flat(dir).normalized())).length(), G.flat(s.vel).dot(G.flat(dir).normalized()), str(s.in_cover), s.ff_t, str(s.move_target != null), str(ff.in_cover), G.sim_time - ff.fired_t, float(ff.get_meta("lane_t", 0.0)) - G.sim_time])
 						# (on the move with one of his own a few metres ahead in the way: he drifts out to the side
 						# of him as he goes, rather than walking along in his shadow with the shot blocked - in the
 						# office battles, men on the move with a friend in front were the biggest share of those
@@ -3801,6 +3827,10 @@ static func friendly_in_line(s, from: Vector3, dir: Vector3, L: float, burst_ove
 		# from a gun nest at a man 67 m off hit one of ours walking 21 m beyond him)
 		if s.W.get("auto", false):
 			past = maxf(past, 20.0)
+		# (a machine gun's bursts go furthest of all: logged, an LMG firing at a man 14 m off hit one of ours
+		# 43 m out, twice)
+		if s.W["id"] == "lmg":
+			past = maxf(past, 35.0)
 		# (a mounted gun's rounds carry further still: one from a gun nest at a man 68 m off hit one of ours
 		# 27 m beyond him, twice)
 		if s.vehicle != null and is_instance_valid(s.vehicle):

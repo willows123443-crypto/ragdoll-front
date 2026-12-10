@@ -3,7 +3,7 @@ extends CanvasLayer
 
 var tool = "ctl"
 var tab = "units"
-const MAP_IDS = ["town", "field", "trenches", "forest", "city", "factory", "office", "beach", "valley", "front", "river", "pass", "huge", "random", "snowvillage", "harbour"]
+const MAP_IDS = ["town", "field", "trenches", "forest", "city", "factory", "office", "beach", "valley", "front", "river", "pass", "huge", "random", "snowvillage", "harbour", "works"]
 const TIPS = {"z:rally": "Click a place: every one of the dead goes there and waits, until one of them can see one of the living. Gather them out of sight",
 	"z:attack": "Click a place: every one of the dead goes there, and hunts from there",
 	"z:pit": "Click open ground, no nearer than 28 m to a living man: the dead come up from the pit nearest where you send them",
@@ -1177,7 +1177,7 @@ func _row(parent: Control, label: String, ctrl: Control) -> void:
 	parent.add_child(h)
 
 const MAP_NAMES = ["Town ruins", "Farmland", "Trenches", "Forest", "City blocks", "Tank factory (indoor)", "Ministry offices (3 floors, indoor)", "Beach landing", "Valley offensive (large)",
-	"Western front (large)", "River crossing (large)", "Mountain pass (large)", "Huge battlefield (huge)", "Random map (seed below)", "Snowy village", "Harbour"]
+	"Western front (large)", "River crossing (large)", "Mountain pass (large)", "Huge battlefield (huge)", "Random map (seed below)", "Snowy village", "Harbour", "Factory complex"]
 
 func _section(parent: Control, title: String) -> void:
 	var l = _label(title.to_upper(), 12, Color(0.95, 0.75, 0.3))

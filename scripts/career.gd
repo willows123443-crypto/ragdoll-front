@@ -208,15 +208,14 @@ static func fav_map() -> String:
 
 # ---------------------------------------------------------------- what's new
 # (shown once when the game has changed since you last opened it, and any time from the title screen)
-const VERSION = "2026.12.12"
+const VERSION = "2026.12.13"
 const NEWS = [
-	"A base of fire: while part of a squad works round the side, the rest sweep the hedge or wall the enemy is behind, the machine gunner in long bursts, and the flankers crawl the last stretch",
-	"Fired on from somewhere they can't see into, men keep putting rounds into that spot, call it out, and the men round them join in",
-	"Men cook their grenades so they can't be thrown back, and a steady man kicks one away from his mates",
-	"No more grenades thrown at men far out of reach or into a window frame: the throw is traced first",
-	"Men behind low walls come up to fire again instead of staying down with an enemy in sight",
-	"The grenadier stacks square in front of the door, opens it, throws, and steps aside before the squad goes in",
-	"Last update: men allow for their own aim and step out of a friend's line of fire",
+	"A new map: the factory complex - three halls, steel walkways along their walls, brick chimneys, a conveyor gallery out to the coal hopper and a rail spur",
+	"Ammunition passes between men: a man who runs dry is tossed a magazine, and someone carries belts up to a machine gunner running low",
+	"A squad falling back leaves one man behind to cover it, who runs for it once the rest are clear",
+	"Machine gunners hold their fire when their own men are well beyond the man they're shooting at",
+	"Roads cut through hills have gentler banks, so nobody ends up stuck in the ground beside them",
+	"Last update: base of fire, firing at remembered spots, cooked grenades and door stacks",
 ]
 
 static func news_due() -> bool:

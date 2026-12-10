@@ -64,6 +64,10 @@ func _ready() -> void:
 			_shot_mode(a.substr(7))
 		if a == "--maptest":
 			_map_test()
+		if a == "--ammotest":
+			_ammo_test()
+		if a.begins_with("--probe="):
+			_probe(a.substr(8))
 		if a == "--breachtest":
 			_breach_test()
 		if a == "--basetest":
@@ -1597,7 +1601,7 @@ func _report(tag: String) -> void:
 		if o.state == "alive" and Squad._building_at(o.pos) != null:
 			inb += 1
 	print("AUTOTEST %s | soldiers inside buildings %d" % [tag, inb])
-	print("AUTOTEST %s | squad events %s | officers %s" % [tag, str(Squad.events), str(range(G.team_count()).map(func(t): return Commander.officer(t) != null))])
+	print("AUTOTEST %s | squad events %s | ammo %s | officers %s" % [tag, str(Squad.events), str(AmmoShare.events), str(range(G.team_count()).map(func(t): return Commander.officer(t) != null))])
 	print("AUTOTEST %s | alive %d v %d | dead %d | score %d-%d | sim %.2f ms/tick" % [tag, alive[0], alive[1], dead, G.score[0], G.score[1], ms])
 	tick_us = 0
 	tick_n = 0
@@ -10592,6 +10596,71 @@ func _breach_test() -> void:
 	print("BREACHTEST events %s enemy %s attackers inside %d" % [str(Squad.events), e.state, inside])
 	get_tree().quit()
 
+# (bug hunting) --probe=x,z,x,z... --map=M: the ground height function against what is really there at each
+# spot - every static body a line down from 30 m up meets, with its name, groups and metas
+func _probe(spots: String) -> void:
+	await _wait(0.5)
+	start_game({"map": _arg("map", "valley"), "mode": _arg("mode", "sandbox"), "size": 4, "limit": 100, "reinforce": false, "armor": "light", "reinf_mode": "truck", "teams": 2})
+	await _wait(1.0)
+	var v = spots.split(",")
+	for i in range(0, v.size() - 1, 2):
+		var x = float(v[i])
+		var z = float(v[i + 1])
+		var out = "PROBE (%.0f, %.0f): ground_y %.2f surface_y %.2f in_water %s |" % [x, z, G.world.ground_y(x, z), G.world.surface_y(x, z, 30.0), str(G.world.in_water(x, z))]
+		var ex = []
+		var from = Vector3(x, 30.0, z)
+		for k in range(6):
+			var h = G.ray(from, Vector3(x, -20.0, z), 0xFFFFFFFF, ex)
+			if h.is_empty():
+				break
+			var c = h.collider
+			out += " hit %s at %.2f (layer %d, parent %s, metas %s)" % [c.name, h.position.y, c.collision_layer if "collision_layer" in c else -1, c.get_parent().name if c.get_parent() else "-", str(c.get_meta_list())]
+			ex.append(h.rid)
+		print(out)
+	get_tree().quit()
+
+# (tests) ammunition passed between men: a few men of each squad left dry, machine gunners left low; after
+# 40 s, how many magazines were thrown and belts carried up, and how much each of them has now
+func _ammo_test() -> void:
+	await _wait(0.5)
+	start_game({"map": _arg("map", "field"), "mode": "sandbox", "size": 16, "limit": 9999, "reinforce": false, "armor": "none", "reinf_mode": "truck", "teams": 2})
+	# (once they've moved up from their base, where the supply crates would fill them up at once)
+	await _wait(float(_arg("after", "30")))
+	# (with --calm, the other side taken off the field: nobody killed before the ammunition gets to him)
+	if _arg("calm", "") != "":
+		for s0 in G.soldiers.duplicate():
+			if s0.team != 0:
+				s0.queue_free()
+				G.soldiers.erase(s0)
+			elif s0.state == "dead":
+				s0.reserve = 0
+				s0.mag = 0
+		G.world.ammo_points.clear()      # (and no crates: what they get, they get from each other)
+	AmmoShare.reset()
+	var dry = []
+	var low = []
+	var seen_sq = {}
+	for s in G.soldiers:
+		if s.state != "alive" or s.squad == null or s.is_player:
+			continue
+		if s.W["id"] == "lmg":
+			s.reserve = int(s.W["mag"] * 0.2)
+			s.mag = int(s.W["mag"] * 0.3)
+			low.append(s)
+		elif not seen_sq.has(s.squad) and not s.W["rocket"] and not s.W["flame"]:
+			seen_sq[s.squad] = true
+			s.reserve = 0
+			s.mag = 2
+			dry.append(s)
+		s.decide_t = 0.0
+	print("AMMOTEST start: %d left dry, %d machine gunners low" % [dry.size(), low.size()])
+	await _wait(40.0)
+	print("AMMOTEST after 40 s: events %s | dry men now %s | gunners now %s" % [str(AmmoShare.events),
+		str(dry.map(func(x): return "%s %d+%d%s" % [x.sname, x.mag, x.reserve, "" if x.state == "alive" else " (" + x.state + ")"])),
+		str(low.map(func(x): return "%s %d+%d%s" % [x.sname, x.mag, x.reserve, "" if x.state == "alive" else " (" + x.state + ")"]))])
+	print("AMMOTEST RESULT: %s" % ("PASS" if AmmoShare.events["mag"] > 0 and (low.is_empty() or AmmoShare.events["belt"] > 0) else "FAIL"))
+	get_tree().quit()
+
 func _map_test() -> void:
 	await _wait(0.5)
 	for m in ["river", "forest", "city", "pass", "beach", "random"]:
@@ -11396,6 +11465,7 @@ func _idle_why() -> void:
 				ex[r].append("%s at %s: %s" % [BugBox.who(sx), BugBox.where(sx.pos), Watch.fire_state(sx)])
 	print("IDLEWHY %s %s: %d of %d looks at men with an enemy in sight hadn't fired in 30 s" % [_arg("map", "city"), _arg("mode", "sandbox"), n, of])
 	print("IDLETIME %s %s: %d of %d looks were men who had had an enemy in sight for 10 s or more since their last shot; where that time went:" % [_arg("map", "city"), _arg("mode", "sandbox"), n2, of])
+	print("IDLEWATCH %s %s: %s" % [_arg("map", "city"), _arg("mode", "sandbox"), str(Watch.counts)])
 	var hk = hist.keys()
 	hk.sort_custom(func(a, b): return hist[a] > hist[b])
 	for k in hk:

@@ -371,11 +371,33 @@ static func _fall_back(q) -> void:
 		if not m.is_player and m.state == "alive" and m.smokes > 0:
 			Tactics.cover_smoke(m, L.threat if L.has_threat else back * 2.0 - L.pos)
 			break
+	# one man stays to cover them: a machine gunner by choice, or the steadiest rifleman, in cover if he can
+	var rg = null
+	var rs = -1e9
+	for m in q["members"]:
+		if m.is_player or m.state != "alive" or m.broken or m.hp < 50.0 or m.ammo_frac() < 0.3 or m.vehicle != null or m.W["rocket"] or m.W["flame"] or m == L:
+			continue
+		var sc = (6.0 if m.W["id"] == "lmg" else (2.0 if m.W["auto"] else 0.0)) + (3.0 if m.in_cover else 0.0) + m.morale * 0.05 + randf()
+		if sc > rs:
+			rs = sc
+			rg = m
 	for m in q["members"]:
 		if not m.is_player and m.state == "alive":
+			if m == rg:
+				continue
 			AI.release_cover(m)
 			m.order = {"mode": "move", "point": back + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))}
 			m.decide_t = 0.0
+	if rg != null:
+		rg.task = "rearguard"
+		rg.set_meta("rg_until", G.sim_time + randf_range(7.0, 10.0))
+		rg.set_meta("rg_back", back + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4)))
+		var tp: Vector3 = L.threat if L.has_threat else rg.last_seen
+		var lf = G.flat(tp - rg.pos)
+		var sd = Vector3(-lf.z, 0, lf.x).normalized() if lf.length() > 0.5 else Vector3.RIGHT
+		rg.set_meta("base_fire", {"p": tp, "side": sd, "until": float(rg.get_meta("rg_until"))})
+		G.fx.callout(rg, G.pick(["Go! I'll cover you!", "Get back, I've got you covered!", "Move, I'll hold them!"]))
+		events["rearguard"] = events.get("rearguard", 0) + 1
 	Voice.say(L, "fallback")
 	G.ui.radio(L.team, "%s's squad is falling back to regroup" % L.sname)
 	q["fb_cd"] = G.sim_time + 60.0

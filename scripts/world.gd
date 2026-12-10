@@ -65,6 +65,7 @@ var MAPS = {
 	"office": {"name": "Ministry offices (3 floors, indoor)", "ground": Color(0.42, 0.43, 0.38), "seed": 7070, "size": Vector2(200, 130)},
 	"snowvillage": {"name": "Snowy village", "ground": Color(0.86, 0.88, 0.91), "seed": 1212, "size": Vector2(300, 220)},
 	"harbour": {"name": "Harbour", "ground": Color(0.46, 0.45, 0.41), "seed": 5005, "size": Vector2(320, 240)},
+	"works": {"name": "Factory complex", "ground": Color(0.42, 0.41, 0.38), "seed": 7070, "size": Vector2(320, 240)},
 }
 
 # the extra ground round a map enlarged for commander mode: woods, hedges, farms and ruins,
@@ -4553,6 +4554,112 @@ func build_harbour() -> void:
 			house(hx, hz, 9.0, 8.0)
 	_std_end("farm", objs, W2 - 40.0)
 
+# A factory complex out in the open: three big halls round a yard - the long conveyor hall to the north with
+# its belts, two machine halls to the south - steel walkways up on legs along the hall walls to fight from,
+# three brick chimneys, a conveyor gallery on stilts from the conveyor hall out to the coal hopper, a rail
+# spur along the west side with wagons and a loading platform, and the yard between full of pipes, crates
+# and drums.
+func build_works() -> void:
+	var W2 = TW / 2.0
+	var D2 = TH_ / 2.0
+	flatten_rect(-W2 + 24.0, -D2 + 16.0, W2 - 24.0, D2 - 16.0, 6.0)
+	for i in range(12):
+		hill(rnd(-W2, W2), (D2 - rnd(2, 14)) if rng.randf() < 0.5 else (-D2 + rnd(2, 14)), rnd(10, 20), rnd(1.0, 2.5))
+	roads = [[-W2, W2, -4.0, 4.0], [-4.0, 4.0, 4.0, D2], [-4.0, 4.0, -D2, -24.0]]
+	_flatten_roads()
+	build_terrain(MAPS["works"]["ground"])
+	var concrete = Color(0.38, 0.37, 0.35)
+	flat_plane(0.0, 0.0, TW - 60.0, TH_ - 50.0, concrete, 0.012)
+	for rd in roads:
+		flat_plane((rd[0] + rd[1]) / 2.0, (rd[2] + rd[3]) / 2.0, rd[1] - rd[0], rd[3] - rd[2], Color(0.3, 0.3, 0.31), 0.016)
+	var objs = [Vector3(-75.0, 0, -12.0), Vector3(12.0, 0, -14.0), Vector3(75.0, 0, 14.0)]
+	# the halls
+	warehouse(0.0, -45.0, 54.0, 20.0)          # the conveyor hall
+	warehouse(-62.0, 38.0, 40.0, 20.0)         # machine halls
+	warehouse(62.0, 38.0, 40.0, 20.0)
+	# belts down the conveyor hall: waist-high runs on frames, rollers on top, gaps to cross between them
+	var belt = Color(0.18, 0.18, 0.17)
+	var frame = Color(0.4, 0.35, 0.18)
+	for bz in [-49.0, -41.0]:
+		for seg in [[-22.0, -6.0], [2.0, 22.0]]:
+			var bx = (seg[0] + seg[1]) / 2.0
+			var bl = seg[1] - seg[0]
+			add_box(bx, 0.0, bz, bl, 0.9, 1.4, frame, {"dest": true, "hp": 700.0})
+			add_box(bx, 0.9, bz, bl, 0.12, 1.2, belt, {"collide": false})
+	# walkways up on legs along the hall walls, stairs at one end (the AI fights from them like a tower floor)
+	_catwalk(-1.0, -22.0, 22.0, 31.65, false)    # along the conveyor hall's yard side, z about -30
+	_catwalk(1.0, -78.0, -46.0, 25.65, true)    # along the west machine hall, z about 24
+	_catwalk(1.0, 46.0, 78.0, 25.65, false)     # and the east one
+	# the chimneys: tall brick stacks with a dark band at the top
+	var brick = Color(0.48, 0.27, 0.2)
+	for cp in [Vector2(-38.0, -62.0), Vector2(-30.0, -66.0), Vector2(36.0, 62.0)]:
+		add_box(cp.x, 0.0, cp.y, 3.2, 30.0, 3.2, brick, {"shape": "cyl", "dest": false})
+		add_box(cp.x, 28.0, cp.y, 3.5, 2.0, 3.5, Color(0.14, 0.13, 0.12), {"shape": "cyl", "collide": false})
+		add_box(cp.x, 0.0, cp.y, 5.0, 1.2, 5.0, Color(0.42, 0.4, 0.37), {"dest": false})
+	# the conveyor gallery: an enclosed run on stilts from the conveyor hall's east end out to the hopper
+	var gal = Color(0.44, 0.42, 0.38)
+	var ga = Vector2(27.0, -45.0)
+	var gb = Vector2(70.0, -70.0)
+	var gd = gb - ga
+	var gl = gd.length()
+	var gy = atan2(gd.x, gd.y)
+	add_box((ga.x + gb.x) / 2.0, 8.0, (ga.y + gb.y) / 2.0, 2.6, 2.4, gl, gal, {"collide": false, "ry": gy})
+	var k = 0.0
+	while k <= gl:
+		var p = ga + gd / gl * k
+		add_box(p.x, 0.0, p.y, 0.5, 8.0, 0.5, Color(0.3, 0.3, 0.3), {"dest": false})
+		k += 9.0
+	# the coal hopper the gallery feeds: a box on four legs, a heap of coal under it
+	for lx in [-3.0, 3.0]:
+		for lz in [-3.0, 3.0]:
+			add_box(gb.x + lx, 0.0, gb.y + lz, 0.6, 9.0, 0.6, Color(0.3, 0.3, 0.3), {"dest": false})
+	add_box(gb.x, 9.0, gb.y, 8.0, 4.0, 8.0, Color(0.35, 0.33, 0.3), {"collide": false})
+	add_box(gb.x, 0.0, gb.y, 9.0, 1.6, 9.0, Color(0.1, 0.1, 0.1), {"shape": "blob"})
+	# the rail spur up the west side: rails, wagons, a loading platform to fight along
+	var rx = -W2 + 42.0
+	for rr in [rx - 0.7, rx + 0.7]:
+		add_box(rr, 0.0, 0.0, 0.12, 0.12, TH_ - 40.0, Color(0.35, 0.32, 0.3), {"collide": false})
+	for kk in range(5):
+		var wz = -70.0 + kk * 26.0 + rnd(-4.0, 4.0)
+		if absf(wz) < 7.0:
+			continue
+		add_box(rx, 0.0, wz, 2.8, 3.1, 11.0, [Color(0.36, 0.25, 0.18), Color(0.3, 0.3, 0.32)][kk % 2], {"dest": true, "hp": 500.0})
+	add_box(rx + 4.2, 0.0, -30.0, 4.0, 1.2, 34.0, Color(0.5, 0.48, 0.45), {"dest": false})
+	# the yard: pipe runs on low supports, crates, drums, sandbagged posts at the flags
+	for pr in [[-40.0, -14.0, 30.0], [30.0, 16.0, 34.0]]:
+		add_box(pr[0], 0.0, pr[1], pr[2], 1.0, 1.0, Color(0.35, 0.37, 0.36), {"shape": "cyl", "dest": true, "hp": 600.0, "ry": PI / 2.0})
+	# low breeze-block walls round stacks of stock, for cover across the open yard
+	for kk in range(10):
+		var wx = rnd(-W2 + 60.0, W2 - 45.0)
+		var wz = rnd(-26.0, 26.0)
+		if on_road(wx, wz) or inside_any(wx, wz, 4.0) or absf(wz) < 6.0:
+			continue
+		var horiz = rng.randf() < 0.5
+		add_box(wx, 0.0, wz, 6.0 if horiz else 0.4, 1.1, 0.4 if horiz else 6.0, Color(0.5, 0.49, 0.46), {"dest": true, "hp": 500.0})
+		crate(wx + (0.0 if horiz else 1.2), wz + (1.2 if horiz else 0.0), 1.2)
+	for kk in range(40):
+		var cx = rnd(-W2 + 55.0, W2 - 40.0)
+		var cz = rnd(-28.0, 28.0)
+		if on_road(cx, cz) or inside_any(cx, cz, 2.0):
+			continue
+		var near_obj = false
+		for o in objs:
+			if absf(cx - o.x) < 4.0 and absf(cz - o.z) < 4.0:
+				near_obj = true
+		if near_obj:
+			continue
+		crate(cx, cz, rnd(1.0, 1.4))
+	fuel_drums(objs[2].x - 8.0, objs[2].z + 6.0, 3)
+	fuel_drums(40.0, -20.0, 3)
+	for o in objs:
+		sandbags(o.x, o.z - 6.0, 5.0, true)
+	ammo_crate(objs[1].x + 4.0, objs[1].z + 3.0, -1)
+	# the offices and stores out by the gates
+	house(-W2 + 70.0, 70.0, 9.0, 8.0)
+	flat_house(W2 - 60.0, -60.0, 10.0, 8.0)
+	big_house(110.0, -20.0, 11.0, 9.0)
+	_std_end("urban", objs, W2 - 30.0)
+
 # a fir in the snow: a dark cone in three tiers, each with a cap of snow
 func snow_fir(x: float, z: float) -> void:
 	var h = rnd(5.0, 8.0)
@@ -5014,9 +5121,23 @@ func _catwalk(e: float, x0: float, x1: float, HZ: float, stairs_west: bool) -> v
 	towers.append(T)
 
 # roads are flat painted strips, so the ground under them must be flat too (no hills or holes hidden under the paint)
+# (the bank either side widens with the height of the ground it cuts through: 2.5 m, the same for every road,
+# cut a road through a 7 m hill in the valley with banks at 70 degrees, and on a slope that steep the ground's
+# height and the ground men stand on part company - the long tests kept finding men 1-2 m under the ground
+# there, and on the beach and the random map, and lifting them out)
 func _flatten_roads() -> void:
 	for rd in roads:
-		flatten_rect(rd[0], rd[2], rd[1], rd[3], 2.5)
+		var x0: float = rd[0]
+		var x1: float = rd[1]
+		var z0: float = rd[2]
+		var z1: float = rd[3]
+		_each_vert(x0 - 12.0, z0 - 12.0, x1 + 12.0, z1 + 12.0, func(i, vx, vz):
+			var dx = maxf(maxf(x0 - vx, 0.0), vx - x1)
+			var dz = maxf(maxf(z0 - vz, 0.0), vz - z1)
+			var f = clampf(2.5 + absf(th[i]) * 1.2, 2.5, 12.0)
+			var dd = Vector2(dx, dz).length()
+			if dd < f:
+				th[i] *= G.smooth01(dd / f))
 
 func near_road(x: float, z: float, r: float) -> bool:
 	for rd in roads:
@@ -5175,7 +5296,7 @@ func build_decor() -> void:
 		var x = rnd(bounds.position.x, bounds.end.x)
 		var z = rnd(bounds.position.y, bounds.end.y)
 		var gy = ground_y(x, z)
-		if on_road(x, z) or inside_any(x, z, 0.3) or gy < -0.4 or in_water(x, z) or not PAINT_GRASS[paint_at(x, z)] or (G.map_id == "harbour" and z < -TH_ / 2.0 + 120.0):
+		if on_road(x, z) or inside_any(x, z, 0.3) or gy < -0.4 or in_water(x, z) or not PAINT_GRASS[paint_at(x, z)] or (G.map_id == "harbour" and z < -TH_ / 2.0 + 120.0) or (G.map_id == "works" and absf(x) < TW / 2.0 - 30.0 and absf(z) < TH_ / 2.0 - 25.0):
 			continue
 		var inb = false
 		for b in buildings:
@@ -5319,6 +5440,8 @@ func load_map(id: String) -> void:
 		build_snowvillage()
 	elif id == "harbour":
 		build_harbour()
+	elif id == "works":
+		build_works()
 	elif id == "city":
 		build_city()
 	elif id == "pass":
@@ -5369,6 +5492,6 @@ func load_map(id: String) -> void:
 	build_cover()
 	Office.cover(self)
 	build_decor()
-	build_backdrop({"factory": "urban", "office": "urban", "huge": "farm", "town": "urban", "field": "farm", "trenches": "war", "valley": "farm", "front": "war", "city": "urban", "river": "farm", "pass": "farm", "forest": "farm", "beach": "farm", "snowvillage": "snow", "harbour": "urban"}.get(id, "farm") if not G.winter else "snow")
+	build_backdrop({"factory": "urban", "office": "urban", "huge": "farm", "town": "urban", "field": "farm", "trenches": "war", "valley": "farm", "front": "war", "city": "urban", "river": "farm", "pass": "farm", "forest": "farm", "beach": "farm", "snowvillage": "snow", "harbour": "urban", "works": "urban"}.get(id, "farm") if not G.winter else "snow")
 	for s in smoke_sources:
 		G.fx.wreck_smoke(s, geo_root)

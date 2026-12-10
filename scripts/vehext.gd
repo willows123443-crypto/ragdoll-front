@@ -26,7 +26,7 @@ static func plane_step(v, dt: float) -> void:
 		if v.pos.y <= gy + 0.6:
 			v.set_meta("crashed", true)
 			v.air_vel = Vector3.ZERO
-			Combat.explode(v.pos + Vector3(0, 1, 0), null, 1.4)
+			Combat.boom("crash", v.pos + Vector3(0, 1, 0), null, 1.4)
 			crash_wreck(v)
 			v.alt = 0.0
 			return

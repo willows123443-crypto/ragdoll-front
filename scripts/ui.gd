@@ -1303,9 +1303,9 @@ func _build_menu() -> void:
 		G.main.clock = 0.08 if G.settings["time"] == "dawn" else 0.25
 		G.main.apply_time())
 	_row(v, "Time of day", opt_time)
-	var opt_weather = _option(["Clear", "Rain (puddles, wet roads)", "Cold (breath in the air)"], maxi(0, ["clear", "rain", "cold"].find(G.settings.get("weather", "clear"))))
+	var opt_weather = _option(["Clear", "Rain (puddles, wet roads)", "Cold (breath in the air)", "Thunderstorm (lightning, thunder covers gunfire)"], maxi(0, ["clear", "rain", "cold", "storm"].find(G.settings.get("weather", "clear"))))
 	opt_weather.item_selected.connect(func(i):
-		G.settings["weather"] = ["clear", "rain", "cold"][i]
+		G.settings["weather"] = ["clear", "rain", "cold", "storm"][i]
 		if G.started:
 			Weather.apply()
 			G.main.apply_time())

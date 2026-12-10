@@ -208,15 +208,16 @@ static func fav_map() -> String:
 
 # ---------------------------------------------------------------- what's new
 # (shown once when the game has changed since you last opened it, and any time from the title screen)
-const VERSION = "2026.12.14"
+const VERSION = "2026.12.15"
 const NEWS = [
-	"Squads throw smoke on the enemy's side of an open road before they cross it, and wait a moment for it to thicken",
-	"The grenade really goes in when a squad stacks on a door: it was almost never thrown before",
-	"A man out of ammunition with nobody close enough to throw him a magazine goes over to a mate up to 30 m away",
-	"Nobody fires into fuel drums with their own men beside them",
-	"Mounted guns walled in by the wall in front of them stop trying, and a driver backs the car up",
-	"A 'Very low' graphics setting for cheap laptops (30 frames a second, fewer bodies), and a setting for how many bodies are left lying about",
-	"Last update: the factory complex, ammunition passed between men and a rear guard",
+	"Thunderstorms: lightning lights up the field and thunder rolls in after it - and under the thunder a shot isn't heard far off",
+	"Machine gunners get a loader who stays at the gun, spots for him and halves the time to change a belt - and takes over the gun if the gunner falls",
+	"A crew that bailed out of a stuck or burning vehicle goes back once it's quiet, patches it up and drives on",
+	"Men top up their grenades from the fallen and take two from a crate, so somebody has one for the door",
+	"A man who walks over to a mate for a magazine now gets there: the mate waits for him",
+	"The guns hold fire when our own men are near where a fire mission will land, and call it off if they stay there",
+	"Every explosion now says what it was in the test logs - drum, cook-off, mine, shell",
+	"Last update: road smoke, door grenades, fuel drums and a very-low graphics setting",
 ]
 
 static func news_due() -> bool:

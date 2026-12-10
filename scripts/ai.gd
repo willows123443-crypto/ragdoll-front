@@ -1512,6 +1512,48 @@ static func decide(s) -> void:
 		s.tower = null
 	if s.task == "stretcher" and Stretcher.busy(s):
 		return
+	# back to the vehicle his crew bailed out of, now it's quiet (Vehicle._recrew_check): patch her up and in
+	if s.task == "recrew" and not s.is_player:
+		var rv = s.board_target
+		var close_foe = s.vis_t != null and is_instance_valid(s.vis_t) and s.vis_t.state != "dead" and G.dist2d(s.vis_t.pos, s.pos) < 45.0
+		if rv == null or not is_instance_valid(rv) or rv.dead or rv.burning or close_foe or G.sim_time - rv.heavy_t < 25.0 or s.broken:
+			s.task = null
+			s.board_target = null
+			s.remove_meta("recrew_t")
+		elif G.dist2d(rv.pos, s.pos) < rv.spec["len"] * 0.5 + 2.2:
+			stop_move(s)
+			s.crouch_t = 0.7
+			Medical.work_hands(s, rv.center(), "fix")
+			if not s.has_meta("recrew_t"):
+				s.set_meta("recrew_t", G.sim_time)
+				s.decide_t = 3.0
+				if randf() < 0.5:
+					G.fx.callout(s, G.pick(["Getting the track back on!", "Patching her up!", "Give me a minute with her!"]))
+				return
+			if G.sim_time - float(s.get_meta("recrew_t")) > 2.5:
+				rv.tracks_broken = false
+				rv.tyres = 0
+				rv.hp = maxf(rv.hp, rv.spec["hp"] * 0.35)
+				var want_seat = "driver" if rv.driver() == null else ("gunner" if rv.gunner_seat() >= 0 and rv.seats[rv.gunner_seat()] == null else "pass")
+				s.task = null
+				s.board_target = null
+				s.remove_meta("recrew_t")
+				if rv.free_seat(want_seat) >= 0 and s.mount(rv, rv.free_seat(want_seat)):
+					rv.bailed = false
+					rv.fix_by = null
+					Tactics.events["recrew"] = int(Tactics.events.get("recrew", 0)) + 1
+					if randf() < 0.6:
+						G.fx.callout(s, G.pick(["She'll run! Everyone in!", "We're back in it!", "Mount up, she's going!"]))
+			return
+		elif s.move_target == null and s.route == null:
+			go_to(s, rv.pos + G.flat(s.pos - rv.pos).normalized() * (rv.spec["wid"] * 0.5 + 1.2), 4.8)
+		if s.task == "recrew":
+			return
+	# ammunition and grenades passed about (AmmoShare): early, so the walk over to a mate for a magazine or to
+	# a body for its grenades isn't overruled by the rest of his decision before it's done - placed further
+	# down, the long test had ten men set off for a magazine and none get there
+	if AmmoShare.step(s):
+		return
 	# the man left behind to cover the others pulling back: he holds and fires until his time is up (or he's
 	# hit, or out of rounds), then runs for it after them
 	if s.task == "rearguard" and not s.is_player:
@@ -1634,8 +1676,6 @@ static func decide(s) -> void:
 	if ammo_run(s):
 		return
 	# low on ammunition: go and get some
-	if AmmoShare.step(s):
-		return
 	if s.task == "resupply":
 		# (a body he was heading for may have been cleared away: asking a freed thing what it is fails)
 		if s.supply_target == null or (typeof(s.supply_target) == TYPE_OBJECT and (not is_instance_valid(s.supply_target) or s.supply_target.reserve + s.supply_target.mag <= 0)):

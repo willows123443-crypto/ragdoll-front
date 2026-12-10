@@ -24,7 +24,23 @@ static func wanted() -> String:
 		return "cold"
 	if G.storm:
 		return "rain"
-	return G.settings.get("weather", "clear")
+	var w = str(G.settings.get("weather", "clear"))
+	return "rain" if w == "storm" else w
+
+# ---------------------------------------------------------------- the thunderstorm
+# Rain, and every 8-25 s lightning: the whole field lit white for a moment, flickering, and the thunder after
+# it - at once and with a crack if it struck close, a few seconds later and only a long roll if far off. While
+# the thunder rolls, gunfire can't be heard as far (Combat.fire_weapon: 15 m, not 45 m) - a man firing then
+# doesn't give himself away to everyone round about.
+static var thunder = false           # a thunderstorm (the settings' weather, or a campaign storm)
+static var bolt_t = 0.0
+static var flash: DirectionalLight3D = null
+static var flash_k = 0.0             # how much of the flash is left
+static var roll_until = -99.0        # thunder rolling till then
+static var thunder_q = []            # [when, near]
+
+static func masked() -> bool:
+	return thunder and G.sim_time < roll_until
 
 static func reset() -> void:
 	if root != null and is_instance_valid(root):
@@ -39,6 +55,11 @@ static func reset() -> void:
 	if G.audio != null:
 		G.audio.wind(false)
 	kind = "clear"
+	thunder = false
+	flash = null
+	flash_k = 0.0
+	thunder_q = []
+	roll_until = -99.0
 
 # once the map is built (and again if the weather is changed)
 static func apply() -> void:
@@ -51,6 +72,15 @@ static func apply() -> void:
 	root = Node3D.new()
 	root.name = "Weather"
 	G.main.add_child(root)
+	thunder = kind == "rain" and (G.storm or str(G.settings.get("weather", "clear")) == "storm")
+	if thunder:
+		flash = DirectionalLight3D.new()
+		flash.light_color = Color(0.85, 0.9, 1.0)
+		flash.light_energy = 0.0
+		flash.shadow_enabled = false
+		flash.rotation = Vector3(-1.2, 0.4, 0.0)
+		root.add_child(flash)
+		bolt_t = randf_range(4.0, 12.0)
 	if kind == "rain":
 		_wet_roads()
 		_puddles()
@@ -267,6 +297,8 @@ static func step(dt: float) -> void:
 		return
 	if G.audio != null:
 		G.audio.wind_tick()
+	if thunder:
+		_storm_step(dt)
 	if flakes != null and is_instance_valid(flakes):
 		flakes.global_position = cam.global_position + Vector3(0, 12, 0) - cam.global_transform.basis.z * 10.0
 	if kind == "rain" and rip_mm != null:
@@ -324,3 +356,27 @@ static func step(dt: float) -> void:
 			var sc: float = p[4] * (1.2 + 3.4 * k)
 			puff_mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(sc, sc, sc)), p[2]))
 			puff_mm.set_instance_color(i, Color(1.0, 1.0, 1.0, 0.85 * (1.0 - k) * minf(1.0, k * 8.0)))
+
+static func _storm_step(dt: float) -> void:
+	bolt_t -= dt
+	if bolt_t <= 0.0:
+		bolt_t = randf_range(8.0, 25.0)
+		var near = randf() < 0.35
+		flash_k = 1.0 if near else 0.6
+		# thunder after the flash: at once if close, up to 4 s later if far
+		thunder_q.append([G.sim_time + (randf_range(0.05, 0.4) if near else randf_range(1.5, 4.0)), near])
+	if flash != null and is_instance_valid(flash):
+		if flash_k > 0.0:
+			# a flicker, not a smooth fade: two or three bright pulses dying away
+			var pulse = 0.55 + 0.45 * absf(sin(G.sim_time * 38.0))
+			flash.light_energy = flash_k * 2.4 * pulse
+			flash_k = maxf(0.0, flash_k - dt * 3.2)
+		else:
+			flash.light_energy = 0.0
+	for i in range(thunder_q.size() - 1, -1, -1):
+		var tq = thunder_q[i]
+		if G.sim_time >= float(tq[0]):
+			thunder_q.remove_at(i)
+			roll_until = G.sim_time + (4.0 if tq[1] else 5.0)
+			if G.audio != null:
+				G.audio.thunder(tq[1])

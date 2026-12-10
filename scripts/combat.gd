@@ -40,8 +40,8 @@ static func fire_weapon(s, origin: Vector3, dir: Vector3, spread: float) -> void
 		if s.heat >= 1.0:
 			# too hot to fire: swap the barrel (shown as a reload)
 			s.heat = 0.3
-			s.fire_cd = 4.5
-			s.reload_t = W["reload"]
+			s.fire_cd = 4.5 if not AmmoShare.loader_at_gun(s) else 2.6
+			s.reload_t = W["reload"] * (1.0 if not AmmoShare.loader_at_gun(s) else 0.55)
 			if s == G.player:
 				G.ui.message("Barrel overheated! Changing it…")
 			else:
@@ -98,7 +98,8 @@ static func fire_weapon(s, origin: Vector3, dir: Vector3, spread: float) -> void
 		if o == s or o.state == "dead" or o.team == s.team:
 			continue
 		var d = o.pos.distance_to(origin)
-		if d < (6.0 if W.get("silent", false) else 45.0):
+		# (under a roll of thunder a shot is heard far less far off)
+		if d < (6.0 if W.get("silent", false) else (15.0 if Weather.masked() else 45.0)):
 			AI.add_intel(o, s, origin, 1.5 if d < 15.0 else d * 0.12, false)
 
 # how much material a bullet can punch through (metres of plain wall); wood and foliage count for much less
@@ -480,6 +481,19 @@ static var cause = ""          # what the next kill was done with, for the kill 
 # the last man to fall and the last big blast: where the camera goes for the slow-motion finish
 static var last_kill = {"t": -99.0, "p": Vector3.ZERO, "name": "", "team": -1}
 static var last_boom = {"t": -99.0, "p": Vector3.ZERO, "pow": 0.0}
+static var recent_booms = []
+
+# the blast of the last half second nearest a point (null if none)
+static func boom_near(p: Vector3):
+	var best = null
+	var bd = 1e9
+	for b in recent_booms:
+		if absf(G.sim_time - float(b[0])) < 0.5:
+			var d = (b[1] as Vector3).distance_to(p)
+			if d < bd:
+				bd = d
+				best = b
+	return best
 
 static func kill(s, attacker, head: bool) -> void:
 	if s.state == "dead":
@@ -525,7 +539,7 @@ static func kill(s, attacker, head: bool) -> void:
 		# bloaters a wave, their bursts had the middle of the town in ruins by the third.)
 		(func():
 			Combat.soft = true
-			Combat.explode(bp, null, 0.55)
+			Combat.boom("bloater", bp, null, 0.55)
 			Combat.soft = false).call_deferred()
 	s.go_dead()
 	if attacker == null or attacker.team != s.team:
@@ -589,7 +603,7 @@ static func cook_off(p: Vector3, n: int, power: float, spread: float, delay: flo
 			if not G.started:
 				return
 			var q = p + Vector3(randf_range(-spread, spread), randf_range(0.2, 1.0), randf_range(-spread, spread))
-			explode(q, null, power * randf_range(0.6, 1.1))
+			boom("cook-off", q, null, power * randf_range(0.6, 1.1))
 			for j in range(4):
 				G.fx.flame_puff(q, Vector3(randf_range(-3, 3), randf_range(3, 8), randf_range(-3, 3)), 1.1))
 
@@ -1007,7 +1021,7 @@ static func step_strikes() -> void:
 					st["shelled_t"] = G.sim_time
 			arty = true
 			G.bal_add("boom: " + str(s.get("src", "artillery")))
-			explode(s["p"], ow if (ow != null and is_instance_valid(ow)) else null, s.get("power", 1.35))
+			boom(str(s.get("src", "artillery")), s["p"], ow if (ow != null and is_instance_valid(ow)) else null, s.get("power", 1.35))
 			arty = false
 			strikes.remove_at(i)
 
@@ -1597,6 +1611,14 @@ static func boom(what: String, pos: Vector3, owner_s, power: float) -> void:
 static func _explode(pos: Vector3, owner_s, power: float) -> void:
 	if power >= float(last_boom["pow"]) or G.sim_time - float(last_boom["t"]) > 4.0:
 		last_boom = {"t": G.sim_time, "p": pos, "pow": power}
+	# (every blast of the last moment, for the friendly-fire log: it used to give the biggest blast of
+	# the last four seconds, so a launched grenade that killed one of ours 17 m away was logged as
+	# going off 77 m from him, where a shell had landed)
+	recent_booms.append([G.sim_time, pos, Stats.cause])
+	while recent_booms.size() > 0 and absf(G.sim_time - float(recent_booms[0][0])) > 1.0:
+		recent_booms.pop_front()
+	if recent_booms.size() > 40:
+		recent_booms.pop_front()
 	# a shell into the river throws up a tall column of spray
 	if not G.world.water.is_empty() and G.world.in_water(pos.x, pos.z) and pos.y < G.world.water_level(pos.x, pos.z) + 0.6:
 		var wl = G.world.water_level(pos.x, pos.z)
@@ -1813,7 +1835,7 @@ static func step_mines() -> void:
 		for pv in G.vehicles:
 			if pv.has_meta("plough") and not pv.dead and G.dist2d(pv.pos + pv.forward() * (pv.spec["len"] * 0.5 + 1.0), m["p"]) < pv.spec["wid"] * 0.5 + 0.5:
 				pv.set_meta("plough_t", G.sim_time)
-				explode(m["p"] + Vector3(0, 0.2, 0), null, 0.6)
+				boom("mine", m["p"] + Vector3(0, 0.2, 0), null, 0.6)
 				if randf() < 0.5 and pv.driver() != null:
 					G.fx.callout(pv.driver(), G.pick(["Mine cleared!", "Another one gone.", "Plough got one!"]))
 				m["node"].queue_free()

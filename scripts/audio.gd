@@ -125,6 +125,8 @@ func _ready() -> void:
 	s_step_mud = snd("step_mud")
 	s_wind = snd("wind")
 	s_achieve = snd("achieve")
+	s_thunder_near = snd("thunder_near")
+	s_thunder_far = snd("thunder_far")
 	for g in ["rifle", "lmg", "sniper", "shotgun", "hmg", "smg", "pistol", "atrifle", "carbine", "bar", "dmr", "silenced"]:
 		s_guns[g] = snd("gun_" + g)
 	s_distant = snd("gun_distant")
@@ -352,6 +354,21 @@ var s_step_snow: AudioStreamWAV = null
 var s_step_mud: AudioStreamWAV = null
 var s_wind: AudioStreamWAV = null
 var s_achieve: AudioStreamWAV = null
+var s_thunder_near: AudioStreamWAV = null
+var s_thunder_far: AudioStreamWAV = null
+var thunder_player: AudioStreamPlayer = null
+
+# thunder over everything (not placed in the world: it comes from the whole sky)
+func thunder(near: bool) -> void:
+	var st = s_thunder_near if near else s_thunder_far
+	if st == null or G.settings["volume"] <= 0.0:
+		return
+	if thunder_player == null:
+		thunder_player = AudioStreamPlayer.new()
+		add_child(thunder_player)
+	thunder_player.stream = st
+	thunder_player.volume_db = (-2.0 if near else -7.0) + fx_db()
+	thunder_player.play()
 var wind_player: AudioStreamPlayer = null
 var ach_player: AudioStreamPlayer = null
 

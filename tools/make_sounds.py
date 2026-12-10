@@ -698,6 +698,30 @@ def make_ground_and_air():
     put("achieve", fade(wet(x, room(0.8, 0.35, 6000), 0.25), r=0.2), peak=0.6)
 
 
+def make_thunder():
+    # thunder: a near strike (a tearing crack, then the low roll going on and on) and a far one (only the roll,
+    # softer, with the top taken off by the distance)
+    for name, crack, dur, tone in [("thunder_near", 1.0, 5.0, 160), ("thunder_far", 0.0, 6.0, 95)]:
+        n = int(dur * SR)
+        t = np.arange(n) / SR
+        x = np.zeros(n)
+        if crack > 0:
+            c = unit(bp(noise(n), 900, 6000)) * np.exp(-t / 0.06) * (1 - np.exp(-t / 0.002))
+            c += unit(bp(noise(n), 300, 2500)) * np.exp(-np.abs(t - 0.09) / 0.05) * 0.6
+            x += c * 0.9
+        # the roll: low noise swelling and falling a few times as it comes back off the hills
+        env = np.zeros(n)
+        for k in range(5):
+            at = rng.uniform(0.05, dur * 0.55)
+            w = rng.uniform(0.25, 0.9)
+            env += np.exp(-((t - at) / w) ** 2) * rng.uniform(0.5, 1.0)
+        env = env / max(env.max(), 1e-6) * np.exp(-t / (dur * 0.45))
+        body = unit(lp(noise(n), tone, 2)) * env
+        x += body * (0.85 if crack > 0 else 1.0)
+        x = x * (1 - np.exp(-t / 0.01))
+        put(name, fade(wet(x, room(1.6, 0.5, 3000), 0.3), r=0.6), peak=0.8 if crack > 0 else 0.55)
+
+
 # ------------------------------------------------------------------ out
 def main():
     make_guns()
@@ -709,6 +733,7 @@ def main():
     make_battle_music()
     make_stings()
     make_ground_and_air()
+    make_thunder()
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     os.makedirs(os.path.join(root, "sounds"), exist_ok=True)
     index = {}

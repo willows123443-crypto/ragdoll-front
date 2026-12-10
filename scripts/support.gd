@@ -72,6 +72,7 @@ static func reset() -> void:
 		ai_t.append(randf_range(20.0, 40.0))
 	trickle = 0.0
 	missions = []
+	check_fire = 0
 	for p in planes:
 		if is_instance_valid(p["node"]):
 			p["node"].queue_free()
@@ -104,6 +105,18 @@ static func fire_mission(team: int, target: Vector3, caller, shells: int, spread
 		"stage": 0, "t": 1.5, "err": err, "from": caller.pos if caller != null and is_instance_valid(caller) else G.world.spawn[team]})
 	G.ui.radio(team, "Fire mission, grid %s. Ranging round on the way" % AI.grid_ref(target))
 
+# our own men (on foot) within r of a point: the battery won't drop a shell there
+static func _own_near(team: int, p: Vector3, r: float) -> bool:
+	if team < 0:
+		return false
+	var r2 = r * r
+	for o in G.soldiers:
+		if o.team == team and o.state != "dead" and o.vehicle == null and G.flat(o.pos - p).length_squared() < r2:
+			return true
+	return false
+
+static var check_fire = 0
+
 static func _step_missions(dt: float) -> void:
 	for i in range(missions.size() - 1, -1, -1):
 		var m = missions[i]
@@ -113,9 +126,36 @@ static func _step_missions(dt: float) -> void:
 		var c = m["caller"]
 		var has_eyes = c != null and is_instance_valid(c) and c.state == "alive"
 		# the observer keeps the target up to date while he can see what's there
-		if has_eyes and c.vis_t != null and is_instance_valid(c.vis_t) and G.dist2d(c.vis_t.pos, m["target"]) < 30.0:
+		# (but not onto a spot where our own men have got to in the meantime)
+		if has_eyes and c.vis_t != null and is_instance_valid(c.vis_t) and G.dist2d(c.vis_t.pos, m["target"]) < 30.0 \
+				and not _own_near(m["team"], c.vis_t.pos, m["spread"] + 12.0):
 			m["target"] = c.vis_t.pos
 		var tgt: Vector3 = m["target"]
+		# check fire: in a forest capture a rifleman's fire mission came down 5 m from one of ours, who had
+		# run on to where the enemy had been. The battery now holds while our men are close to where the
+		# shells will land, and calls the mission off after half a minute of holding.
+		var land = tgt + m["err"]
+		var clear = (12.0 if m["stage"] < 3 else m["spread"] + 12.0)
+		if m["stage"] != 1 and _own_near(m["team"], land, clear):
+			if m["stage"] == 0:
+				# swing the ranging round to the far side of the target, away from our men
+				for k in range(6):
+					var e: Vector3 = m["err"].rotated(Vector3.UP, TAU * float(k + 1) / 7.0)
+					if not _own_near(m["team"], tgt + e, clear):
+						m["err"] = e
+						break
+				land = tgt + m["err"]
+			if _own_near(m["team"], land, clear) or _own_near(m["team"], tgt, clear):
+				m["hold"] = m.get("hold", 0.0) + 2.0
+				if m["hold"] == 2.0:
+					G.ui.radio(m["team"], "Check fire, check fire: friendlies near the target")
+					check_fire += 1
+				if m["hold"] >= 30.0:
+					G.ui.radio(m["team"], "Fire mission cancelled: our men are on the target")
+					missions.remove_at(i)
+				else:
+					m["t"] = 2.0
+				continue
 		match m["stage"]:
 			0:
 				# ranging round

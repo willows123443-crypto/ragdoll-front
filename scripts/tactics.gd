@@ -173,7 +173,7 @@ static func _call_help(q, L) -> void:
 # about to cross an open road the enemy can see: smoke on their side of it first, a moment for it to thicken,
 # then over
 static func _road_cross(q, L) -> void:
-	if L.move_target == null or L.is_player or G.sim_time < float(q.get("rsmoke_cd", 0.0)) or not L.has_threat or G.mode == "horde":
+	if L.move_target == null or L.is_player or G.sim_time < float(q.get("rsmoke_cd", 0.0)) or not L.has_threat or G.mode == "horde" or G.main.has_meta("noroadsmoke"):
 		return
 	if G.world.on_road(L.pos.x, L.pos.z):
 		return
@@ -298,6 +298,10 @@ static func _stack_up(q, L) -> void:
 					return
 				if sk.has("nade_t") and G.sim_time < float(sk["nade_t"]):
 					return
+				# where in the room it goes: the spot 3.2 m straight in, or failing that a little nearer, further
+				# or to one side - the first round of the fixed door stacks still had most throws refused, the
+				# arc meeting a machine or an inside wall, or one of ours close to that one spot
+				sk["in"] = _stack_spot(thrower, sk)
 				Combat.throw_grenade(thrower, sk["in"], "frag")
 				if thrower.has_meta("throw_pending") or thrower.throw_t > 0.0:
 					Voice.say(thrower, "frag_in")
@@ -313,6 +317,10 @@ static func _stack_up(q, L) -> void:
 					if Combat.rlog:
 						var ah = Combat.arc_hit(thrower, thrower.head_pos() + Vector3(0, 0.1, 0), sk["in"])
 						var hc = G.ray(thrower.head_pos(), sk["in"], G.L_WORLD, thrower.rids)
+						var fn = Combat.friend_near(thrower, sk["in"], 7.0, true)
+						if fn != null:
+							print("SLOG   friend in the way: %.1f m from the spot, %.1f m from the thrower, task %s, in the stack %s, wall between %s" % [
+								fn.chest().distance_to(sk["in"]), G.dist2d(fn.pos, thrower.pos), fn.task, str(fn in sk["men"]), str(G.blocked(sk["in"] + Vector3(0, 0.4, 0), fn.chest()))])
 						print("SLOG stack throw refused: thrower %.1f m from the door spot, %.1f m from where it goes, grenades %d, nade_cd %.1f, throw_t %.1f | arc touches %s | straight line meets %s | door %s" % [
 							G.dist2d(thrower.pos, sk["at"]), G.dist2d(thrower.pos, sk["in"]), thrower.grenades, thrower.nade_cd, thrower.throw_t,
 							"nothing" if ah == null else ("%.1f m from the spot" % G.dist2d(ah, sk["in"])),
@@ -374,6 +382,25 @@ static func _stack_up(q, L) -> void:
 	q["breach_b"] = bi
 	events["stack"] += 1
 	G.fx.callout(L, G.pick(["Stack up on the door!", "On the door, get ready!", "Stack up, we're going in!"]))
+
+
+# the spot inside a door that a stack's grenade can really get to, without one of ours near it
+static func _stack_spot(m, sk: Dictionary) -> Vector3:
+	var at: Vector3 = sk["at"]
+	var base: Vector3 = sk["in"]
+	var dir = G.flat(base - at)
+	var d0 = dir.length()
+	if d0 < 0.5:
+		return base
+	dir /= d0
+	for dist in [d0, d0 - 0.8, d0 + 1.0]:
+		for ang in [0.0, 0.35, -0.35, 0.7, -0.7]:
+			var c: Vector3 = at + dir.rotated(Vector3.UP, ang) * dist
+			c.y = base.y
+			var ah = Combat.arc_hit(m, m.head_pos() + Vector3(0, 0.1, 0), c)
+			if (ah == null or G.dist2d(ah, c) <= 1.5) and Combat.friend_near(m, c, 7.0, true) == null:
+				return c
+	return base
 
 # ---------------------------------------------------------------- defenders inside: watch the way in
 static func door_watch(s) -> bool:

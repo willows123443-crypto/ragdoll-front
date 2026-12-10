@@ -1515,6 +1515,7 @@ func _own_near(p: Vector3, r: float) -> bool:
 # ---------------------------------------------------------------- crew
 func _crew_tick(dt: float) -> void:
 	_bail_check()
+	_recrew_check()
 	_self_repair()
 	_riders_tick()
 	_lights_tick()
@@ -3504,6 +3505,46 @@ func _mission_target(dt: float):
 		return edge_in
 	return m["exit"]
 
+# ---------------------------------------------------------------- back to her once it's quiet
+# A crew that got out of a vehicle that was stuck, badly holed or on fire - but not destroyed - goes back to it
+# once nothing heavy has hit her for 25 s and the fire is out: the ones still alive, close by (70 m) and not in
+# a fight of their own walk back, patch her up for a few seconds (the track back on, the tyres, enough of the
+# damage to move) and climb back in (AI.decide's "recrew").
+func _note_crew() -> void:
+	var c = []
+	for s in seats:
+		if s != null and is_instance_valid(s) and not s.is_player:
+			c.append(s)
+	set_meta("bail_crew", c)
+
+func _recrew_check() -> void:
+	if not bailed or dead or burning or not has_meta("bail_crew") or G.sim_time - heavy_t < 25.0 or G.sim_time < float(get_meta("recrew_cd", 0.0)):
+		return
+	set_meta("recrew_cd", G.sim_time + 1.5)
+	var any = false
+	for c in get_meta("bail_crew"):
+		if not is_instance_valid(c) or c.state != "alive" or c.is_player or c.vehicle != null or c.broken:
+			continue
+		any = true
+		# (an enemy in sight far off doesn't keep him from it: in the first test run not one crew went back,
+		# every man of them having somebody in view somewhere)
+		if c.task == "recrew" or G.dist2d(c.pos, pos) > 70.0:
+			continue
+		if c.vis_t != null and is_instance_valid(c.vis_t) and c.vis_t.state != "dead" \
+				and (G.dist2d(c.vis_t.pos, c.pos) < 45.0 or G.dist2d(c.vis_t.pos, pos) < 45.0):
+			continue
+		Tactics.events["recrew_go"] = int(Tactics.events.get("recrew_go", 0)) + 1
+		AI.release_cover(c)
+		c.task = "recrew"
+		c.board_target = self
+		c.no_board_t = 0.0
+		c.remove_meta("recrew_t")
+		AI.go_to(c, pos + G.flat(c.pos - pos).normalized() * (spec["wid"] * 0.5 + 1.2), 4.8)
+		if randf() < 0.5:
+			G.fx.callout(c, G.pick(["It's gone quiet, back to the tank!", "She's not finished, let's get her going!", "Back to the wagon!"]))
+	if not any:
+		remove_meta("bail_crew")
+
 # ---------------------------------------------------------------- engine fires and bailing out
 var heavy_t = -99.0          # last time something big hit her
 var hit_from = Vector3.ZERO
@@ -3524,6 +3565,7 @@ func _bail_check() -> void:
 		return
 	bailed = true
 	Tactics.events["bail"] += 1
+	_note_crew()
 	var threat: Vector3 = hit_from
 	for i in range(seats.size()):
 		var s = seats[i]
@@ -3579,6 +3621,7 @@ func _burn_tick(dt: float) -> void:
 	burn_t += dt
 	if not bailed and (hp < spec["hp"] * 0.4 or (spec["tracked"] and burn_t > 3.0)):
 		bailed = true
+		_note_crew()
 		for i in range(seats.size()):
 			var s = seats[i]
 			if s != null and is_instance_valid(s):

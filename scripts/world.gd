@@ -1921,7 +1921,7 @@ func _drum_blow(c) -> void:
 	t.timeout.connect(func():
 		if not G.started:
 			return
-		Combat.explode(p, null, pw)
+		Combat.boom("fuel drum", p, null, pw)
 		for k in range(6):
 			G.fx.flame_puff(p + Vector3(randf_range(-0.6, 0.6), randf_range(0.0, 1.2), randf_range(-0.6, 0.6)), Vector3(randf_range(-2, 2), randf_range(3, 7), randf_range(-2, 2)), 1.3))
 

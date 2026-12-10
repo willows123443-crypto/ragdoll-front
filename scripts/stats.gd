@@ -75,8 +75,9 @@ static func killed(victim, attacker, head: bool) -> void:
 				# (for the watchdog: what fired it, and where it went off)
 				if attacker.vehicle != null and is_instance_valid(attacker.vehicle):
 					how += ", fired from a %s" % str(attacker.vehicle.kind)
-				if cause != "shot" and G.sim_time - float(Combat.last_boom["t"]) < 0.5:
-					var bp: Vector3 = Combat.last_boom["p"]
+				var nb = Combat.boom_near(victim.pos) if cause != "shot" else null
+				if nb != null:
+					var bp: Vector3 = nb[1]
 					how += ", the blast %.0f m from him and %.0f m from the one who fired it" % [bp.distance_to(victim.pos), bp.distance_to(attacker.pos)]
 				how += ", at %s" % BugBox.where(victim.pos)
 				if attacker.is_player:

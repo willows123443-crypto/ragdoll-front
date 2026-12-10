@@ -2778,6 +2778,9 @@ func start_reload() -> bool:
 	if reload_t > 0.0 or mag >= W["mag"] or reserve <= 0:
 		return false
 	reload_t = W["reload"]
+	# (a machine gunner with his loader beside him: the belt goes in in a little over half the time)
+	if W["id"] == "lmg" and AmmoShare.loader_at_gun(self):
+		reload_t *= 0.55
 	if not W["rocket"]:
 		G.audio.reload_snd(pos)
 	return true
@@ -2797,7 +2800,8 @@ func resupply() -> void:
 		mines = maxi(mines, 3)
 		satchels = maxi(satchels, 2)
 		kits = maxi(kits, 3)
-	grenades = maxi(grenades, 1)
+	# (two from the crate: a squad going into a house needs one man with a grenade still on him)
+	grenades = maxi(grenades, 2)
 	smokes = maxi(smokes, 1)
 	dressings = maxi(dressings, 6 if cls == "medic" else 2)
 	if wid == "rpg":

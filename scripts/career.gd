@@ -208,13 +208,15 @@ static func fav_map() -> String:
 
 # ---------------------------------------------------------------- what's new
 # (shown once when the game has changed since you last opened it, and any time from the title screen)
-const VERSION = "2026.12.16"
+const VERSION = "2026.12.17"
 const NEWS = [
-	"Out of rounds and no mate close by? A man now takes a rifle off the dead - one of ours, or one of theirs - and fights on with it",
-	"That includes a man down to his pistol: before, once his rifle ran dry he never went for another one",
-	"A gun taken off the enemy keeps their look, and is a little slower to reload",
-	"A man doesn't run out towards the enemy for a gun: only one close by, and only when he isn't pinned down",
-	"Last update: thunderstorms, machine-gun loaders, crews going back to their vehicles and check fire on the guns",
+	"Commander: recruits are trained at your HQ, or the FOB nearest where you send them, and march out of its door - no more lorries from the edge of the map",
+	"Commander: vehicles drive out of the depot's door, and lorries and ambulances out of the depot or the HQ",
+	"Guns sit steady in the men's hands: a man on the move no longer has his rifle trailing behind him, and one crouched behind a wall holds it low instead of flicking it up and down",
+	"Tanks load armour-piercing for armour and high explosive for men and houses, and swap rounds when the target changes",
+	"Engineers only sweep for mines once your side knows there are some about - not at the start of every battle",
+	"A machine gunner waits for the man bringing his belts, and a man holding a position walks over to a mate for a magazine",
+	"Last update: dry men take guns off the dead, the enemy's included",
 ]
 
 static func news_due() -> bool:

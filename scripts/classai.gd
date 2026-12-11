@@ -124,21 +124,32 @@ static func _engineer(s, known: bool, threat: Vector3) -> bool:
 			G.fx.callout(s, G.pick(["I'll fix her up!", "Repairing!"]))
 			return true
 	# the other side lays mines or bombs: sweep the road ahead with a detector
-	if s.task != "sweep" and s.supp < 0.3 and s.vis_t == null and G.sim_time - s.seen_t > 15.0 and randf() < 0.25 and _mine_threat(s.team) and s.get_meta("swept_t", -999.0) < G.sim_time - 40.0:
+	# (only once the side knows there are mines about - one has gone off, or been found, within 150 m in the last
+	# four minutes - and only where one really lies on the stretch he'd sweep. It used to be enough for the
+	# enemy to have a single mine anywhere on the map: at the start of a battle, with nobody seen yet, every
+	# engineer got his detector out and swept for no reason anyone could see)
+	if s.task != "sweep" and s.supp < 0.3 and s.vis_t == null and G.sim_time - s.seen_t > 15.0 and randf() < 0.25 and _mine_threat(s.team) \
+			and s.get_meta("swept_t", -999.0) < G.sim_time - 40.0 and Combat.mines_known_near(s.team, s.pos, 150.0):
 		s.set_meta("swept_t", G.sim_time)
 		var goal = AI.objective_for(s)
 		var dir = G.flat(goal - s.pos)
-		if dir.length() > 12.0:
-			var to = s.pos + dir.normalized() * minf(35.0, dir.length() - 6.0)
-			# keep to the road if there's one close
-			for rd in G.world.roads:
-				if s.pos.z > rd[2] - 12.0 and s.pos.z < rd[3] + 12.0 and rd[1] - rd[0] > rd[3] - rd[2]:
-					to.z = (rd[2] + rd[3]) * 0.5
-					break
+		var to = s.pos + dir.normalized() * minf(35.0, dir.length() - 6.0)
+		# keep to the road if there's one close
+		for rd in G.world.roads:
+			if s.pos.z > rd[2] - 12.0 and s.pos.z < rd[3] + 12.0 and rd[1] - rd[0] > rd[3] - rd[2]:
+				to.z = (rd[2] + rd[3]) * 0.5
+				break
+		var on_path = false
+		for m in Combat.mines:
+			if m["team"] != s.team and Geometry2D.get_closest_point_to_segment(Vector2(m["p"].x, m["p"].z), Vector2(s.pos.x, s.pos.z), Vector2(to.x, to.z)).distance_to(Vector2(m["p"].x, m["p"].z)) < 25.0:
+				on_path = true
+				break
+		if dir.length() > 12.0 and on_path:
 			AI.release_cover(s)
 			s.task = "sweep"
 			s.build_t = 0.0
 			s.set_meta("sweep_to", to)
+			Tactics.events["sweep"] = int(Tactics.events.get("sweep", 0)) + 1
 			AI.go_to(s, to, 1.5)
 			G.fx.callout(s, G.pick(["Sweeping for mines, stay behind me.", "Detector out. Nobody passes me.", "Checking the road for mines."]))
 			return true
@@ -276,6 +287,7 @@ static func work(s) -> void:
 					if is_instance_valid(mn["node"]):
 						mn["node"].queue_free()
 					Combat.mines.erase(mn)
+					Combat.mine_known(s.team, mn["p"])
 					s.task = null
 					s.board_target = null
 					s.decide_t = 0.0

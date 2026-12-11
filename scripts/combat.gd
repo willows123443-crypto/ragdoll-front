@@ -809,7 +809,8 @@ static func step_rockets() -> void:
 				var hv = hit.collider.get_meta("vehicle")
 				# shells glance off sloped armour at a shallow angle
 				var cosang = absf(stepv.normalized().dot(hit.normal))
-				if r.get("veh") != null and hv.spec["tracked"] and cosang < 0.38 and not r.get("bounced", false) and randf() < 0.65:
+				# (a high-explosive round doesn't glance off: it bursts on the plate)
+				if r.get("veh") != null and hv.spec["tracked"] and cosang < 0.38 and not r.get("bounced", false) and r.get("ammo", "") != "he" and randf() < 0.65:
 					r["bounced"] = true
 					r["v"] = r["v"].bounce(hit.normal) * 0.55
 					r["p"] = hit.position + hit.normal * 0.15
@@ -822,7 +823,10 @@ static func step_rockets() -> void:
 					if hv.driver() != null:
 						G.fx.callout(hv.driver(), G.pick(["Bounced off!", "Ricochet! Armour held!"]))
 					continue
-				hv.take_damage(r.get("vdmg", 560.0), r["owner"] if is_instance_valid(r["owner"]) else null, hit.position)
+				var vk = 1.0
+				if r.get("ammo", "") == "he":
+					vk = 0.35 if hv.spec["tracked"] or hv.heavy else 0.8
+				hv.take_damage(r.get("vdmg", 560.0) * vk, r["owner"] if is_instance_valid(r["owner"]) else null, hit.position)
 			if not hit.is_empty() and hit.collider.has_meta("soldier"):
 				var hs = hit.collider.get_meta("soldier")
 				if hs.state != "dead":
@@ -848,18 +852,25 @@ static func step_rockets() -> void:
 			fl.scale = Vector3(1.0, 0.7 + randf() * 0.6, 1.0)
 
 # tank cannon: a fast, flat shell
-static func launch_shell(veh, s, origin: Vector3, dir: Vector3, power: float = 1.5, vdmg: float = 650.0, speed: float = 140.0) -> void:
+# ammo: "" (one kind of round for everything), "ap" (armour-piercing: the whole of vdmg on armour, a small burst)
+# or "he" (high explosive: a bigger burst for men and walls, but only a third of vdmg on a tank's armour)
+static func launch_shell(veh, s, origin: Vector3, dir: Vector3, power: float = 1.5, vdmg: float = 650.0, speed: float = 140.0, ammo: String = "") -> void:
 	var m = MeshInstance3D.new()
 	var bm = BoxMesh.new()
 	bm.size = Vector3(0.12, 0.12, 0.6)
 	m.mesh = bm
 	var mat = StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.8, 0.4)
+	# (an armour-piercing round's tracer burns white, a high-explosive one's orange)
+	mat.albedo_color = Color(1.0, 0.97, 0.85) if ammo == "ap" else (Color(1.0, 0.55, 0.2) if ammo == "he" else Color(1.0, 0.8, 0.4))
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.material_override = mat
 	G.fx.add_child(m)
 	m.global_position = origin
-	rockets.append({"p": origin, "v": dir * speed, "owner": s, "veh": veh, "mesh": m, "life": 3.0, "trail": 0.0, "power": power, "vdmg": vdmg})
+	if ammo == "ap":
+		power *= 0.4
+	elif ammo == "he":
+		power *= 1.15
+	rockets.append({"p": origin, "v": dir * speed, "owner": s, "veh": veh, "mesh": m, "life": 3.0, "trail": 0.0, "power": power, "vdmg": vdmg, "ammo": ammo})
 	G.fx.dust_cloud(origin + dir * 0.5, 2.0)
 
 # ---------------------------------------------------------------- flares
@@ -1863,12 +1874,32 @@ static func step_mines() -> void:
 			boom("mine", m["p"] + Vector3(0, 0.2, 0), m["owner"] if m["owner"] != null and is_instance_valid(m["owner"]) else null, 0.9 if m["kind"] == "ap" else (2.2 if m["kind"] == "ied" else 1.5))
 			m["node"].queue_free()
 			mines.remove_at(i)
+			# (every side but the one that laid it now knows there are mines about, there)
+			for t in range(G.team_count()):
+				if t != m["team"]:
+					mine_known(t, m["p"])
+
+# where each side has learnt there are enemy mines: [team, place, when] - one going off, or one found
+static var mine_alerts = []
+
+static func mine_known(team: int, p: Vector3) -> void:
+	mine_alerts.append([team, p, G.sim_time])
+	if mine_alerts.size() > 40:
+		mine_alerts.pop_front()
+
+# does this side know of enemy mines within r of a point, learnt in the last four minutes?
+static func mines_known_near(team: int, p: Vector3, r: float) -> bool:
+	for a in mine_alerts:
+		if int(a[0]) == team and absf(G.sim_time - float(a[2])) < 240.0 and G.dist2d(a[1], p) < r:
+			return true
+	return false
 
 static func clear_all() -> void:
 	for m in mines:
 		if is_instance_valid(m["node"]):
 			m["node"].queue_free()
 	mines = []
+	mine_alerts = []
 	fires = []
 	for f in flares:
 		if is_instance_valid(f["node"]):

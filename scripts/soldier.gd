@@ -77,6 +77,9 @@ var parts: Array = []
 var targets: Array = []
 var rids: Array = []
 var gun_node: Node3D
+var gun_loc = Transform3D()      # where the gun sits in the frame of his chest, eased (compute_muzzle)
+var gun_loc_ok = false
+var gun_want_loc = Vector3.ZERO  # (where it's told to be, in that frame: --jittertest)
 var gun_body: RigidBody3D = null
 var gun_dir_p = Vector3.FORWARD
 var gun_dir = Vector3.FORWARD
@@ -131,6 +134,7 @@ var grenades = 1               # one frag each: grenades are for clearing a posi
 var smokes = 1
 var rockets = 5
 var clip_n = 0
+var clip_t = -9.0      # when the gun last went up against a wall or came down from it
 var peek_hold = 0.0        # peeking (or ducking) is kept up for a moment, no flickering in and out
 var peek_on = false
 var wedge_n = 0
@@ -1336,6 +1340,10 @@ func _arms_and_gun(spd: float, sprint: bool, uf: Vector3, ur: Vector3, aim: Vect
 	var g: Vector3
 	if hand_t != null:
 		g = Vector3(uf.x * 0.3, -0.85, uf.z * 0.3).normalized()
+	elif gun_blocked and ready_ and crouch > 0.5:
+		# crouched behind cover that's in the way of the muzzle: the rifle held low across the body, ready to come
+		# up (held upright like a man standing face to a wall, it stuck up above the cover he was hiding behind)
+		g = (aim * 0.55 - ur * 0.35 + Vector3(0, -0.35, 0)).normalized()
 	elif gun_blocked and ready_:
 		# hard up against a wall: muzzle up, the rifle upright in front of the right shoulder and tipped a
 		# little outward (it used to stand up through his own head)
@@ -1363,6 +1371,8 @@ func _arms_and_gun(spd: float, sprint: bool, uf: Vector3, ur: Vector3, aim: Vect
 	var lh: Vector3
 	if shoulder:
 		rh = rsh + uf * 0.03 - ur * 0.06 + g * 0.24 + Vector3(0, 0.03, 0)
+	elif gun_blocked and ready_ and not reloading and crouch > 0.5:
+		rh = rsh + uf * 0.16 - ur * 0.02 + Vector3(0, -0.22, 0)
 	elif gun_blocked and ready_ and not reloading:
 		rh = rsh + uf * 0.24 + ur * 0.08 + Vector3(0, -0.26, 0)
 	elif ready_ or reloading or gun_blocked:
@@ -3108,6 +3118,9 @@ func compute_muzzle() -> void:
 		# hold the gun where the pose wants the hands, carried by the real chest so it moves with the body
 		# but doesn't flap around with the loosely driven arm bodies
 		var pose_hand: Vector3 = P[5] - gun_dir * 0.3 if anchor_l else P[8]
+		# (only the chest's place, not its turn: carrying the grip through the chest's turn too moved the muzzle,
+		# which the shot checks against walls, and indoors men fired less - office battles 33-58% of men with an
+		# enemy in sight not firing, against 27% and under before - for no steadier a gun)
 		var steady: Vector3 = parts[1].global_position + (pose_hand - targets[1].origin)
 		var phys: Vector3 = hand_l() - gun_dir * 0.3 if anchor_l else hand_r()
 		grip = steady.lerp(phys, 0.15)
@@ -3127,13 +3140,28 @@ func compute_muzzle() -> void:
 	grip += u * 0.052
 	muzzle = grip + gun_dir * (W["len"] - 0.24)
 	var want_xf = Transform3D(Basis(u.cross(gun_dir), u, gun_dir), grip)
-	if state == "alive" and not is_player and not lod_frozen:
-		# AI hands wobble with the ragdoll; ease the gun toward where it should be so it doesn't shake
-		var cur: Transform3D = gun_node.global_transform
-		if cur.origin.distance_to(grip) < 0.6:
-			var q0 = cur.basis.get_rotation_quaternion()
-			var q1 = want_xf.basis.get_rotation_quaternion()
-			want_xf = Transform3D(Basis(q0.slerp(q1, 0.3)), cur.origin.lerp(grip, 0.35))
+	# (the man you control too, eased more lightly so the gun answers your aim: un-eased, the one gun right in
+	# front of the camera wobbled with his arm)
+	if state == "alive" and not lod_frozen:
+		# AI hands wobble with the ragdoll; ease the gun toward where it should be so it doesn't shake. The
+		# easing is done in the frame of his chest: done in the world, it fought his own movement, and a man
+		# walking had the gun trailing 13 cm behind his hands (and 20 cm off the hand holding it), jerking
+		# about as his pace changed with each step (--jittertest)
+		var ch: Transform3D = parts[1].global_transform
+		var loc_want: Transform3D = ch.affine_inverse() * want_xf
+		gun_want_loc = loc_want.origin
+		if gun_loc_ok and gun_loc.origin.distance_to(loc_want.origin) < 0.6:
+			var q0 = gun_loc.basis.get_rotation_quaternion()
+			var q1 = loc_want.basis.get_rotation_quaternion()
+			var ek = 0.7 if is_player else 0.35
+			gun_loc = Transform3D(Basis(q0.slerp(q1, ek)), gun_loc.origin.lerp(loc_want.origin, ek + 0.05))
+		else:
+			gun_loc = loc_want
+		gun_loc_ok = true
+		want_xf = ch * gun_loc
+		want_xf.basis = want_xf.basis.orthonormalized()
+	else:
+		gun_loc_ok = false
 	gun_node.global_transform = want_xf
 	var head = gun_node.get_node_or_null("p1")
 	if wid == "rpg" and head:
@@ -3148,13 +3176,17 @@ func check_gun_clip() -> void:
 	var a = _aim_vector(G.sim_time + seed_, 0.0)
 	var L: float = W["len"] + 0.12
 	var from: Vector3 = parts[5].global_position + Vector3(0, 0.05, 0)
-	# a little hysteresis so the gun doesn't flick up and down against a wall edge
+	# Hysteresis so the gun doesn't flick up and down against a wall edge: a change has to hold for three
+	# checks running, and once made it stands for at least 0.6 s. (With the three checks alone - 0.15 s - a man
+	# bobbing up to fire over a low wall and back down flipped his rifle up and back every few seconds: 17
+	# times a man-minute in --jittertest, which is the shaking gun people saw)
 	var hit = not G.ray(from, from + a * L, G.L_WORLD).is_empty()
-	if hit != gun_blocked:
+	if hit != gun_blocked and G.sim_time - clip_t > 0.6:
 		clip_n += 1
 		if clip_n >= 3:
 			gun_blocked = hit
 			clip_n = 0
+			clip_t = G.sim_time
 	else:
 		clip_n = 0
 

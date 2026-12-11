@@ -141,7 +141,9 @@ static func step(s) -> bool:
 			if d2 < fd and absf(m.pos.y - s.pos.y) < 3.0:
 				fd = d2
 				far = m
-		if far != null and s.task in [null, "", "hold", "advance", "post"] and not s.broken:
+		# (a man dry in a defensive spot goes too: with "defend" left out, one stood dry for a minute 9 m from a mate
+		# with rounds to spare, a wall between them so nothing could be thrown)
+		if far != null and s.task in [null, "", "hold", "advance", "post", "defend", "fight", "follow"] and not s.broken:
 			AI.release_cover(s)
 			s.task = "get_mag"
 			s.set_meta("mag_from", far)
@@ -375,7 +377,11 @@ static func _carry(s) -> bool:
 		G.fx.callout(mg, G.pick(["Got it, thanks!", "Loading!", "Back in business!"]))
 		_done(s)
 		return false
-	if s.move_target == null and s.route == null:
+	# (the gunner waits for him, as a mate waits for a man walking over for a magazine: in the test one carrier
+	# chased an advancing gunner for 40 s and caught up only at the end)
+	if d < 30.0 and not mg.is_player:
+		mg.set_meta("halt_t", G.sim_time + 2.5)
+	if s.move_target == null and s.route == null or (s.move_target is Vector3 and G.dist2d(s.move_target, mg.pos) > 3.0):
 		AI.go_to(s, mg.pos + G.flat(s.pos - mg.pos).normalized() * 0.9, 4.8)
 	return true
 

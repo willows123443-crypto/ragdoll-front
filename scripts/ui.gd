@@ -781,8 +781,9 @@ func _card_desc(id: String) -> String:
 	if id.begins_with("r:"):
 		var r = RECRUIT[id.substr(2)]
 		var gb: Array = GOOD_BAD.get(id.substr(2), [])
-		return "%s (%d pts): %s.%s Click where you want them dropped off." % [r["name"], recruit_cost(0, id.substr(2)), r.get("desc", ""),
-			(" Good at: %s. Weak against: %s." % [gb[0], gb[1]]) if gb.size() == 2 else ""]
+		return "%s (%d pts): %s.%s %s" % [r["name"], recruit_cost(0, id.substr(2)), r.get("desc", ""),
+			(" Good at: %s. Weak against: %s." % [gb[0], gb[1]]) if gb.size() == 2 else "",
+			"Click where you want them: they're trained at your HQ or the FOB nearest that spot, and march out of its door to it." if Prod.active() else "Click where you want them dropped off."]
 	if id.begins_with("sup:"):
 		var k2 = id.substr(4)
 		var d = SUP_DESC.get(k2, "")
@@ -918,6 +919,14 @@ func _recruit(k: String, dest = null) -> void:
 		message("Not enough supply points: %s costs %d, you have %d" % [r["name"], cost, Support.points[0]])
 		return
 	Support.points[0] -= cost
+	# (commander mode: trained at the HQ or the FOB nearest the spot, and out of its door)
+	if Prod.recruit(0, r["cls"], dest, r["name"], cost):
+		var st = Prod.train_site(0, dest)
+		message("%s training at the %s%s (-%d pts)" % [r["name"], Build.KINDS[st["kind"]]["name"] if st != null else "base", ", then on to the marked spot" if dest != null else "", cost])
+		if dest != null:
+			G.fx.order_marker(dest)
+		_dock_points()
+		return
 	var n = Reinforce.truck_cls(0, r["cls"], dest)
 	message("%s on the way by %s%s (-%d pts)" % [r["name"], "truck" if n == 1 else "%d trucks" % n, " to the marked spot" if dest != null else "", cost])
 	if dest != null:

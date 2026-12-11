@@ -80,6 +80,13 @@ static func step(dt: float) -> void:
 			_:
 				if timers[t] > thr:
 					timers[t] = -20.0
+					# (commander mode: out of a base's door, like bought men, not by lorry from the edge)
+					if G.mode == "commander" and Prod.active():
+						var cl = []
+						for k0 in range(mini(missing, 8)):
+							cl.append(["rifleman", "rifleman", "rifleman", "mg", "at", "rifleman", "medic", "rifleman"][k0])
+						if Prod.recruit(t, cl, null, "Replacements"):
+							continue
 					truck(t, mini(missing, 8))
 		if G.mode == "siege" and t == 0 and timers[t] < before - 1.0:
 			Obj.supply = maxf(0.0, Obj.supply - mini(missing, 8))
@@ -198,6 +205,12 @@ static func drive_in(t: int, kind: String, dest: Vector3, crew: bool = true, wai
 	if Vehicle.SPECS.get(kind, {}).get("static", false):
 		var fw = G.flat(G.world.capture - dest).normalized()
 		return G.main.spawn_vehicle(kind, t, G.main._free_spot(dest), atan2(fw.x, fw.z), crew)
+	# (commander mode: out of the depot or the HQ, not in from the edge of the map)
+	var vb = Prod.out_of_base(t, kind) if t < 2 else null
+	if vb != null:
+		if t == 0 and G.mode == "commander" and wait and not G.ai_runs(0):
+			vb.command(G.main._free_spot(dest))
+		return vb
 	var e = offmap(edge_near_hq(t))
 	# (not on top of one that's only just arrived and is still sitting there: further back up the road)
 	var outw = G.flat(e - G.world.capture).normalized()

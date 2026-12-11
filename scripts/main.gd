@@ -303,6 +303,14 @@ func _ready() -> void:
 			_win_test()
 		if a == "--guntest":
 			_gun_test()
+		if a == "--jittertest":
+			_jitter_test()
+		if a == "--sweeptest":
+			_sweep_test()
+		if a == "--baserecruit":
+			_base_recruit_test()
+		if a.begins_with("--gunshot="):
+			_gun_shot(a.substr(10))
 		if a.begins_with("--tankshot="):
 			_tank_shot(a.substr(11))
 		if a.begins_with("--roomshot="):
@@ -821,6 +829,8 @@ func start_game(o: Dictionary) -> void:
 	Faction.setup()
 	Fog.reset()
 	Tactics.reset()
+	# (and the ammunition counts: they ran on from battle to battle, so the test battles' lines added up)
+	AmmoShare.reset()
 	RadioPack.reset()
 	Salvage.reset()
 	if o.get("armies", true) and G.armor != "none":
@@ -3530,6 +3540,59 @@ func _vtrace() -> void:
 						tot[t] = tot.get(t, 0) + 1
 				print("VTRACE t%d %s T%d (%.0f,%.0f) flips=%d disp=%.1f %s" % [int(G.sim_time), v.kind, v.team, v.pos.x, v.pos.z, flips, disp, str(h)])
 	print("VTRACE episodes ", eps, " totals ", tot)
+	get_tree().quit()
+
+# --gunshot=DIR: the gun in a man's hands, close up from the side, every other tick: a rifleman firing at an
+# enemy 25 m off (fire_*), then a man walking (walk_*)
+func _gun_shot(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	G.settings["time"] = "day"
+	apply_time()
+	await _wait(0.3)
+	start_game({"map": "field", "mode": "sandbox", "size": 0, "limit": 999, "reinforce": false, "armor": "none", "teams": 2})
+	await _wait(0.5)
+	G.ui.visible = false
+	var p0 = G.main._free_spot(Vector3(float(_arg("x", "-70")), 0, float(_arg("z", "-30"))))
+	var s = spawn_soldier(0, p0.x, p0.z, _arg("wid", "rifle"))
+	var e = spawn_soldier(1, p0.x, p0.z + 25.0, "rifle")
+	e.hp = 99999.0
+	if _arg("harmless", "1") == "1":
+		# (the target can't shoot back, so the man isn't driven to ground and stays in the picture)
+		e.mag = 0
+		e.reserve = 0
+		e.grenades = 0
+		e.set_weapon("pistol")
+		e.mag = 0
+		e.reserve = 0
+	s.order = {"mode": "hold", "point": s.pos}
+	e.order = {"mode": "hold", "point": e.pos}
+	await _wait(float(_arg("after", "5")))
+	var step = int(_arg("step", "2"))
+	var cam_side = Vector3(cos(s.aim_yaw), 0, -sin(s.aim_yaw))
+	if G.blocked(s.pos + cam_side * 2.4 + Vector3(0, 1.3, 0), s.pos + Vector3(0, 1.2, 0)):
+		cam_side = -cam_side
+	for i in range(int(_arg("n", "24"))):
+		for k in range(step):
+			await get_tree().physics_frame
+		# (with --step=1 the camera stays put, so what moves between pictures is the man and his gun)
+		var side = cam_side if step == 1 else Vector3(cos(s.aim_yaw), 0, -sin(s.aim_yaw))
+		if step != 1 and G.blocked(s.pos + side * 2.4 + Vector3(0, 1.3, 0), s.pos + Vector3(0, 1.2, 0)):
+			side = -side
+		await _look(s.chest() + side * float(_arg("cd", "2.4")) + Vector3(0, 0.15, 0), s.chest())
+		await _snap(dir, "fire_%02d" % i)
+	e.queue_free()
+	G.soldiers.erase(e)
+	var goal = s.pos + Vector3(30, 0, 0)
+	s.order = {"mode": "move", "point": goal}
+	AI.go_to(s, goal, 1.6)
+	await _wait(1.5)
+	for i in range(int(_arg("n", "24"))):
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		if s.move_target == null:
+			AI.go_to(s, goal, 1.6)
+		await _look(s.pos + Vector3(0, 1.3, 2.4), s.pos + Vector3(0, 1.1, 0))
+		await _snap(dir, "walk_%02d" % i)
 	get_tree().quit()
 
 # --walkshot=DIR: one man walking, then running, then turning on the spot, seen from the side; and how far
@@ -9272,6 +9335,7 @@ func _tank_test() -> void:
 					ds.append(int(G.dist2d(m.pos, tk.pos)))
 			print("TANKTEST t%d %s T%d spd=%.1f wait=%s pace=%s waited=%.0f men_d=%s contact=%s" % [int(G.sim_time), tk.kind, tk.team, tk.speed, str(G.sim_time < float(tk.get_meta("inf_wait", 0.0))), str(G.sim_time < float(tk.get_meta("inf_pace", 0.0))), float(tk.get_meta("inf_waited", 0.0)), str(ds), str(G.sim_time - Squad.leader_of(q).seen_t < 8.0 if Squad.leader_of(q) != null else false)])
 	print("TANKTEST events ", Tactics.events.get("tank_inf", 0))
+	print("TANKTEST shells: AP %d, HE %d, rounds swapped %d" % [int(Tactics.events.get("ap_shot", 0)), int(Tactics.events.get("he_shot", 0)), int(Tactics.events.get("ammo_swap", 0))])
 	get_tree().quit()
 
 # --wintest [--seed=N]: the playtest's last battle on its own (the enemy killed as he comes, our men to take
@@ -10709,6 +10773,9 @@ func _probe(spots: String) -> void:
 # 40 s, how many magazines were thrown and belts carried up, and how much each of them has now
 func _ammo_test() -> void:
 	await _wait(0.5)
+	var sd = int(_arg("seed", str(randi() % 100000)))
+	seed(sd)
+	print("AMMOTEST seed %d" % sd)
 	start_game({"map": _arg("map", "field"), "mode": "sandbox", "size": 16, "limit": 9999, "reinforce": false, "armor": "none", "reinf_mode": "truck", "teams": 2})
 	# (once they've moved up from their base, where the supply crates would fill them up at once)
 	await _wait(float(_arg("after", "30")))
@@ -10733,7 +10800,9 @@ func _ammo_test() -> void:
 			s.reserve = int(s.W["mag"] * 0.2)
 			s.mag = int(s.W["mag"] * 0.3)
 			low.append(s)
-		elif not seen_sq.has(s.squad) and not s.W["rocket"] and not s.W["flame"]:
+		# (a man with mates to share with: a man alone - a guard following an officer - has nobody to throw him
+		# one, and with the crates and the dead emptied he stays dry, which is right but isn't this test)
+		elif not seen_sq.has(s.squad) and not s.W["rocket"] and not s.W["flame"] and s.squad["members"].filter(func(m): return is_instance_valid(m) and m.state == "alive").size() >= 3:
 			seen_sq[s.squad] = true
 			s.reserve = 0
 			s.mag = 2
@@ -10746,13 +10815,185 @@ func _ammo_test() -> void:
 				if m0 != d0 and is_instance_valid(m0) and G.dist2d(m0.pos, d0.pos) < 11.0:
 					m0.reserve = 0
 	print("AMMOTEST start: %d left dry, %d machine gunners low" % [dry.size(), low.size()])
-	for k in range(4):
+	var r0 = {}
+	for g1 in low:
+		r0[g1] = g1.reserve
+	for k in range(6):
 		await _wait(10.0)
 		print("AMMOTEST %d s: %s" % [(k + 1) * 10, str(dry.map(func(x): return "%s %s %d+%d task %s wid %s" % [x.sname, x.state, x.mag, x.reserve, str(x.task), x.wid]))])
-	print("AMMOTEST after 40 s: events %s | dry men now %s | gunners now %s" % [str(AmmoShare.events),
+		for g0 in low:
+			var b0 = g0.get_meta("bearer") if g0.has_meta("bearer") else null
+			print("AMMOTEST   gunner %s %s %d+%d, task %s, moving %s | bearer %s" % [g0.sname, g0.state, g0.mag, g0.reserve, str(g0.task), str(g0.move_target != null),
+				"none" if b0 == null or not is_instance_valid(b0) else "%s %s task %s, %.1f m off, moving %s, %.1f m up/down" % [b0.sname, b0.state, str(b0.task), G.dist2d(b0.pos, g0.pos), str(b0.move_target != null or b0.route != null), b0.pos.y - g0.pos.y]])
+	print("AMMOTEST after 60 s: events %s | dry men now %s | gunners now %s" % [str(AmmoShare.events),
 		str(dry.map(func(x): return "%s %d+%d%s" % [x.sname, x.mag, x.reserve, "" if x.state == "alive" else " (" + x.state + ")"])),
 		str(low.map(func(x): return "%s %d+%d%s" % [x.sname, x.mag, x.reserve, "" if x.state == "alive" else " (" + x.state + ")"]))])
-	print("AMMOTEST RESULT: %s" % ("PASS" if AmmoShare.events["mag"] > 0 and (low.is_empty() or AmmoShare.events["belt"] > 0) else "FAIL"))
+	# (what counts is that the dry men and the gunners got rounds - by whichever way - not which of the rules
+	# brought them: a mate's older "here, take a mag" sometimes got there first, and the test failed on men
+	# who had been filled up)
+	var men_ok = dry.all(func(x): return x.state != "alive" or x.reserve > 0 or x.mag >= int(x.W["mag"]) * 0.5)
+	for x in dry:
+		if x.state == "alive" and x.reserve <= 0 and x.mag < int(x.W["mag"]) * 0.5:
+			var nm = null
+			var nd = 1e9
+			for m0 in (x.squad["members"] if x.squad != null else []):
+				if m0 != x and is_instance_valid(m0) and m0.state == "alive" and m0.reserve >= int(m0.W["mag"]) * 2 and not m0.W["rocket"] and not m0.W["flame"]:
+					if G.dist2d(m0.pos, x.pos) < nd:
+						nd = G.dist2d(m0.pos, x.pos)
+						nm = m0
+			print("AMMOTEST   still dry: %s (%s, task %s, in a vehicle %s, squad of %d) - nearest mate with rounds to spare %s" % [x.sname, x.wid, str(x.task), str(x.vehicle != null),
+				x.squad["members"].size() if x.squad != null else 0, "none" if nm == null else "%s %.0f m off, task %s, %.1f m up/down, in a vehicle %s" % [nm.sname, nd, str(nm.task), nm.pos.y - x.pos.y, str(nm.vehicle != null)]])
+	var guns_ok = low.is_empty() or low.any(func(x): return x.state != "alive" or x.reserve > int(r0.get(x, 0)))
+	print("AMMOTEST RESULT: %s" % ("PASS" if men_ok and guns_ok else "FAIL (%s)" % ("a dry man still dry" if not men_ok else "no gunner got a belt")))
+	get_tree().quit()
+
+# --baserecruit [--map=M]: commander mode. A rifle squad bought and sent to a spot, a tank ordered from a depot
+# put up for the test; where each man and the tank first appear (from the door of the base, and from the map's
+# edge), whether the men make one squad, and whether they get to the spot. And the AI side's recruits likewise.
+func _base_recruit_test() -> void:
+	await _wait(0.5)
+	seed(int(_arg("seed", "5")))
+	start_game({"map": _arg("map", "field"), "mode": "commander", "size": 8, "limit": 999, "reinforce": true, "armor": "light", "teams": 2})
+	await _wait(3.0)
+	var hq = Build.hq(0)
+	if hq == null:
+		print("RECRUITTEST no HQ")
+		get_tree().quit()
+		return
+	var f = Build._front(hq)
+	var dspot = G.main._free_spot(hq["p"] + Vector3(f.z, 0, -f.x) * 30.0 - f * 4.0)
+	var dep = Build.place("depot", 0, dspot, f, true)
+	Support.points[0] = 200
+	Support.points[1] = 200
+	var dest = G.main._free_spot(hq["p"] + f * 45.0)
+	var before = {}
+	for s in G.soldiers:
+		before[s] = true
+	var vb = {}
+	for v in G.vehicles:
+		vb[v] = true
+	G.ui._recruit("inf", dest)
+	Prod.order(0, "tank")
+	var hd = Prod.door(hq)
+	var bb: Rect2 = G.world.bounds
+	var seen = {}
+	for k in range(90):
+		await _wait(1.0)
+		for s in G.soldiers:
+			if before.has(s) or seen.has(s) or s.state == "dead":
+				continue
+			seen[s] = true
+			var edge = minf(minf(s.pos.x - bb.position.x, bb.end.x - s.pos.x), minf(s.pos.z - bb.position.y, bb.end.y - s.pos.z))
+			var sd = Prod.door(Prod.train_site(s.team, null)) if Prod.train_site(s.team, null) != null else hd
+			print("RECRUITTEST t%d side %d: %s appeared %.1f m from the base door, %.0f m from the map edge%s" % [int(G.sim_time), s.team, s.cls,
+				G.dist2d(s.pos, sd[0]), edge, ", in a vehicle" if s.vehicle != null else ""])
+		for v in G.vehicles:
+			if vb.has(v) or seen.has(v):
+				continue
+			seen[v] = true
+			var edge2 = minf(minf(v.pos.x - bb.position.x, bb.end.x - v.pos.x), minf(v.pos.z - bb.position.y, bb.end.y - v.pos.z))
+			print("RECRUITTEST t%d side %d: a %s appeared %.1f m from the depot door, %.0f m from the map edge" % [int(G.sim_time), v.team, v.kind, G.dist2d(v.pos, Prod.door(dep)[0]) if dep != null else -1.0, edge2])
+	var ours = []
+	var sq = {}
+	var there = 0
+	for s in seen:
+		if s is Node and s.has_method("chest") and s.team == 0 and s.state != "dead":
+			ours.append(s)
+			sq[s.squad["id"] if s.squad != null else -1] = true
+			if G.dist2d(s.pos, dest) < 10.0:
+				there += 1
+	print("RECRUITTEST ours: %d men in %d squad(s), %d within 10 m of where they were sent | trained %d, vehicles rolled out %d | status '%s'" % [ours.size(), sq.size(), there, int(Prod.events.get("trained", 0)), int(Prod.events.get("rolled", 0)), Prod.status(0)])
+	get_tree().quit()
+
+# --sweeptest [--map=M] [--seed=N] [--secs=150]: an AI battle; every 2 s, how many men are out sweeping for mines,
+# how many enemy mines there are, and whether a mine has gone off or been found yet
+func _sweep_test() -> void:
+	await _wait(0.5)
+	G.settings["ai_side"] = true
+	seed(int(_arg("seed", "6")))
+	start_game({"map": _arg("map", "field"), "mode": _arg("mode", "capture"), "size": 18, "limit": 999, "reinforce": true, "armor": "light", "teams": 2,
+		"factions": (_arg("fac", "army,militia") + ",army,army").split(",")})
+	var man_secs = 0.0
+	var first = -1.0
+	for t in range(int(_arg("secs", "150")) / 2):
+		await _wait(2.0)
+		var n = 0
+		for s in G.soldiers:
+			if s.state == "alive" and s.task == "sweep":
+				n += 1
+		man_secs += 2.0 * n
+		if n > 0 and first < 0.0:
+			first = G.sim_time
+		if t % 15 == 14:
+			print("SWEEPTEST t%d: %d sweeping, mines %d, gone off or found %d" % [int(G.sim_time), n, Combat.mines.size(), Combat.mine_alerts.size() if "mine_alerts" in Combat else -1])
+	print("SWEEPTEST %s: %.0f man-seconds sweeping, the first at %s" % [_arg("map", "field"), man_secs, "never" if first < 0.0 else "%d s" % int(first)])
+	get_tree().quit()
+
+# --jittertest: how much the gun in a man's hands shakes. For the men of side 0 for 8 s of a battle, every tick:
+# how far the gun moves in the frame of his chest from one tick to the next beyond a steady glide (the second
+# difference), how far it sits off the hand that holds it, and how far it lags behind where it should be
+func _jitter_test() -> void:
+	await _wait(0.5)
+	seed(int(_arg("seed", "4")))
+	start_game({"map": _arg("map", "field"), "mode": "sandbox", "size": 10, "limit": 9999, "reinforce": false, "armor": "none", "reinf_mode": "instant", "teams": 2})
+	await _wait(float(_arg("after", "12")))
+	var hist = {}
+	var sums = {"stand": [0.0, 0.0, 0.0, 0], "move": [0.0, 0.0, 0.0, 0]}
+	for t in range(480):
+		await get_tree().physics_frame
+		for s in G.soldiers:
+			if s.team != 0 or s.state != "alive" or s.vehicle != null or s.gun_node == null or s.lod_frozen:
+				continue
+			var ch = s.parts[1].global_transform
+			var lp: Vector3 = ch.affine_inverse() * s.gun_node.global_position
+			var h = hist.get(s, [])
+			var hw = hist.get(str(s.id), [])
+			hw.append(s.gun_want_loc)
+			if hw.size() > 3:
+				hw.pop_front()
+			hist[str(s.id)] = hw
+			var pp = hist.get("p" + str(s.id), [])
+			pp.append(s.targets[1].affine_inverse() * (s.P[5] if s.anchor_l else s.P[8]))
+			if pp.size() > 3:
+				pp.pop_front()
+			hist["p" + str(s.id)] = pp
+			h.append(lp)
+			if h.size() > 3:
+				h.pop_front()
+			hist[s] = h
+			if h.size() == 3:
+				var j = (h[2] - 2.0 * h[1] + h[0]).length()
+				var k = "move" if Vector2(s.vel.x, s.vel.z).length() > 1.0 else "stand"
+				var dl = hist.get("d" + k, [])
+				dl.append(j)
+				hist["d" + k] = dl
+				sums[k][0] += j
+				sums[k][1] += s.grip.distance_to(s.gun_node.global_position)
+				sums[k][2] += (s.hand_r().distance_to(s.gun_node.global_position) if not s.anchor_l else s.hand_l().distance_to(s.gun_node.global_position))
+				sums[k][3] += 1
+				var gb = hist.get("gb" + str(s.id), null)
+				if gb != null and gb != s.gun_blocked:
+					hist["flips"] = int(hist.get("flips", 0)) + 1
+				hist["gb" + str(s.id)] = s.gun_blocked
+				if s.gun_blocked:
+					hist["blocked_n"] = int(hist.get("blocked_n", 0)) + 1
+				if hw.size() == 3:
+					sums[k].resize(6)
+					sums[k][4] = float(sums[k][4] if sums[k][4] != null else 0.0) + (hw[2] - 2.0 * hw[1] + hw[0]).length()
+				if pp.size() == 3:
+					sums[k].resize(6)
+					sums[k][5] = float(sums[k][5] if sums[k][5] != null else 0.0) + (pp[2] - 2.0 * pp[1] + pp[0]).length()
+	var tot = maxi(1, sums["stand"][3] + sums["move"][3])
+	print("JITTER the gun up against a wall: %.1f%% of the time, flipping up or down %.1f times a man-minute" % [100.0 * int(hist.get("blocked_n", 0)) / tot, float(hist.get("flips", 0)) / (tot / 3600.0)])
+	for k in sums:
+		var dl2: Array = hist.get("d" + k, [])
+		dl2.sort()
+		if dl2.size() > 10:
+			print("JITTER %s: shake a tick - median %.2f mm, 90th %.2f mm, 99th %.1f mm" % [k, 1000.0 * dl2[dl2.size() / 2], 1000.0 * dl2[int(dl2.size() * 0.9)], 1000.0 * dl2[int(dl2.size() * 0.99)]])
+		var n = maxi(1, sums[k][3])
+		if sums[k].size() >= 6:
+			print("JITTER %s: the target shakes %.1f mm a tick, the pose's hand %.1f mm" % [k, 1000.0 * float(sums[k][4]) / n, 1000.0 * float(sums[k][5]) / n])
+		print("JITTER %s: %d samples, shake in the chest's frame %.1f mm a tick, behind where it should be %.1f mm, off the hand %.1f mm" % [k, sums[k][3], 1000.0 * sums[k][0] / n, 1000.0 * sums[k][1] / n, 1000.0 * sums[k][2] / n])
 	get_tree().quit()
 
 # --guntest [--map=M] [--after=60] [--seed=N]: a battle; after a while every man of side 0 is out of rounds
@@ -10982,8 +11223,14 @@ func _play_test() -> void:
 	var n0 = G.soldiers.filter(func(o): return o.team == 0 and o.state != "dead").size()
 	G.ui._card_clicked("r:inf")
 	_pt_click(rally)
-	await _wait(10.0)
-	var n1 = G.soldiers.filter(func(o): return o.team == 0 and o.state != "dead").size()
+	# (they're trained at the HQ now and walk out of its door one by one, rather than arriving already aboard a
+	# lorry: up to 40 s)
+	var n1 = 0
+	for w0 in range(20):
+		await _wait(2.0)
+		n1 = G.soldiers.filter(func(o): return o.team == 0 and o.state != "dead").size()
+		if n1 >= n0 + 6:
+			break
 	_pt("commander: buy a rifle squad", n1 >= n0 + 6, "%d men -> %d" % [n0, n1])
 	# a vehicle: the first one on offer that needs nothing built first
 	var v0 = G.vehicles.size()
@@ -11001,11 +11248,15 @@ func _play_test() -> void:
 		_pt_click(rally + Vector3(8, 0, 0))
 		# (it comes from HQ, and without a radio a runner takes the request back first: in the build machine's
 		# battle he took more than a minute and a half)
+		# (the runner was what made this step fail now and then: the vehicle itself now comes out of the HQ or the
+		# depot. Up to 240 s, and what held it up is said if it still doesn't come)
 		var tw = 0.0
-		while kind_n.call(vk) <= k0 and tw < 150.0:
+		while kind_n.call(vk) <= k0 and tw < 240.0:
 			await _wait(2.0)
 			tw += 2.0
-	_pt("commander: buy a vehicle (%s)" % vk, vk != "" and kind_n.call(vk) > k0, "%d %s -> %d (%d vehicles in all, %d before)" % [k0, vk, kind_n.call(vk) if vk != "" else 0, G.vehicles.size(), v0])
+	var rn = Comms.runner[0] if Comms.runner.size() > 0 else null
+	_pt("commander: buy a vehicle (%s)" % vk, vk != "" and kind_n.call(vk) > k0, "%d %s -> %d (%d vehicles in all, %d before)%s" % [k0, vk, kind_n.call(vk) if vk != "" else 0, G.vehicles.size(), v0,
+		"" if kind_n.call(vk) > k0 else " | requests still waiting %d, runner %s" % [Comms.queue[0].size() if Comms.queue.size() > 0 else -1, "none" if rn == null or not is_instance_valid(rn) else "%s %s, %.0f m from HQ" % [rn.sname, rn.state, G.dist2d(rn.pos, Build.hq(0)["p"]) if Build.hq(0) != null else -1.0]]])
 	# order the newest squad to move up
 	var men = G.soldiers.filter(func(o): return o.team == 0 and o.state == "alive" and o.vehicle == null and not o.is_player)
 	G.pc.selection = men.slice(maxi(0, men.size() - 8))
@@ -11534,12 +11785,13 @@ func _matrix_test() -> void:
 			PhysicsServer3D.get_process_info(PhysicsServer3D.INFO_COLLISION_PAIRS), PhysicsServer3D.get_process_info(PhysicsServer3D.INFO_ISLAND_COUNT), Watch.summary(), " | OVER, winner %d" % G.win_team if G.over else ""])
 		# (how often the newer tactics came up in this battle: the counts run on through the run, so the
 		# totals are the last line's)
-		print("MATRIXEV %2d rearguard %d, road smoke %d, door grenades %d of %d stacks, magazines thrown %d, walked for %d, belts carried %d, grenades picked up %d, MG loaders %d, loader took the gun %d, crews back in %d of %d sent, check fire %d, went for a gun %d, took ours %d, took theirs %d" % [i,
+		print("MATRIXEV %2d rearguard %d, road smoke %d, door grenades %d of %d stacks, magazines thrown %d, walked for %d, belts carried %d, grenades picked up %d, MG loaders %d, loader took the gun %d, crews back in %d of %d sent, check fire %d, went for a gun %d, took ours %d, took theirs %d, mine sweeps %d, tank shells AP %d HE %d, rounds swapped %d" % [i,
 			int(Squad.events.get("rearguard", 0)), int(Tactics.events.get("road_smoke", 0)), int(Tactics.events.get("stack_nade", 0)), int(Tactics.events.get("stack", 0)),
 			int(AmmoShare.events.get("mag", 0)), int(AmmoShare.events.get("walk", 0)), int(AmmoShare.events.get("belt", 0)),
 			int(AmmoShare.events.get("nade_pick", 0)), int(AmmoShare.events.get("loader", 0)), int(AmmoShare.events.get("took_gun", 0)),
 			int(Tactics.events.get("recrew", 0)), int(Tactics.events.get("recrew_go", 0)), Support.check_fire,
-			int(AmmoShare.events.get("gun_go", 0)), int(AmmoShare.events.get("own_gun", 0)), int(AmmoShare.events.get("enemy_gun", 0))])
+			int(AmmoShare.events.get("gun_go", 0)), int(AmmoShare.events.get("own_gun", 0)), int(AmmoShare.events.get("enemy_gun", 0)), int(Tactics.events.get("sweep", 0)),
+			int(Tactics.events.get("ap_shot", 0)), int(Tactics.events.get("he_shot", 0)), int(Tactics.events.get("ammo_swap", 0))])
 		for kx in Watch.examples:
 			for ex in Watch.examples[kx].slice(0, 3):
 				print("     %s: %s" % [kx, str(ex).substr(0, 1800)])

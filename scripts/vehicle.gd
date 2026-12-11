@@ -180,6 +180,8 @@ var wheels: Array = []
 var turret_yaw = 0.0           # relative to the hull
 var gun_pitch = 0.0
 var fire_cd = 0.0
+var loaded = "ap"        # the round in a tank gun's breech: "ap" or "he"
+var ai_ammo = "ap"       # what the AI gunner wants for his present target
 var cannon_cd = 0.0
 var burst = 0
 var burst_cd = 0.5
@@ -1004,12 +1006,37 @@ func _weapons(dt: float) -> void:
 			G.fx.muzzle(muzzle(), false)
 			G.audio.shot(muzzle(), G.WEAPONS["atrifle"])
 	elif use_cannon:
+		# Armour-piercing for armour, high explosive for men, guns and houses. The loader puts in the next round
+		# for what they were last firing at; a round of the wrong kind in the breech when the target changes is
+		# taken out and the other put in, which costs 2.2 s.
+		var want_ammo = "he"
+		if kind == "tank":
+			if controller.is_player:
+				var ah = G.ray(muzzle(), muzzle() + _gun_dir() * 200.0, L_VEH | G.L_WORLD, [body.get_rid()])
+				want_ammo = "ap" if not ah.is_empty() and ah.collider.has_meta("vehicle") and not ah.collider.get_meta("vehicle").spec.get("static", false) else "he"
+			else:
+				want_ammo = ai_ammo
+		# (and for 6 s after a swap they fire what's in the breech rather than swap back: in the tank test, with
+		# targets coming and going, a third of all the reloading was swapping rounds)
+		if kind == "tank" and cannon_cd <= 0.0 and want_ammo != loaded and G.sim_time - float(get_meta("swap_t", -99.0)) > 6.0:
+			set_meta("swap_t", G.sim_time)
+			cannon_cd = 2.2
+			loaded = want_ammo
+			Tactics.events["ammo_swap"] = int(Tactics.events.get("ammo_swap", 0)) + 1
+			if controller.is_player:
+				G.ui.message("Loading %s" % ("armour-piercing" if want_ammo == "ap" else "high explosive"))
+			elif randf() < 0.5:
+				G.fx.callout(controller, G.pick(["Load AP!", "Armour-piercing, up!", "AP! Tank!"]) if want_ammo == "ap" else G.pick(["Load HE!", "High explosive!", "HE, infantry!"]))
+			return
 		if cannon_cd <= 0.0:
 			cannon_cd = 5.5 if heavy else 4.5
+			var rnd = loaded if kind == "tank" else ""
+			if rnd != "":
+				Tactics.events[rnd + "_shot"] = int(Tactics.events.get(rnd + "_shot", 0)) + 1
 			if heavy:
-				Combat.launch_shell(self, controller, muzzle(), _gun_dir(), 2.0, 1050.0, 160.0)
+				Combat.launch_shell(self, controller, muzzle(), _gun_dir(), 2.0, 1050.0, 160.0, rnd)
 			else:
-				Combat.launch_shell(self, controller, muzzle(), _gun_dir())
+				Combat.launch_shell(self, controller, muzzle(), _gun_dir(), 1.5, 650.0, 140.0, rnd)
 			G.fx.muzzle(muzzle(), true)
 			# the whole hull rocks back on its springs with the shot
 			var lg = global_transform.basis.inverse() * _gun_dir()
@@ -1448,7 +1475,13 @@ func _ai_gun_target(g):
 					bd = d
 					best = [o.center(), true]
 		if best != null:
+			# (a gun or a nest is knocked out with high explosive; anything that moves on tracks or wheels, AP)
+			ai_ammo = "ap"
+			for o in G.vehicles:
+				if o.center() == best[0] and (o.spec.get("static", false) or o.kind in ["atgun", "nest", "aagun", "mortar", "artillery"]):
+					ai_ammo = "he"
 			return best
+	ai_ammo = "he"
 	if kind == "aagun" or kind == "bomber":
 		return VehExt.aa_target(self)
 	if kind == "atgun":

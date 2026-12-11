@@ -417,6 +417,8 @@ static func deliver(team: int, what: String) -> void:
 		G.main.spawn_vehicle("atgun", team, G.main._free_spot(r0 + fw * 12.0), atan2(fw.x, fw.z))
 		G.ui.radio(team, "Anti-tank gun set up at the rally point")
 		return
+	if Prod.roll_out_at_base(team, what):
+		return
 	var r: Vector3 = G.world.rally_point(team)
 	Reinforce.drive_in(team, what, r, true, false)
 	G.ui.radio(team, "%s inbound from the rear" % NAMES[what])
@@ -551,7 +553,8 @@ static func _ai_recruit(t: int) -> bool:
 	if points[t] < G.ui.recruit_cost(t, k):
 		return false
 	points[t] -= G.ui.recruit_cost(t, k)
-	Reinforce.truck_cls(t, R[k]["cls"])
+	if not Prod.recruit(t, R[k]["cls"], null, R[k]["name"], G.ui.recruit_cost(t, k)):
+		Reinforce.truck_cls(t, R[k]["cls"])
 	return true
 
 static func _ai_aa(t: int) -> bool:

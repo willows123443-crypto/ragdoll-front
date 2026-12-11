@@ -822,7 +822,9 @@ func _fill_gun() -> void:
 		gun_node.remove_child(c)
 		c.queue_free()
 	var i = 0
-	for p in G.gun_model(wid, team, id):
+	# (a gun taken off the enemy keeps their look)
+	var gt = get_meta("gun_team") if has_meta("gun_team") else null
+	for p in G.gun_model(wid, int(gt[1]) if gt != null and gt[0] == wid else team, id):
 		var mi = MeshInstance3D.new()
 		var bm = BoxMesh.new()
 		bm.size = Vector3(p[3], p[4], p[5])
@@ -2616,7 +2618,8 @@ func _bayonet_mesh() -> void:
 	# the muzzle end of the gun model: the furthest-forward part
 	var front = -1e9
 	var by = 0.0
-	for p in G.gun_model(wid, team, id):
+	var gt = get_meta("gun_team") if has_meta("gun_team") else null
+	for p in G.gun_model(wid, int(gt[1]) if gt != null and gt[0] == wid else team, id):
 		if p[2] + p[5] * 0.5 > front:
 			front = p[2] + p[5] * 0.5
 			by = p[1]
@@ -2781,6 +2784,9 @@ func start_reload() -> bool:
 	# (a machine gunner with his loader beside him: the belt goes in in a little over half the time)
 	if W["id"] == "lmg" and AmmoShare.loader_at_gun(self):
 		reload_t *= 0.55
+	# (and a gun off the enemy is a little slower to reload: it isn't the one he trained on)
+	if has_meta("gun_team") and get_meta("gun_team")[0] == wid:
+		reload_t *= 1.2
 	if not W["rocket"]:
 		G.audio.reload_snd(pos)
 	return true

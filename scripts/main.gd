@@ -301,6 +301,8 @@ func _ready() -> void:
 			_recrew_test()
 		if a == "--wintest":
 			_win_test()
+		if a == "--guntest":
+			_gun_test()
 		if a.begins_with("--tankshot="):
 			_tank_shot(a.substr(11))
 		if a.begins_with("--roomshot="):
@@ -10753,6 +10755,73 @@ func _ammo_test() -> void:
 	print("AMMOTEST RESULT: %s" % ("PASS" if AmmoShare.events["mag"] > 0 and (low.is_empty() or AmmoShare.events["belt"] > 0) else "FAIL"))
 	get_tree().quit()
 
+# --guntest [--map=M] [--after=60] [--seed=N]: a battle; after a while every man of side 0 is out of rounds
+# (half of them with the rifle empty and the pistol out), their own dead and crates emptied too, so the only
+# guns with rounds left are the enemy's. Who goes and takes one, and who is left dry?
+func _gun_test() -> void:
+	await _wait(0.5)
+	seed(int(_arg("seed", "3")))
+	start_game({"map": _arg("map", "field"), "mode": "sandbox", "size": 16, "limit": 9999, "reinforce": false, "armor": "none", "reinf_mode": "truck", "teams": 2})
+	await _wait(float(_arg("after", "60")))
+	var men = []
+	var i = 0
+	for s in G.soldiers:
+		if s.team != 0:
+			continue
+		if s.state == "dead":
+			s.reserve = 0
+			s.mag = 0
+			continue
+		if s.is_player or s.vehicle != null or s.W["rocket"] or s.W["flame"]:
+			continue
+		s.reserve = 0
+		s.mag = 0
+		if i % 2 == 0:
+			s.to_sidearm()
+		else:
+			s.mag = 1
+		i += 1
+		s.decide_t = 0.0
+		men.append(s)
+	for a0 in G.world.ammo_points.duplicate():
+		if a0["team"] == 0:
+			G.world.ammo_points.erase(a0)
+	var bodies = 0
+	for o in G.soldiers:
+		if o.state == "dead" and o.team != 0 and o.gun_body != null and is_instance_valid(o.gun_body) and o.reserve + o.mag > 0:
+			bodies += 1
+	AmmoShare.reset()
+	print("GUNTEST start at %d s: %d of ours out of rounds, %d enemy dead with a gun and rounds" % [int(G.sim_time), men.size(), bodies])
+	for k in range(6):
+		await _wait(10.0)
+		var armed = 0
+		var going = 0
+		var dead = 0
+		var dry_why = {}
+		for s in men:
+			if s.state != "alive":
+				dead += 1
+			elif s.has_meta("gun_team"):
+				armed += 1
+			elif s.task == "resupply":
+				going += 1
+			elif AmmoShare.gun_dry(s):
+				var nb = 1e9
+				for o in G.soldiers:
+					if o.state == "dead" and o.gun_body != null and is_instance_valid(o.gun_body) and o.reserve + o.mag > 0:
+						nb = minf(nb, G.dist2d(o.pos, s.pos))
+				var k2 = "task %s, nearest gun %s" % [str(s.task), "none" if nb > 1e8 else ("%d m" % int(nb) if nb < 40.0 else "over 40 m")]
+				dry_why[k2] = int(dry_why.get(k2, 0)) + 1
+		print("GUNTEST %d s: %d carrying an enemy gun, %d on the way to one, %d down, still dry %s | events %s" % [(k + 1) * 10, armed, going, dead, str(dry_why), str(AmmoShare.events)])
+	for s in men:
+		var gh = s.get_meta("gun_hunt") if s.has_meta("gun_hunt") else null
+		print("GUNTEST   %s: %s, %s %d+%d%s, task %s%s%s" % [BugBox.who(s), s.state, s.wid, s.mag, s.reserve, " (rifle slung, empty)" if s.primary != null else "",
+			str(s.task), "" if gh == null else ", went for a gun %d m off at %d s (%s)" % [int(gh[1]), int(gh[0]), "ours" if int(gh[2]) == 0 else "theirs"],
+			", carrying theirs" if s.has_meta("gun_team") else ""])
+	var took = int(AmmoShare.events.get("enemy_gun", 0))
+	print("GUNTEST RESULT: %s (%d enemy guns taken)" % ["PASS" if took > 0 or bodies == 0 else "FAIL", took])
+	get_tree().quit()
+
 func _map_test() -> void:
 	await _wait(0.5)
 	for m in ["river", "forest", "city", "pass", "beach", "random"]:
@@ -11465,11 +11534,12 @@ func _matrix_test() -> void:
 			PhysicsServer3D.get_process_info(PhysicsServer3D.INFO_COLLISION_PAIRS), PhysicsServer3D.get_process_info(PhysicsServer3D.INFO_ISLAND_COUNT), Watch.summary(), " | OVER, winner %d" % G.win_team if G.over else ""])
 		# (how often the newer tactics came up in this battle: the counts run on through the run, so the
 		# totals are the last line's)
-		print("MATRIXEV %2d rearguard %d, road smoke %d, door grenades %d of %d stacks, magazines thrown %d, walked for %d, belts carried %d, grenades picked up %d, MG loaders %d, loader took the gun %d, crews back in %d of %d sent, check fire %d" % [i,
+		print("MATRIXEV %2d rearguard %d, road smoke %d, door grenades %d of %d stacks, magazines thrown %d, walked for %d, belts carried %d, grenades picked up %d, MG loaders %d, loader took the gun %d, crews back in %d of %d sent, check fire %d, went for a gun %d, took ours %d, took theirs %d" % [i,
 			int(Squad.events.get("rearguard", 0)), int(Tactics.events.get("road_smoke", 0)), int(Tactics.events.get("stack_nade", 0)), int(Tactics.events.get("stack", 0)),
 			int(AmmoShare.events.get("mag", 0)), int(AmmoShare.events.get("walk", 0)), int(AmmoShare.events.get("belt", 0)),
 			int(AmmoShare.events.get("nade_pick", 0)), int(AmmoShare.events.get("loader", 0)), int(AmmoShare.events.get("took_gun", 0)),
-			int(Tactics.events.get("recrew", 0)), int(Tactics.events.get("recrew_go", 0)), Support.check_fire])
+			int(Tactics.events.get("recrew", 0)), int(Tactics.events.get("recrew_go", 0)), Support.check_fire,
+			int(AmmoShare.events.get("gun_go", 0)), int(AmmoShare.events.get("own_gun", 0)), int(AmmoShare.events.get("enemy_gun", 0))])
 		for kx in Watch.examples:
 			for ex in Watch.examples[kx].slice(0, 3):
 				print("     %s: %s" % [kx, str(ex).substr(0, 1800)])

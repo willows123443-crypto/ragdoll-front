@@ -80,7 +80,7 @@ static func step(s) -> bool:
 				AI.go_to(s, body.pos, 3.5)
 			return true
 	if s.squad == null or s.W["rocket"] or s.W["flame"] or G.sim_time < float(s.get_meta("ammo_ask_cd", 0.0)):
-		return false
+		return _gun_hunt(s)
 	# a machine gunner low on belts: someone brings them up
 	if s.W["id"] == "lmg" and s.ammo_frac() < 0.35:
 		var b = s.get_meta("bearer") if s.has_meta("bearer") else null
@@ -109,8 +109,9 @@ static func step(s) -> bool:
 			G.fx.callout(s, G.pick(["Belt! I need a belt over here!", "Ammo for the gun!", "I'm nearly out, bring me ammo!"]))
 			G.fx.callout(best, G.pick(["Bringing ammo up!", "Coming, hold on!", "Belts on the way!"]))
 		return false
-	# anyone else, dry: a mate close by throws him a magazine
-	if s.reserve <= 0 and s.mag < int(s.W["mag"]) * 0.5:
+	# anyone else, dry: a mate close by throws him a magazine (dry counts a man whose rifle is empty and who's
+	# fighting on with his pistol: the pistol had rounds, so he never asked)
+	if gun_dry(s) or (s.primary == null and s.reserve <= 0 and s.mag < int(s.W["mag"]) * 0.5):
 		s.set_meta("ammo_ask_cd", G.sim_time + 18.0)
 		var giver = null
 		var gd = 11.0
@@ -148,7 +149,73 @@ static func step(s) -> bool:
 			AI.go_to(s, far.pos, 4.8)
 			events["walk"] = int(events.get("walk", 0)) + 1
 			G.fx.callout(s, G.pick(["I'm dry, coming to you for a mag!", "Out of ammo, moving to you!", "Need a mag, I'm coming over!"]))
-	return false
+			return false
+	return _gun_hunt(s)
+
+# out of rounds for his own gun: an empty rifle slung and the pistol out, or nothing left but the last of a magazine
+static func gun_dry(s) -> bool:
+	if s.zombie:
+		return false
+	if s.primary != null and s.wid in ["pistol", "silenced"]:
+		return int(s.primary[1]) + int(s.primary[2]) <= 0
+	if s.W["rocket"] or s.W["flame"] or s.wid in ["pistol", "silenced"]:
+		return false
+	return s.reserve <= 0 and s.mag < int(s.W["mag"]) * 0.3
+
+# Dry, and no mate close by with rounds to spare: the nearest dead man's gun - his own side's or the enemy's -
+# within 40 m that can be got to without walking into the enemy. Before this a man whose rifle ran dry drew
+# his pistol and nothing ever sent him for another rifle; only a man still holding his empty rifle went for one,
+# and only from 22 m.
+static func _gun_hunt(s) -> bool:
+	if not gun_dry(s) or s.broken or s.is_player or G.sim_time < float(s.get_meta("gun_hunt_cd", 0.0)):
+		return false
+	if not (s.task in [null, "", "hold", "advance", "post", "defend", "fight", "hunt", "flank", "follow"]):
+		return false
+	s.set_meta("gun_hunt_cd", G.sim_time + 3.0)
+	# (a squad mate with a magazine to spare comes first: the toss and the walk over to him run before this, and
+	# a man walking for one has the task get_mag; a man of another squad close by never hands anything over,
+	# and in the first test two men stood dry 2 m and 11 m from a rifle because of one)
+	var threat = s.threat if s.has_seen and G.sim_time - s.seen_t < 30.0 else null
+	var best = null
+	var bs = 1e9
+	for o in G.soldiers:
+		if o.state != "dead" or o.zombie or o.gun_body == null or not is_instance_valid(o.gun_body) or o.reserve + o.mag <= 0:
+			continue
+		if o.W["rocket"] or o.W["flame"] or o.W.get("gl", false) or o.wid in ["pistol", "silenced", "pfaust"]:
+			continue
+		var d = G.dist2d(o.pos, s.pos)
+		if d > 40.0 or absf(o.pos.y - s.pos.y) > 1.6 or AI._rs_banned(s, o):
+			continue
+		var sc = d
+		var foe_close = false
+		for e in G.soldiers:
+			if e.team != s.team and e.state == "alive" and G.dist2d(e.pos, o.pos) < 10.0:
+				foe_close = true
+				break
+		if foe_close:
+			continue
+		# (one lying further towards the enemy than he is only if it's close and he isn't pinned: in the first
+		# test the three men who went for an enemy rifle 28-35 m out towards the enemy were all killed on the way)
+		if threat != null and G.dist2d(o.pos, threat) < G.dist2d(s.pos, threat) - 3.0:
+			if d > 20.0 or s.supp > 0.6:
+				continue
+			sc += 10.0
+		if sc < bs:
+			bs = sc
+			best = o
+	if best == null:
+		events["gun_none"] = int(events.get("gun_none", 0)) + 1
+		return false
+	AI.release_cover(s)
+	s.supply_target = best
+	s.task = "resupply"
+	s.set_meta("rs_t", G.sim_time)
+	AI.go_to(s, best.pos, 5.2)
+	events["gun_go"] = int(events.get("gun_go", 0)) + 1
+	s.set_meta("gun_hunt", [G.sim_time, G.dist2d(best.pos, s.pos), best.team])
+	G.fx.callout(s, G.pick(["I'm out! Going for his rifle!", "Dry! I'll take his gun!", "Out of rounds, grabbing a weapon!"]) if best.team == s.team \
+			else G.pick(["I'm out - taking one of theirs!", "Grabbing their rifle!", "Dry! I'll use theirs!"]))
+	return true
 
 # ---------------------------------------------------------------- the machine gun's loader
 # He keeps a step to the side of the gun and a little behind it, down as low as the gunner; what he sees, the
@@ -248,6 +315,8 @@ static func _nade_done(s) -> void:
 
 # a magazine (two if he has plenty) from one man's pouches to another's, tossed across
 static func _give(giver, s) -> void:
+	if s.primary != null and s.wid in ["pistol", "silenced"]:
+		s.from_sidearm()
 	var n = 2 if giver.reserve >= int(giver.W["mag"]) * 4 else 1
 	s.reserve = mini(s.reserve + int(s.W["mag"]) * n, int(s.W["mag"]) * int(s.W["mags"]))
 	giver.reserve = maxi(0, giver.reserve - int(giver.W["mag"]) * n)
@@ -257,9 +326,9 @@ static func _give(giver, s) -> void:
 # walking over to a mate for a magazine: handed over once he's close, given up after 25 s
 static func _fetch(s) -> bool:
 	var m = s.get_meta("mag_from") if s.has_meta("mag_from") else null
-	if m == null or not is_instance_valid(m) or m.state != "alive" or m.reserve < int(m.W["mag"]) * 2 or s.reserve > 0 \
+	if m == null or not is_instance_valid(m) or m.state != "alive" or m.reserve < int(m.W["mag"]) * 2 or (s.reserve > 0 and not gun_dry(s)) \
 			or G.sim_time - float(s.get_meta("mag_t", 0.0)) > 25.0 or s.broken:
-		var why = "mate gone" if m == null or not is_instance_valid(m) or m.state != "alive" else ("mate short" if m.reserve < int(m.W["mag"]) * 2 else ("got some" if s.reserve > 0 else ("too long, %.0f m off" % G.dist2d(s.pos, m.pos) if G.sim_time - float(s.get_meta("mag_t", 0.0)) > 25.0 else "broke")))
+		var why = "mate gone" if m == null or not is_instance_valid(m) or m.state != "alive" else ("mate short" if m.reserve < int(m.W["mag"]) * 2 else ("got some" if s.reserve > 0 and not gun_dry(s) else ("too long, %.0f m off" % G.dist2d(s.pos, m.pos) if G.sim_time - float(s.get_meta("mag_t", 0.0)) > 25.0 else "broke")))
 		events["fetch stop: " + why] = int(events.get("fetch stop: " + why, 0)) + 1
 		s.task = null
 		s.remove_meta("mag_from")

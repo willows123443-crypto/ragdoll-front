@@ -3284,6 +3284,11 @@ static func aim_and_fire(s) -> void:
 						s.burst = randi_range(1, 3) if randf() < 0.35 else 0
 					else:
 						s.burst = randi_range(W["burst"][0], W["burst"][1])
+					# (nothing in the magazine: no burst, a reload. A gun picked up with its magazine empty and the
+					# rounds in the dead man's pouches fired a shot it hadn't got, and read -1)
+					if s.mag <= 0:
+						s.burst = 0
+						s.start_reload()
 					# running low: short, aimed bursts and no shooting at shadows
 					var af = s.ammo_frac()
 					if af < 0.35:
@@ -3652,16 +3657,38 @@ static func scavenge(s, body) -> void:
 	# out of rounds for my own gun: pick up his instead (a rocket launcher first, if there's armour about)
 	var his_left = body.reserve + body.mag
 	var armour_near = G.vehicles.any(func(v): return v.team != s.team and not v.dead and (v.spec["tracked"] or v.kind in ["armoredcar", "halftrack", "technical"]) and G.dist2d(v.pos, s.pos) < 120.0)
-	var dry = s.reserve <= 0 and s.mag < s.W["mag"] * 0.3
+	var dry = AmmoShare.gun_dry(s) or (s.reserve <= 0 and s.mag < s.W["mag"] * 0.3)
+	var on_pistol = s.primary != null and s.wid in ["pistol", "silenced"]
+	# (his own kind of gun, with the pistol out: the rifle comes back off his shoulder and takes the dead man's rounds)
+	if on_pistol and dry and body.wid == s.primary[0] and his_left > 0:
+		s.from_sidearm()
+		s.reserve = mini(s.reserve + his_left, s.W["mag"] * s.W["mags"])
+		body.reserve = 0
+		body.mag = 0
+		if not s.is_player:
+			AmmoShare.events["own_gun" if body.team == s.team else "enemy_gun"] = int(AmmoShare.events.get("own_gun" if body.team == s.team else "enemy_gun", 0)) + 1
+			G.fx.callout(s, G.pick(["Got his rounds, back on the rifle!", "Loaded up!"]))
+		return
 	var want_rocket = body.W["rocket"] and not s.W["rocket"] and armour_near and s.cls in ["rifleman", "assault", "engineer", "officer"]
 	# (a pistol or a shotgun for a rifle, in a fight at rifle range)
 	var want_long = short_gun(s) and float(body.W["range"][1]) >= 60.0 and not body.W["rocket"] and not body.W["flame"] and not body.W.get("gl", false)
 	if body.wid != s.wid and his_left > 0 and body.gun_body != null and is_instance_valid(body.gun_body) and (dry or want_rocket or want_long) and not s.zombie:
 		var keep_r = body.reserve
 		var keep_m = body.mag
+		if on_pistol:
+			# the empty rifle is dropped: he's taking this one instead
+			s.primary = null
+			s._sling("")
+		# (a gun off the enemy looks like theirs, and is a little slower in his hands to reload)
+		if body.team != s.team:
+			s.set_meta("gun_team", [body.wid, body.team])
+		else:
+			s.remove_meta("gun_team")
 		s.set_weapon(body.wid)
 		s.reserve = mini(keep_r, s.W["mag"] * s.W["mags"])
 		s.mag = mini(keep_m, s.W["mag"])
+		if s.mag <= 0 and s.reserve > 0:
+			s.start_reload()
 		body.reserve = 0
 		body.mag = 0
 		body.gun_body.queue_free()
@@ -3669,7 +3696,8 @@ static func scavenge(s, body) -> void:
 		if s.is_player:
 			G.ui.message("Picked up %s's %s" % [body.sname, s.W["name"].to_lower()])
 		else:
-			G.fx.callout(s, G.pick(["Taking his rocket!", "Got a launcher!"]) if s.W["rocket"] else G.pick(["I'm out, taking his gun!", "Picked up his weapon!"]))
+			G.fx.callout(s, G.pick(["Taking his rocket!", "Got a launcher!"]) if s.W["rocket"] else (G.pick(["I'm out, taking his gun!", "Picked up his weapon!"]) if body.team == s.team else G.pick(["Got one of theirs!", "Their rifle'll do!", "Using their gun!"])))
+			AmmoShare.events["own_gun" if body.team == s.team else "enemy_gun"] = int(AmmoShare.events.get("own_gun" if body.team == s.team else "enemy_gun", 0)) + 1
 		return
 	# a fallen soldier's rounds only fit if it's the same kind of gun; otherwise take a couple of generic mags
 	var got = body.reserve if body.wid == s.wid else mini(body.reserve, s.W["mag"] * 2)

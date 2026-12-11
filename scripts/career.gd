@@ -208,16 +208,13 @@ static func fav_map() -> String:
 
 # ---------------------------------------------------------------- what's new
 # (shown once when the game has changed since you last opened it, and any time from the title screen)
-const VERSION = "2026.12.15"
+const VERSION = "2026.12.16"
 const NEWS = [
-	"Thunderstorms: lightning lights up the field and thunder rolls in after it - and under the thunder a shot isn't heard far off",
-	"Machine gunners get a loader who stays at the gun, spots for him and halves the time to change a belt - and takes over the gun if the gunner falls",
-	"A crew that bailed out of a stuck or burning vehicle goes back once it's quiet, patches it up and drives on",
-	"Men top up their grenades from the fallen and take two from a crate, so somebody has one for the door",
-	"A man who walks over to a mate for a magazine now gets there: the mate waits for him",
-	"The guns hold fire when our own men are near where a fire mission will land, and call it off if they stay there",
-	"Every explosion now says what it was in the test logs - drum, cook-off, mine, shell",
-	"Last update: road smoke, door grenades, fuel drums and a very-low graphics setting",
+	"Out of rounds and no mate close by? A man now takes a rifle off the dead - one of ours, or one of theirs - and fights on with it",
+	"That includes a man down to his pistol: before, once his rifle ran dry he never went for another one",
+	"A gun taken off the enemy keeps their look, and is a little slower to reload",
+	"A man doesn't run out towards the enemy for a gun: only one close by, and only when he isn't pinned down",
+	"Last update: thunderstorms, machine-gun loaders, crews going back to their vehicles and check fire on the guns",
 ]
 
 static func news_due() -> bool:

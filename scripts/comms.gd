@@ -28,6 +28,7 @@ static func reset() -> void:
 		wait_t.append(0.0)
 	tick_t = 0.0
 	delivered = 0
+	jam_n = 0
 
 static func ok(t: int) -> bool:
 	# (the first battle is about giving orders: losing the radio and waiting on runners isn't part of it)
@@ -43,6 +44,18 @@ static func ok(t: int) -> bool:
 		if st["team"] == t and st["kind"] == "radio" and Build.alive(st):
 			return true
 	return false
+
+# an enemy jamming truck within VehExt.JAM_R of this point: the side's radio is no use there (null if none)
+static func jammer_near(t: int, p: Vector3):
+	for v in G.vehicles:
+		if v.kind == "jammer" and v.team != t and v.team >= 0 and not v.dead and G.dist2d(v.pos, p) < VehExt.JAM_R:
+			return v
+	return null
+
+static func jammed(t: int, p: Vector3) -> bool:
+	return jammer_near(t, p) != null
+
+static var jam_n = 0        # call-ins refused for jamming (for the tests)
 
 static func hq_pos(t: int) -> Vector3:
 	var h = Build.hq(t)

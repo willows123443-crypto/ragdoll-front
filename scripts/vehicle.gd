@@ -138,6 +138,12 @@ const SPECS = {
 			{"o": Vector3(-0.6, 1.6, -0.5), "role": "pass", "pose": "hidden", "face": 0.0},
 			{"o": Vector3(0.6, 1.6, -2.0), "role": "pass", "pose": "hidden", "face": 0.0},
 			{"o": Vector3(-0.6, 1.6, -2.0), "role": "pass", "pose": "hidden", "face": 0.0}]},
+	# a closed van with a tall mast of aerials that fills the enemy's radio with noise (Comms.jammed)
+	"jammer": {"name": "Jamming truck", "len": 7.2, "wid": 2.5, "speed": 10.0, "rev": 4.0, "accel": 4.5, "turn": 1.0, "hp": 620.0,
+		"bullet": 0.3, "tracked": false, "standoff": 0.0,
+		"seats": [
+			{"o": Vector3(0.5, 1.6, 2.3), "role": "driver", "pose": "sit", "face": 0.0},
+			{"o": Vector3(0.0, 1.6, -1.0), "role": "pass", "pose": "hidden", "face": 0.0}]},
 	"radar": {"name": "Command truck", "len": 7.2, "wid": 2.5, "speed": 10.0, "rev": 4.0, "accel": 4.5, "turn": 1.0, "hp": 750.0,
 		"bullet": 0.3, "tracked": false, "standoff": 0.0,
 		"seats": [
@@ -625,6 +631,8 @@ func step(dt: float) -> void:
 			round_mesh.visible = false
 	if kind == "radar" and not dead:
 		VehExt.radar_tick(self, dt)
+	if kind == "jammer" and not dead:
+		VehExt.jammer_tick(self, dt)
 	# mortars and field guns restock from nearby ammo crates, FOBs and supply dumps
 	if (kind == "mortar" or kind == "artillery") and shells < 20:
 		supply_t += dt
@@ -1708,6 +1716,11 @@ func destroy(attacker) -> void:
 	if towing != null and is_instance_valid(towing):
 		towing.towed_by = null
 		towing = null
+	if kind == "jammer":
+		G.ui.radio(team, "Our jamming truck is gone: their radios are clear again")
+		for t in range(G.team_count()):
+			if t != team:
+				G.ui.radio(t, "Enemy jamming truck destroyed! The radio's clear - call-ins are back on")
 	if kind == "radar":
 		G.ui.radio(team, "Our command truck is destroyed! We're blind out here")
 		for t in range(G.team_count()):
@@ -1755,7 +1768,7 @@ var flip_ang = 0.0
 var flip_base = Transform3D()
 var flip_rise = 0.0
 
-const FLIPPABLE = ["jeep", "truck", "technical", "motorbike", "supplytruck", "ammotruck", "ambulance", "radar", "armoredcar", "halftrack", "bridger"]
+const FLIPPABLE = ["jeep", "truck", "technical", "motorbike", "supplytruck", "ammotruck", "ambulance", "radar", "jammer", "armoredcar", "halftrack", "bridger"]
 
 func can_flip() -> bool:
 	return not dead and kind in FLIPPABLE and towed_by == null and not has_meta("flipped")
@@ -2030,7 +2043,7 @@ func rank() -> int:
 		return 4
 	if kind in ["armoredcar", "apc"]:
 		return 3
-	if kind in ["truck", "supplytruck", "ammotruck", "ambulance", "radar", "bridger"]:
+	if kind in ["truck", "supplytruck", "ammotruck", "ambulance", "radar", "jammer", "bridger"]:
 		return 2
 	return 1
 
@@ -2236,7 +2249,7 @@ func _ai_drive(dt: float) -> Array:
 		if aboard:
 			pass_stall = pass_stall + dt if absf(speed) < 0.5 else maxf(0.0, pass_stall - dt * 2.0)
 			# (not while it's still out past the edge of the map coming in: they'd be dropped in the hills)
-			if (pass_stall > 12.0 or kind in ["radar", "ammotruck", "supplytruck", "ambulance", "bridger"]) and G.world.bounds.grow(-6.0).has_point(Vector2(pos.x, pos.z)):
+			if (pass_stall > 12.0 or kind in ["radar", "jammer", "ammotruck", "supplytruck", "ambulance", "bridger"]) and G.world.bounds.grow(-6.0).has_point(Vector2(pos.x, pos.z)):
 				unload_riders()
 	var d = driver()
 	var target = null
@@ -2303,6 +2316,12 @@ func _ai_drive(dt: float) -> Array:
 		if _parked(target, 6.0):
 			why = "w4"
 			zr = 1988
+			return [0.0, 0.0]
+	elif kind == "jammer":
+		target = VehExt.jammer_spot(self)
+		if _parked(target, 6.0):
+			why = "w4"
+			zr = 1989
 			return [0.0, 0.0]
 	elif fuel < 0.15 and VehExt.fuel_stop(self) != null and G.dist2d(VehExt.fuel_stop(self), pos) > 12.0:
 		target = VehExt.fuel_stop(self)
@@ -3581,7 +3600,7 @@ func _recrew_check() -> void:
 # ---------------------------------------------------------------- engine fires and bailing out
 var heavy_t = -99.0          # last time something big hit her
 var hit_from = Vector3.ZERO
-const SOFT_KINDS = ["supplytruck", "ammotruck", "truck", "ambulance", "radar", "jeep", "bridger"]
+const SOFT_KINDS = ["supplytruck", "ammotruck", "truck", "ambulance", "radar", "jammer", "jeep", "bridger"]
 
 # stuck (track off, wheels shot) or badly holed, and still being hit by something heavy: the crew don't
 # sit there waiting for the next one, they get out and run for cover away from whoever's firing
@@ -3594,7 +3613,7 @@ func _bail_check() -> void:
 	var wrecked = hp < spec["hp"] * 0.25
 	if not (stuck or wrecked):
 		return
-	if not (spec["tracked"] or kind in ["armoredcar", "halftrack", "jeep", "truck", "technical", "supplytruck", "ammotruck", "ambulance", "radar"]):
+	if not (spec["tracked"] or kind in ["armoredcar", "halftrack", "jeep", "truck", "technical", "supplytruck", "ammotruck", "ambulance", "radar", "jammer"]):
 		return
 	bailed = true
 	Tactics.events["bail"] += 1

@@ -430,7 +430,7 @@ var dock_cards_list: Array = []      # [id, button] in order, for the number key
 var dock_pts_shown = -1
 
 const SB_VEH = [["jeep", "Jeep"], ["truck", "Truck"], ["motorbike", "Motorbike"], ["halftrack", "Half-track"], ["armoredcar", "Armoured car"],
-	["tank", "Tank"], ["heavytank", "Heavy tank"], ["flametank", "Flame tank"], ["plough", "Mine plough tank"], ["technical", "Technical"], ["ambulance", "Ambulance"], ["radar", "Command truck"], ["bridger", "Bridge layer"], ["gunship", "Gunship"],
+	["tank", "Tank"], ["heavytank", "Heavy tank"], ["flametank", "Flame tank"], ["plough", "Mine plough tank"], ["technical", "Technical"], ["ambulance", "Ambulance"], ["radar", "Command truck"], ["jammer", "Jamming truck"], ["bridger", "Bridge layer"], ["gunship", "Gunship"],
 	["fighter", "Fighter"], ["bomber", "Dive bomber"], ["nest", "MG nest"], ["mortar", "Mortar"], ["artillery", "Field gun"], ["aagun", "AA gun"], ["atgun", "AT gun"], ["searchlight", "Searchlight"], ["dinghy", "Assault boat"]]
 const BUILD_LIST = [["fob", "FOB"], ["sandbags", "Sandbags"], ["wire", "Barbed wire"], ["traps", "Tank traps"], ["mgnest", "MG nest"],
 	["mortarpit", "Mortar pit"], ["aa", "AA gun"], ["cbgun", "Counter-battery gun"], ["tower", "Watchtower"], ["bunker", "Bunker"], ["hospital", "Field hospital"],
@@ -470,7 +470,7 @@ const RECRUIT = {
 		"desc": "A radio operator with two riflemen to guard him. Only a man with a radio can call artillery"},
 }
 # call-ins that happen as soon as you pay (no map click needed)
-const INSTANT = ["plough", "technical", "oldtank", "gunbus", "techaa", "recon", "atgun", "heavytank", "flametank", "paradrop", "heli", "jeep", "motorbike", "halftrack", "armoredcar", "tank", "gunship", "fighter", "bomber", "bridger", "radar", "ambulance", "supplytruck", "ammotruck"]
+const INSTANT = ["plough", "technical", "oldtank", "gunbus", "techaa", "recon", "atgun", "heavytank", "flametank", "paradrop", "heli", "jeep", "motorbike", "halftrack", "armoredcar", "tank", "gunship", "fighter", "bomber", "bridger", "radar", "jammer", "ambulance", "supplytruck", "ammotruck"]
 
 func _tabs() -> Array:
 	if G.mode == "commander":
@@ -534,7 +534,7 @@ func _cards(t: String) -> Array:
 				else:
 					out.append(["sup:" + k, Support.NAMES[k].split(" (")[0], "%d pts" % Support.COSTS[k] + ("" if k in INSTANT else " · click the map")])
 		"armour":
-			for k in ["jeep", "technical", "techaa", "motorbike", "halftrack", "gunbus", "armoredcar", "tank", "oldtank", "heavytank", "flametank", "plough", "atgun", "ambulance", "radar", "bridger"]:
+			for k in ["jeep", "technical", "techaa", "motorbike", "halftrack", "gunbus", "armoredcar", "tank", "oldtank", "heavytank", "flametank", "plough", "atgun", "ambulance", "radar", "jammer", "bridger"]:
 				if not Faction.support_ok(0, k) or not Rules.callin_ok(0, k):
 					continue
 				out.append(["sup:" + k, Support.NAMES[k], ("%d pts" % Support.COSTS[k]) if Support.unlocked(0, k) else Support.need_text(k)])
@@ -744,6 +744,7 @@ const SUP_DESC = {
 	"atgun": "Towed anti-tank gun, set up at the rally point",
 	"ambulance": "Picks up the wounded and takes them to a field hospital",
 	"radar": "Command truck: park it and it sets up as a command post. Men within 45 m steady faster under fire and shoot straighter, it spots enemies far around, call-ins work through its radio, and reinforcements come up to it",
+	"jammer": "Jamming truck: parks just behind your front and fills the enemy's radio with noise. They can't call down artillery, planes or drops within 90 m of it - or call anything from there - until they knock it out. Its tall mast and red lamp give it away",
 	"bridger": "Lays a bridge over a river or a blown bridge",
 	"artillery": "A barrage of shells on the spot you click (in commander battles it can't hurt an HQ: that has to be taken on the ground)",
 	"airstrike": "A plane bombs the spot you click",

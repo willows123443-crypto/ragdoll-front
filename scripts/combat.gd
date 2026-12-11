@@ -1108,6 +1108,25 @@ static func throw_grenade(s, target: Vector3, type: String, cook: float = 0.0) -
 			s.nade_cd = maxf(s.nade_cd, 4.0)
 			held_n += 1
 			return
+		# Cooking a frag: decided as the pin comes out, and the throw takes that much longer - he's seen holding it
+		# at his chest, counting, before he winds up. A veteran nearly always cooks it, about a second; an
+		# ordinary soldier half the time and not for so long; irregulars seldom. (It used to be decided at the
+		# moment of release, 60% for every man alike, and never seen.)
+		if type == "frag" and cook <= 0.0 and G.mode != "horde" and not s.zombie and AI.smart(s):
+			# (a veteran: the campaign's stripes, or three kills in this battle - outside the campaign nobody has stripes)
+			var vk = clampi(maxi(int(s.vet), 1 if int(s.kills) >= 3 else 0), 0, 3)
+			var chance = 0.25 if Faction.militia(s.team) else (0.5 + 0.15 * vk)
+			if vk >= 1:
+				chance = maxf(chance, 0.9)
+			if randf() < chance:
+				cook = randf_range(0.8, 1.2) if vk >= 1 else randf_range(0.4, 0.9)
+				# (never so long it could go off in the air: the flight it will take, and a little to land)
+				var T0 = clampf(0.6 + G.dist2d(target, s.pos) * 0.035, 0.7, 1.6)
+				cook = clampf(cook, 0.0, 2.6 - T0 - 0.45)
+				cook_n[0] += 1
+				if randf() < 0.3:
+					G.fx.callout(s, G.pick(["Cooking it!", "One... two...", "Frag out!"]))
+			cook_n[1] += 1
 		# (a throw cut short when he was knocked down leaves nothing behind)
 		s.set_meta("throw_pending", [target, type, cook])
 		if rlog:
@@ -1116,14 +1135,16 @@ static func throw_grenade(s, target: Vector3, type: String, cook: float = 0.0) -
 				st0.append(str(f.get("function", "?")))
 			s.set_meta("throw_stack", " < ".join(st0.slice(1, 6)))
 		G.audio.pin(s.pos + Vector3(0, 1.2, 0))
-		s.throw_t = THROW_T
-		s.set_meta("throw_T", THROW_T)
+		s.throw_t = THROW_T + cook
+		s.set_meta("throw_T", THROW_T + cook)
 		s.burst = 0
 		return
 	_throw_now(s, target, type, cook)
 
 # one of his own side (not himself) standing within r of p, or null
 static var held_n = 0          # grenades not thrown because a friend was too close to where they'd land
+static var cook_n = [0, 0]     # AI frags cooked, of all those started
+static var back_n = 0          # grenades thrown back
 static func friend_near(s, p: Vector3, r: float, walls_shield: bool = false):
 	for o in G.soldiers:
 		if o == s or o.team != s.team or o.state == "dead" or o.zombie:
@@ -1219,12 +1240,8 @@ static func _throw_now(s, target: Vector3, type: String, cook: float = 0.0) -> v
 	g.add_child(m)
 	g.set_meta("type", type)
 	var fuse = {"smoke": 1.6, "marker": 1.4, "satchel": 4.0, "sticky": 3.2, "molotov": 1.0}.get(type, 2.6)
-	# (a trained man cooks his grenade a second before he lets go, so it goes off as it lands instead of
-	# lying there long enough to be thrown back - never so long it could go off in the air short of them)
-	if type == "frag" and not s.is_player and cook <= 0.0 and G.mode != "horde" and not s.zombie and AI.smart(s) and randf() < 0.6:
-		cook = randf_range(0.5, 1.3)
-		if randf() < 0.25:
-			G.fx.callout(s, G.pick(["Cooking it!", "One... two...", "Frag out!"]))
+	# (a cooked grenade - Combat.throw_grenade decides that as the pin comes out - goes off as it lands instead
+	# of lying there long enough to be thrown back: never so long it could go off in the air short of them)
 	if type == "frag" and cook > 0.0 and not s.is_player:
 		cook = clampf(cook, 0.0, fuse - T - 0.45)
 	if type == "frag":
@@ -1427,7 +1444,9 @@ static func _grenade_reactions(g: RigidBody3D, fuse: float) -> void:
 			continue
 		if randf() < 0.25:
 			continue      # didn't notice it
-		var throw_back = g.get_meta("type") == "frag" and d < 3.4 and fuse > 1.4 + d * 0.15 and s.stun <= 0.0 and randf() < (0.5 if d < 2.0 else 0.3) and not g.has_meta("stuck_v")
+		# (never one of his own side's: in the test run an engineer threw his own medic's grenade back at the medic)
+		var own_side = owner_s != null and is_instance_valid(owner_s) and owner_s.team == s.team
+		var throw_back = g.get_meta("type") == "frag" and d < 3.4 and fuse > 1.4 + d * 0.15 and s.stun <= 0.0 and randf() < (0.5 if d < 2.0 else 0.3) and not g.has_meta("stuck_v") and not own_side
 		if throw_back:
 			# a lunge to it, snatched up off the ground
 			if d > 1.0:
@@ -1445,6 +1464,7 @@ static func _grenade_reactions(g: RigidBody3D, fuse: float) -> void:
 			g.set_meta("owner", s)
 			g.set_meta("seen", {})
 			s.throw_t = 0.55
+			back_n += 1
 			G.fx.callout(s, G.pick(["Throwing it back!", "Return to sender!", "Get it out of here!"]))
 			return
 		# right at his feet and still a moment left: a steady man boots it away from his mates, then gets down
@@ -1900,6 +1920,8 @@ static func clear_all() -> void:
 			m["node"].queue_free()
 	mines = []
 	mine_alerts = []
+	cook_n = [0, 0]
+	back_n = 0
 	fires = []
 	for f in flares:
 		if is_instance_valid(f["node"]):

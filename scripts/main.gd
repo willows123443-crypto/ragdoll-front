@@ -309,6 +309,10 @@ func _ready() -> void:
 			_sweep_test()
 		if a == "--baserecruit":
 			_base_recruit_test()
+		if a == "--radiojam":
+			_radio_jam_test()
+		if a.begins_with("--vehshot="):
+			_veh_shot(a.substr(10))
 		if a.begins_with("--gunshot="):
 			_gun_shot(a.substr(10))
 		if a.begins_with("--tankshot="):
@@ -3540,6 +3544,24 @@ func _vtrace() -> void:
 						tot[t] = tot.get(t, 0) + 1
 				print("VTRACE t%d %s T%d (%.0f,%.0f) flips=%d disp=%.1f %s" % [int(G.sim_time), v.kind, v.team, v.pos.x, v.pos.z, flips, disp, str(h)])
 	print("VTRACE episodes ", eps, " totals ", tot)
+	get_tree().quit()
+
+# --vehshot=DIR --kind=K: one vehicle on open ground, from the front quarter and from the side
+func _veh_shot(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	G.settings["time"] = "day"
+	apply_time()
+	await _wait(0.3)
+	start_game({"map": "field", "mode": "sandbox", "size": 0, "limit": 999, "reinforce": false, "armor": "none", "teams": 2})
+	G.ui.visible = false
+	await _wait(0.5)
+	var p = G.main._free_spot(Vector3(float(_arg("x", "30")), 0, float(_arg("z", "-60"))))
+	var v = spawn_vehicle(_arg("kind", "jammer"), int(_arg("team", "1")), p, 0.6, false)
+	await _wait(1.5)
+	await _look(v.pos + Vector3(7.0, 4.0, 9.0), v.pos + Vector3(0, 2.5, 0))
+	await _snap(dir, "quarter")
+	await _look(v.pos + Vector3(-11.0, 3.0, 2.0), v.pos + Vector3(0, 2.8, 0))
+	await _snap(dir, "side")
 	get_tree().quit()
 
 # --gunshot=DIR: the gun in a man's hands, close up from the side, every other tick: a rifleman firing at an
@@ -10847,6 +10869,37 @@ func _ammo_test() -> void:
 	print("AMMOTEST RESULT: %s" % ("PASS" if men_ok and guns_ok else "FAIL (%s)" % ("a dry man still dry" if not men_ok else "no gunner got a belt")))
 	get_tree().quit()
 
+# --radiojam: an enemy jamming truck put down on the field. Side 0 calls artillery near it and far from it, one of
+# its radiomen beside it calls a fire mission; then the truck is knocked out and the same is tried again.
+func _radio_jam_test() -> void:
+	await _wait(0.5)
+	seed(3)
+	start_game({"map": _arg("map", "field"), "mode": "sandbox", "size": 8, "limit": 999, "reinforce": false, "armor": "none", "teams": 2})
+	await _wait(2.0)
+	var jp = G.main._free_spot(G.world.capture + Vector3(10, 0, 10))
+	var jv = spawn_vehicle("jammer", 1, jp, 0.0, true)
+	Support.points[0] = 500
+	await _wait(1.0)
+	var near_p = G.main._free_spot(jp + Vector3(40, 0, 0))
+	var far_p = G.main._free_spot(jp + Vector3(0, 0, 140))
+	var r1 = Support.call_in(0, "artillery", near_p)
+	Support.arty_next[0] = 0.0
+	var r2 = Support.call_in(0, "artillery", far_p)
+	Support.arty_next[0] = 0.0
+	var m0 = Support.missions.size()
+	var rad = spawn_soldier(0, jp.x + 20.0, jp.z, "rifle")
+	Support.fire_mission(0, far_p, rad, 6, 10.0, 1.45)
+	var r3 = Support.missions.size() > m0
+	print("JAMTEST with the truck: artillery 40 m from it %s, 140 m from it %s, a radioman 20 m from it calling fire far off %s | refused %d" % [
+		"went" if r1 else "refused", "went" if r2 else "refused", "went" if r3 else "refused", Comms.jam_n])
+	jv.take_damage(99999.0, null, jv.pos)
+	await _wait(1.0)
+	Support.arty_next[0] = 0.0
+	var r4 = Support.call_in(0, "artillery", near_p)
+	print("JAMTEST truck knocked out (dead %s): artillery 40 m from where it was %s" % [str(jv.dead), "went" if r4 else "refused"])
+	print("JAMTEST RESULT: %s" % ("PASS" if (not r1) and r2 and (not r3) and r4 else "FAIL"))
+	get_tree().quit()
+
 # --baserecruit [--map=M]: commander mode. A rifle squad bought and sent to a spot, a tank ordered from a depot
 # put up for the test; where each man and the tank first appear (from the door of the base, and from the map's
 # edge), whether the men make one squad, and whether they get to the spot. And the AI side's recruits likewise.
@@ -10926,6 +10979,10 @@ func _sweep_test() -> void:
 			first = G.sim_time
 		if t % 15 == 14:
 			print("SWEEPTEST t%d: %d sweeping, mines %d, gone off or found %d" % [int(G.sim_time), n, Combat.mines.size(), Combat.mine_alerts.size() if "mine_alerts" in Combat else -1])
+			for jv in G.vehicles:
+				if jv.kind == "jammer":
+					print("SWEEPTEST   jamming truck of side %d: %s, %.0f m from its spot, speed %.1f, %.0f m from the front's middle | call-ins jammed so far %d" % [jv.team,
+						"dead" if jv.dead else "alive", G.dist2d(jv.pos, VehExt.jammer_spot(jv)) if not jv.dead else -1.0, jv.speed, G.dist2d(jv.pos, G.world.capture), Comms.jam_n])
 	print("SWEEPTEST %s: %.0f man-seconds sweeping, the first at %s" % [_arg("map", "field"), man_secs, "never" if first < 0.0 else "%d s" % int(first)])
 	get_tree().quit()
 
@@ -11785,13 +11842,14 @@ func _matrix_test() -> void:
 			PhysicsServer3D.get_process_info(PhysicsServer3D.INFO_COLLISION_PAIRS), PhysicsServer3D.get_process_info(PhysicsServer3D.INFO_ISLAND_COUNT), Watch.summary(), " | OVER, winner %d" % G.win_team if G.over else ""])
 		# (how often the newer tactics came up in this battle: the counts run on through the run, so the
 		# totals are the last line's)
-		print("MATRIXEV %2d rearguard %d, road smoke %d, door grenades %d of %d stacks, magazines thrown %d, walked for %d, belts carried %d, grenades picked up %d, MG loaders %d, loader took the gun %d, crews back in %d of %d sent, check fire %d, went for a gun %d, took ours %d, took theirs %d, mine sweeps %d, tank shells AP %d HE %d, rounds swapped %d" % [i,
+		print("MATRIXEV %2d rearguard %d, road smoke %d, door grenades %d of %d stacks, magazines thrown %d, walked for %d, belts carried %d, grenades picked up %d, MG loaders %d, loader took the gun %d, crews back in %d of %d sent, check fire %d, went for a gun %d, took ours %d, took theirs %d, mine sweeps %d, tank shells AP %d HE %d, rounds swapped %d, frags cooked %d of %d, thrown back %d, jamming trucks %d, call-ins jammed %d" % [i,
 			int(Squad.events.get("rearguard", 0)), int(Tactics.events.get("road_smoke", 0)), int(Tactics.events.get("stack_nade", 0)), int(Tactics.events.get("stack", 0)),
 			int(AmmoShare.events.get("mag", 0)), int(AmmoShare.events.get("walk", 0)), int(AmmoShare.events.get("belt", 0)),
 			int(AmmoShare.events.get("nade_pick", 0)), int(AmmoShare.events.get("loader", 0)), int(AmmoShare.events.get("took_gun", 0)),
 			int(Tactics.events.get("recrew", 0)), int(Tactics.events.get("recrew_go", 0)), Support.check_fire,
 			int(AmmoShare.events.get("gun_go", 0)), int(AmmoShare.events.get("own_gun", 0)), int(AmmoShare.events.get("enemy_gun", 0)), int(Tactics.events.get("sweep", 0)),
-			int(Tactics.events.get("ap_shot", 0)), int(Tactics.events.get("he_shot", 0)), int(Tactics.events.get("ammo_swap", 0))])
+			int(Tactics.events.get("ap_shot", 0)), int(Tactics.events.get("he_shot", 0)), int(Tactics.events.get("ammo_swap", 0)),
+			Combat.cook_n[0], Combat.cook_n[1], Combat.back_n, G.vehicles.filter(func(jv): return jv.kind == "jammer").size(), Comms.jam_n])
 		for kx in Watch.examples:
 			for ex in Watch.examples[kx].slice(0, 3):
 				print("     %s: %s" % [kx, str(ex).substr(0, 1800)])

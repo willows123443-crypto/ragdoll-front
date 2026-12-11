@@ -1020,6 +1020,48 @@ static func medevac(v, dt: float):
 	return home
 
 # the command truck parks well behind the line
+# ---------------------------------------------------------------- the jamming truck
+# It parks a little behind its own side's front, where the other side's shells and planes would be called down,
+# and while it's alive nothing can be called in within JAM_R of it (Comms.jammed). It shows itself: a tall mast
+# of aerials turning, and a red lamp blinking at the top. Once the other side sees it, they're told where it is.
+const JAM_R = 90.0
+
+static func jammer_spot(v) -> Vector3:
+	var p: Vector3 = Reinforce.forward_drop(v.team)
+	var b: Rect2 = G.world.bounds.grow(-25.0)
+	p.x = clampf(p.x, b.position.x, b.end.x)
+	p.z = clampf(p.z, b.position.y, b.end.y)
+	# (the same spot while the front hasn't moved much, as for the command truck: a new random free spot each time
+	# had trucks driving to and fro without ever parking)
+	if v.has_meta("jam_base") and G.dist2d(v.get_meta("jam_base"), p) < 15.0:
+		return v.get_meta("jam_p")
+	var q = G.main._free_spot(p)
+	v.set_meta("jam_base", p)
+	v.set_meta("jam_p", q)
+	return q
+
+static func jammer_tick(v, dt: float) -> void:
+	if v.rotor != null:
+		v.rotor.rotation.y += dt * 0.8
+	var lamp = v.get_meta("jam_lamp") if v.has_meta("jam_lamp") else null
+	if lamp != null and is_instance_valid(lamp):
+		lamp.visible = fmod(G.sim_time, 1.2) < 0.6
+	v.set_meta("jam_look", float(v.get_meta("jam_look", 0.0)) + dt)
+	if float(v.get_meta("jam_look")) < 1.0:
+		return
+	v.set_meta("jam_look", 0.0)
+	# spotted: the other side is told where it is, once
+	for t in range(G.team_count()):
+		if t == v.team or v.has_meta("jam_seen_%d" % t):
+			continue
+		for s in G.soldiers:
+			if s.team == t and s.state == "alive" and G.dist2d(s.pos, v.pos) < 140.0 and not G.blocked(s.head_pos(), v.center() + Vector3(0, 1.5, 0)):
+				v.set_meta("jam_seen_%d" % t, true)
+				G.ui.radio(t, "Enemy jamming truck spotted at %s! Nothing can be called in within %d m of it - knock it out" % [AI.grid_ref(v.pos), int(JAM_R)])
+				if randf() < 0.7:
+					G.fx.callout(s, G.pick(["Jammer! That truck with the mast!", "There's their jamming truck!", "Radio's full of noise - it's that truck!"]))
+				break
+
 static func radar_spot(v) -> Vector3:
 	# a little way out in front of HQ toward the fight, never back into the hills at the map's edge
 	var home: Vector3 = G.world.spawn[v.team]

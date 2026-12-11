@@ -119,7 +119,7 @@ static func rig(s, vest: Material, uni: Material, uni2: Material) -> void:
 
 # ---------------------------------------------------------------- vehicles and support
 const MIL_VEH = {"jeep": "technical", "halftrack": "gunbus", "armoredcar": "gunbus", "tank": "oldtank", "heavytank": "oldtank", "flametank": "oldtank",
-	"radar": "", "atgun": "", "bridger": "", "ambulance": "", "gunship": "", "fighter": "", "bomber": ""}
+	"radar": "", "jammer": "", "atgun": "", "bridger": "", "ambulance": "", "gunship": "", "fighter": "", "bomber": ""}
 
 static func vehicle_kind(t: int, kind: String) -> String:
 	if not militia(t):
@@ -129,7 +129,7 @@ static func vehicle_kind(t: int, kind: String) -> String:
 static func support_ok(t: int, what: String) -> bool:
 	if not militia(t):
 		return not (what in ["technical", "oldtank", "gunbus", "techaa"])
-	return not (what in ["airstrike", "paradrop", "heli", "gunship", "fighter", "bomber", "recon", "tank", "heavytank", "flametank", "armoredcar", "halftrack", "radar", "atgun", "bridger", "ambulance", "jeep", "plough"])
+	return not (what in ["airstrike", "paradrop", "heli", "gunship", "fighter", "bomber", "recon", "tank", "heavytank", "flametank", "armoredcar", "halftrack", "radar", "jammer", "atgun", "bridger", "ambulance", "jeep", "plough"])
 
 # ---------------------------------------------------------------- the militia's ground
 static func setup() -> void:

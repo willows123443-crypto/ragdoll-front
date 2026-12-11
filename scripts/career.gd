@@ -208,15 +208,13 @@ static func fav_map() -> String:
 
 # ---------------------------------------------------------------- what's new
 # (shown once when the game has changed since you last opened it, and any time from the title screen)
-const VERSION = "2026.12.17"
+const VERSION = "2026.12.18"
 const NEWS = [
-	"Commander: recruits are trained at your HQ, or the FOB nearest where you send them, and march out of its door - no more lorries from the edge of the map",
-	"Commander: vehicles drive out of the depot's door, and lorries and ambulances out of the depot or the HQ",
-	"Guns sit steady in the men's hands: a man on the move no longer has his rifle trailing behind him, and one crouched behind a wall holds it low instead of flicking it up and down",
-	"Tanks load armour-piercing for armour and high explosive for men and houses, and swap rounds when the target changes",
-	"Engineers only sweep for mines once your side knows there are some about - not at the start of every battle",
-	"A machine gunner waits for the man bringing his belts, and a man holding a position walks over to a mate for a magazine",
-	"Last update: dry men take guns off the dead, the enemy's included",
+	"Jamming trucks: a van with a tall mast of aerials and a red lamp. Within 90 m of an enemy one, nothing can be called in - knock it out first. You can buy one too",
+	"The AI fields a jamming truck in commander battles once you start calling in fire",
+	"Cooked grenades: you see the man hold it at his chest, counting, before he throws. Veterans nearly always cook theirs; a man with three kills counts as one",
+	"Fixed: a man would sometimes throw his own side's grenade back at the man who threw it",
+	"Last update: troops and vehicles come out of your buildings in commander mode, steadier guns, AP and HE tank rounds",
 ]
 
 static func news_due() -> bool:

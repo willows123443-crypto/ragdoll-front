@@ -8,18 +8,18 @@ const COSTS = {
 	"artillery": 14, "airstrike": 20, "paradrop": 16, "heli": 20,
 	"jeep": 9, "motorbike": 7, "halftrack": 16, "armoredcar": 24, "tank": 36, "heavytank": 55, "flametank": 40, "gunship": 40,
 	"fighter": 26, "bomber": 34, "bridger": 16, "radar": 20, "ambulance": 9, "atgun": 14, "recon": 10, "technical": 8, "plough": 30, "oldtank": 30, "gunbus": 18, "techaa": 11,
-	"supplytruck": 12, "ammotruck": 10,
+	"supplytruck": 12, "ammotruck": 10, "jammer": 16,
 }
 const NAMES = {
 	"artillery": "Artillery barrage", "airstrike": "Air strike", "paradrop": "Paratroopers", "heli": "Helicopter insertion",
 	"jeep": "Jeep", "motorbike": "Motorbike", "halftrack": "Half-track", "armoredcar": "Armoured car", "tank": "Tank", "gunship": "Gunship (70 s)",
 	"fighter": "Fighter (90 s)", "bomber": "Dive bomber (90 s)", "bridger": "Bridge layer", "radar": "Command truck", "ambulance": "Ambulance", "atgun": "Anti-tank gun", "heavytank": "Heavy tank", "flametank": "Flame tank", "recon": "Recon plane (30 s)", "technical": "Technical", "plough": "Mine plough tank", "oldtank": "Old tank", "gunbus": "Gun truck", "techaa": "Twin-gun technical",
-	"supplytruck": "Supply truck", "ammotruck": "Ammo truck",
+	"supplytruck": "Supply truck", "ammotruck": "Ammo truck", "jammer": "Jamming truck",
 }
 
 # in commander mode, what has to be built before you can call each one in
 const NEEDS = {"plough": "depot", "technical": "depot", "oldtank": "depot", "gunbus": "depot", "techaa": "depot", "heavytank": "depot", "flametank": "depot", "jeep": "depot", "motorbike": "depot", "halftrack": "depot", "armoredcar": "depot", "tank": "depot", "ambulance": "hospital",
-	"radar": "depot", "bridger": "depot", "atgun": "depot", "gunship": "radio", "fighter": "radio", "bomber": "radio", "airstrike": "radio",
+	"radar": "depot", "jammer": "depot", "bridger": "depot", "atgun": "depot", "gunship": "radio", "fighter": "radio", "bomber": "radio", "airstrike": "radio",
 	"paradrop": "radio", "heli": "radio", "recon": "radio"}
 const NEED_NAMES = {"depot": "a vehicle depot", "radio": "a radio mast", "hospital": "a field hospital"}
 
@@ -73,6 +73,8 @@ static func reset() -> void:
 	trickle = 0.0
 	missions = []
 	check_fire = 0
+	called_t = [-999.0, -999.0, -999.0, -999.0]
+	jam_said = -99.0
 	for p in planes:
 		if is_instance_valid(p["node"]):
 			p["node"].queue_free()
@@ -82,6 +84,7 @@ static func reset() -> void:
 # The guns don't hit first time: a ranging round lands off target, the observer sends a correction,
 # a second round lands closer, and then the battery fires for effect.
 static var missions: Array = []
+static var jam_said = -99.0
 
 # one battery a side: after a fire mission the guns aren't to be had again for a while, whoever asks
 # (the radio operators and the AI commander used to call them down independently, one after another)
@@ -92,6 +95,21 @@ static func arty_ready(team: int) -> bool:
 	return team < 0 or team >= arty_next.size() or G.sim_time >= arty_next[team]
 
 static func fire_mission(team: int, target: Vector3, caller, shells: int, spread: float, power: float) -> void:
+	# (jammed: the target, or the man on the radio, within reach of an enemy jamming truck - nothing gets through)
+	var jm = Comms.jammer_near(team, target)
+	if jm == null and caller != null and is_instance_valid(caller):
+		jm = Comms.jammer_near(team, caller.pos)
+	if jm != null and team >= 0:
+		Comms.jam_n += 1
+		# (and no trying again straight away: the operator keeps at it for a while before he tries the battery again)
+		if team < arty_next.size():
+			arty_next[team] = maxf(arty_next[team], G.sim_time + 15.0)
+		if caller != null and is_instance_valid(caller) and randf() < 0.5:
+			G.fx.callout(caller, G.pick(["Nothing but noise on the net!", "They're jamming us!", "Can't get through - all static!"]))
+		if team == 0 and G.sim_time - float(jam_said) > 20.0:
+			jam_said = G.sim_time
+			G.ui.radio(0, "Fire mission jammed: all static on the net%s" % (" - their jamming truck is at %s" % AI.grid_ref(jm.pos) if jm.has_meta("jam_seen_0") else ""))
+		return
 	if team >= 0 and team < arty_next.size():
 		arty_next[team] = G.sim_time + ARTY_GAP * randf_range(0.9, 1.3) * float(Commander.handicap(team)["arty"])
 	var a = randf() * TAU
@@ -101,6 +119,8 @@ static func fire_mission(team: int, target: Vector3, caller, shells: int, spread
 		spread *= 0.5
 		err *= 0.35
 		G.ui.radio(team, "Observer post has eyes on the target: corrections will be quick")
+	if team >= 0 and team < called_t.size():
+		called_t[team] = G.sim_time
 	missions.append({"team": team, "target": target, "caller": caller, "shells": shells, "spread": spread, "power": power,
 		"stage": 0, "t": 1.5, "err": err, "from": caller.pos if caller != null and is_instance_valid(caller) else G.world.spawn[team]})
 	G.ui.radio(team, "Fire mission, grid %s. Ranging round on the way" % AI.grid_ref(target))
@@ -256,6 +276,9 @@ static func _ai_spend(t: int) -> void:
 			air_seen[t] = G.sim_time
 		if G.sim_time - air_seen[t] < 240.0 and _ai_aa(t):
 			return
+		# a jamming truck, once the other side has been calling in fire (or the battle has gone on a while)
+		if _ai_jammer(t):
+			return
 		# a few fighting vehicles as the battle goes on, built at its depot (more the longer it lasts)
 		if _ai_vehicle(t):
 			return
@@ -365,6 +388,14 @@ static func call_in(team: int, what: String, target: Vector3, relay: bool = fals
 			return false
 		points[team] -= COSTS[what]
 		return Logistics.buy_truck(team)
+	# (an enemy jamming truck within reach of the target: shells, planes and drops can't be called down there)
+	if (what in Rules.FIRE or what in Rules.AIR or what in Rules.TROOPS) and Comms.jammed(team, target):
+		Comms.jam_n += 1
+		if team == 0:
+			var jv = Comms.jammer_near(team, target)
+			G.ui.message("Jammed! Nothing gets through within %d m of their jamming truck%s. Knock it out first" % [int(VehExt.JAM_R),
+				" (at %s)" % AI.grid_ref(jv.pos) if jv != null and jv.has_meta("jam_seen_0") else ", wherever it is"])
+		return false
 	# no radio: the request goes back to HQ with a runner, and is paid for when it gets there
 	if not relay and not (Prod.active() and Prod.is_vehicle(what)) and Comms.hold(team, what, target):
 		return true
@@ -507,6 +538,26 @@ static func _step_planes(dt: float) -> void:
 # what the AI commander buys: riflemen first, engineers if it has none, AT men against armour,
 # more when it's losing men; capped so it can't flood the map
 const AI_VEH = ["jeep", "halftrack", "armoredcar", "tank", "heavytank", "flametank", "technical", "motorbike"]      # (by kind: the militia's own are these underneath)
+
+static var called_t = [-999.0, -999.0, -999.0, -999.0]     # when each side last had fire come down
+
+static func _ai_jammer(t: int) -> bool:
+	if not Prod.active() or not unlocked(t, "jammer") or not Faction.support_ok(t, "jammer") or not Rules.callin_ok(t, "jammer"):
+		return false
+	if G.vehicles.any(func(v): return v.team == t and not v.dead and v.kind == "jammer"):
+		return false
+	for q in Prod.queues[t]:
+		if q["what"] == "jammer":
+			return false
+	var enemy_fire = false
+	for o in range(called_t.size()):
+		if o != t and G.sim_time - called_t[o] < 180.0:
+			enemy_fire = true
+	if not enemy_fire and G.game_time < 240.0:
+		return false
+	if points[t] < COSTS["jammer"] + 6 or randf() < 0.5:
+		return false
+	return call_in(t, "jammer", G.world.capture)
 
 static func _ai_vehicle(t: int) -> bool:
 	if G.armor == "none" and not Prod.active():

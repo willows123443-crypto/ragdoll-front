@@ -1421,6 +1421,12 @@ func _arms_and_gun(spd: float, sprint: bool, uf: Vector3, ur: Vector3, aim: Vect
 	elif throw_t > 0.0:
 		var TT: float = get_meta("throw_T", 0.55)
 		var k = 1.0 - throw_t / TT
+		# (a cooked grenade: the extra time is all spent at the chest, pin out, counting - the wind-up and the
+		# throw itself go at the usual pace)
+		if TT > Combat.THROW_T + 0.05:
+			var cookT = TT - Combat.THROW_T
+			k = maxf(0.0, ((TT - throw_t) - cookT) / Combat.THROW_T)
+			TT = Combat.THROW_T
 		if TT > 0.9:
 			# pin out at the chest, arm right back and up, over the top, and the follow-through
 			var rel = 1.0 - Combat.THROW_AT / TT

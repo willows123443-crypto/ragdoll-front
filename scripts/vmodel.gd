@@ -337,7 +337,7 @@ static func _extras(v) -> void:
 				cyl(v.turret, 0.17, 1.5, Vector3(0, 0.82, -1.95), CANVAS_A.darkened(0.1), "x", {"seg": 10})
 				for x in [-0.55, 0.55]:
 					box(v, v.turret, Vector3(0.04, 0.05, 0.36), Vector3(x, 0.84, -1.95), Color(0.3, 0.22, 0.14), {"b": 0.0})
-		"truck", "radar", "ambulance", "supplytruck", "ammotruck":
+		"truck", "radar", "jammer", "ambulance", "supplytruck", "ammotruck":
 			for x in [1.25, -1.25]:
 				cyl(hull, 0.018, 0.4, Vector3(x * 1.0, 2.28, 3.32), METAL, "x", {"seg": 4})
 				box(v, hull, Vector3(0.05, 0.28, 0.18), Vector3(x * 1.17, 2.28, 3.3), dark, {"b": 0.02})
@@ -437,7 +437,7 @@ static func _build_main(v) -> void:
 			v.turret.add_child(v.gun_pivot)
 			mg(v, v.gun_pivot, Vector3(0, 0, 0.1))
 			box(v, v.gun_pivot, Vector3(0.6, 0.4, 0.04), Vector3(0, 0.1, 0.45), dark, {"b": 0.02})
-		"truck", "ambulance", "radar", "supplytruck", "ammotruck":
+		"truck", "ambulance", "radar", "jammer", "supplytruck", "ammotruck":
 			col(v, Vector3(2.4, 0.5, 7.0), Vector3(0, 0.95, 0))
 			col(v, Vector3(2.3, 0.75, 1.8), Vector3(0, 1.55, 2.5))
 			col(v, Vector3(2.1, 0.8, 1.3), Vector3(0, 1.48, 3.95))     # the bonnet: nobody stands in it
@@ -496,6 +496,39 @@ static func _build_main(v) -> void:
 				box(v, top, Vector3(1.2, 0.36, 0.02), Vector3.ZERO, rc, {"b": 0.0})
 				box(v, top, Vector3(0.36, 1.2, 0.02), Vector3.ZERO, rc, {"b": 0.0})
 				box(v, hull, Vector3(2.0, 1.6, 0.05), Vector3(0, 2.2, -3.56), wc.darkened(0.1), {"b": 0.01})
+				for z in [2.4, -0.4, -2.6]:
+					for x in [1.1, -1.1]:
+						wheel(v, Vector3(x, 0.55, z), 0.55, 0.4, rim)
+				return
+			if v.kind == "jammer":
+				# a closed van with a lattice mast on the back: crossed aerials stacked up it, turning slowly, and a red
+				# lamp at the top that blinks (VehExt.jammer_tick) - meant to be picked out at a glance
+				var jc = base.darkened(0.12)
+				box(v, hull, Vector3(2.45, 1.9, 4.7), Vector3(0, 2.25, -1.2), jc, {"b": 0.06})
+				for k in range(2):
+					box(v, hull, Vector3(0.04, 0.3, 0.9), Vector3(1.24, 2.5, -2.2 + k * 1.6), Color(0.15, 0.17, 0.2), {"b": 0.0})
+				for x in [-0.22, 0.22]:
+					for z in [-0.22, 0.22]:
+						box(v, hull, Vector3(0.09, 3.2, 0.09), Vector3(x, 4.8, -2.4 + z), METAL, {"b": 0.0})
+				for k in range(5):
+					box(v, hull, Vector3(0.52, 0.07, 0.07), Vector3(0, 3.4 + k * 0.7, -2.4), METAL, {"b": 0.0, "rot": Vector3(0, 0, 0.6 if k % 2 == 0 else -0.6)})
+				v.rotor = Node3D.new()
+				v.rotor.position = Vector3(0, 6.3, -2.4)
+				hull.add_child(v.rotor)
+				for k in range(4):
+					var arm = box(v, v.rotor, Vector3(2.4, 0.09, 0.09), Vector3(0, -0.6 + k * 0.35, 0), Color(0.82, 0.82, 0.78), {"b": 0.0, "rot": Vector3(0, k * 0.785, 0)})
+					for e in [-1.0, 1.0]:
+						box(v, arm, Vector3(0.07, 0.5, 0.07), Vector3(e * 1.15, 0, 0), Color(0.82, 0.82, 0.78), {"b": 0.0})
+				var lamp = box(v, hull, Vector3(0.32, 0.32, 0.32), Vector3(0, 6.62, -2.4), Color(0.9, 0.1, 0.08), {"b": 0.0})
+				var lm = StandardMaterial3D.new()
+				lm.albedo_color = Color(1.0, 0.15, 0.1)
+				lm.emission_enabled = true
+				lm.emission = Color(1.0, 0.1, 0.05)
+				lm.emission_energy_multiplier = 3.0
+				lamp.material_override = lm
+				v.set_meta("jam_lamp", lamp)
+				antenna(v, hull, Vector3(0.9, 3.2, 0.4), 2.2)
+				insignia(v, hull, Vector3(-1.24, 2.4, -1.2), "x-", 0.35)
 				for z in [2.4, -0.4, -2.6]:
 					for x in [1.1, -1.1]:
 						wheel(v, Vector3(x, 0.55, z), 0.55, 0.4, rim)

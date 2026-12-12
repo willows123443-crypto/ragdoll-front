@@ -20,7 +20,7 @@ const STEPS = [
 	["Look around", "Pan the view with W A S D, zoom with the mouse wheel (it zooms toward the pointer), and turn it with Q and E. Do each once."],
 	["Attack", "An enemy section is holding the red ring. Right-click near them to send your squad in: your men open fire by themselves once they can see the enemy. The cards on the left tell you what each squad is doing."],
 	["Call fire support", "More of them, dug in behind sandbags. Don't walk into that. At the bottom of the screen open Fire support, pick Artillery barrage, and click on the red ring. Then send your men in to finish it."],
-	["Buy more men", "Supply points pay for everything. Open Recruit, pick Rifle squad, then click near your men: they come up by lorry from the edge of the map."],
+	["Buy more men", "Supply points pay for everything. Open Recruit, pick Rifle squad, then click near your men: they train at your HQ and march out to where you clicked."],
 	["That's all you need", "Their headquarters is at the far end of the field: destroy it and you've won. In a real battle the enemy has a commander of his own and won't wait for you. Press M for the menu whenever you like."]]
 
 static var starting = false
@@ -211,6 +211,7 @@ static func _next() -> void:
 	if step_i == STEPS.size() - 1:
 		_mark_done()
 	head.text = "FIRST BATTLE  ·  %d of %d  ·  %s" % [step_i + 1, STEPS.size(), STEPS[step_i][0].to_upper()]
+	SessionLog.tutorial_step(STEPS[step_i][0])
 	body.text = STEPS[step_i][1]
 	G.audio.order_tick(true)
 	match step_i:

@@ -689,6 +689,7 @@ func stop_attract() -> void:
 func start_game(o: Dictionary) -> void:
 	Watch.reset()
 	BugBox.note("battle", "a new battle: %s" % JSON.stringify(o))
+	SessionLog.battle_started(o)
 	apply_graphics()
 	shadow_ups = 0
 	shadow_low_t = 0.0
@@ -1343,6 +1344,9 @@ func _step_cap(dt: float) -> void:
 	# game's own per-man logic, spread thin, and the physics engine itself about an eighth.)
 
 func _process(dt: float) -> void:
+	if not SessionLog._started:
+		SessionLog.start()
+	SessionLog.frame(dt)
 	_shadow_auto(dt)
 	_step_cap(dt)
 	if G.started:
@@ -1358,6 +1362,7 @@ func _process(dt: float) -> void:
 			f.get_child(1).rotation.y = sin(Time.get_ticks_msec() * 0.003 + f.position.x) * 0.3
 
 func on_kill(_s, _attacker) -> void:
+	SessionLog.kill()
 	Obj.on_death(_s)
 	Scripted.on_death(_s)
 	if G.mode == "deathmatch" and not G.over:
@@ -1370,6 +1375,7 @@ func end_game(t: int) -> void:
 		return
 	G.win_team = t
 	Career.battle_ended(t, G.sim_time)
+	SessionLog.battle_over(t)
 	if OS.get_cmdline_user_args().has("--enddbg"):
 		print("ENDGAME team ", t, " at ", G.sim_time, " ", get_stack())
 	G.over = true
@@ -3435,6 +3441,10 @@ func _ui_shot(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	await _wait(3.0)
 	await _snap(dir, "title")
+	G.ui._show_playtest()
+	await _wait(0.5)
+	await _snap(dir, "playtest")
+	G.ui.playtest_panel.queue_free()
 	G.ui._open_setup()
 	await _wait(0.6)
 	await _snap(dir, "setup")
@@ -8703,10 +8713,13 @@ func _blind_test() -> void:
 	print("BLINDTEST not firing while: %s" % str(ki.slice(0, 10).map(func(k): return "%s %.1f" % [k, why_idle[k]])))
 	get_tree().quit()
 
-# --perfrun --map= --size= --secs= --mode= --armor=: a big AI battle, and where each tick's time goes
+# --perfrun --map= --size= --secs= --mode= --armor= [--no3d=1]: a big AI battle, and where each tick's time goes.
+# --no3d=1 draws nothing of the battle: for timing the game's own work in a browser that draws in software
 func _perf_run() -> void:
 	await _wait(0.5)
 	G.settings["ai_side"] = true
+	if _arg("no3d", "0") == "1":
+		get_viewport().disable_3d = true
 	seed(7)
 	Soldier.PERF = true
 	start_game({"map": _arg("map", "town"), "mode": _arg("mode", "commander"), "size": int(_arg("size", "40")), "limit": 999, "reinforce": true, "armor": _arg("armor", "light"), "reinf_mode": "truck", "teams": 2})

@@ -202,6 +202,7 @@ func _button(text: String, cb: Callable) -> Button:
 	var b = Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(func(): SessionLog.click(b.text))
 	b.pressed.connect(cb)
 	_juice(b)
 	return b
@@ -1129,6 +1130,7 @@ func damage_indicator(from: Vector3) -> void:
 
 func message(t: String) -> void:
 	BugBox.note("msg", t)
+	SessionLog.message(t)
 	# (in a narrow window the plate is drawn in to clear the squad cards on the left, which used to cut
 	# the start of every line off)
 	var vw: float = get_viewport().get_visible_rect().size.x
@@ -2384,6 +2386,7 @@ func night_assault() -> void:
 func _title_button(text: String, sub: String, cb: Callable, big: bool = false) -> void:
 	var b = Button.new()
 	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(func(): SessionLog.click(text))
 	b.pressed.connect(cb)
 	b.custom_minimum_size = Vector2(370, 56 if big else (42 if sub != "" else 34))
 	var accent = Color(0.96, 0.74, 0.27)
@@ -2523,6 +2526,11 @@ func _fill_title() -> void:
 	nb.custom_minimum_size = Vector2(119, 34)
 	h2.add_child(nb)
 	title_box.add_child(h2)
+	# (for playtests: what this player has done so far, to copy and send)
+	var pr = _button("Playtest report", func(): _show_playtest())
+	pr.custom_minimum_size = Vector2(370, 30)
+	pr.add_theme_font_size_override("font_size", 13)
+	title_box.add_child(pr)
 	# (back from a test battle to the map you were building)
 	if G.started and G.map_id == "custom" and not G.editor.tested.is_empty():
 		_title_button("Back to the map editor", "with \"%s\" as it was when you pressed Test play" % G.editor.tested_name, func():
@@ -2658,6 +2666,46 @@ func _show_news() -> void:
 	v.add_child(done)
 	news_panel.add_child(v)
 	root.add_child(news_panel)
+
+# the playtest report (SessionLog): what this player has done so far, with a button that copies it
+var playtest_panel: PanelContainer = null
+func _show_playtest() -> void:
+	if playtest_panel != null:
+		playtest_panel.queue_free()
+	SessionLog.save()
+	playtest_panel = _panel(Color(0.1, 0.12, 0.14, 0.98))
+	_place(playtest_panel, Control.PRESET_CENTER, -340, -260, 680, 520)
+	var v = VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	v.add_child(_label("Playtest report", 26, Color(0.97, 0.93, 0.82)))
+	var hint = _label("What you've done in the game so far: the battles, how smoothly they ran, the lesson, the buttons you pressed. Press Copy and paste it to whoever asked you to play. Nothing is sent anywhere by the game.", 13, Color(0.75, 0.77, 0.74))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size = Vector2(640, 0)
+	v.add_child(hint)
+	var te = TextEdit.new()
+	te.text = SessionLog.report()
+	te.editable = false
+	te.custom_minimum_size = Vector2(640, 330)
+	te.add_theme_font_size_override("font_size", 12)
+	v.add_child(te)
+	var h = HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	var cp = _button("Copy", func():
+		DisplayServer.clipboard_set(SessionLog.report())
+		message("Playtest report copied: paste it into a message"))
+	cp.custom_minimum_size = Vector2(120, 34)
+	h.add_child(cp)
+	var cl = _button("Start a new report", func():
+		SessionLog.clear()
+		te.text = SessionLog.report())
+	cl.custom_minimum_size = Vector2(170, 34)
+	h.add_child(cl)
+	var dn = _button("Close", func(): playtest_panel.visible = false)
+	dn.custom_minimum_size = Vector2(120, 34)
+	h.add_child(dn)
+	v.add_child(h)
+	playtest_panel.add_child(v)
+	root.add_child(playtest_panel)
 
 # an achievement earned: a plate slides in at the top right for a few seconds
 var ach_plate: PanelContainer = null

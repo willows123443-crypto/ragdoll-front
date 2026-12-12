@@ -44,12 +44,19 @@ func _load_pack() -> void:
 	var jl = f.get_32()
 	var index = JSON.parse_string(f.get_buffer(jl).get_string_from_utf8())
 	var base = 8 + jl
-	if magic.get_string_from_ascii() != "THS1" or not (index is Dictionary):
+	if not (magic.get_string_from_ascii() in ["THS1", "THS2"]) or not (index is Dictionary):
 		push_error("sounds/sounds.pak is not a sound pack")
 		return
 	for name in index:
 		var e: Array = index[name]
 		f.seek(base + int(e[0]))
+		# (the music, wind and the like are Ogg Vorbis in the pack: ten of its 13.8 MB, before)
+		if e.size() > 4 and int(e[4]) == 1:
+			var o = AudioStreamOggVorbis.load_from_buffer(f.get_buffer(int(e[1])))
+			if o != null:
+				o.loop = int(e[3]) == 1
+				pack[name] = o
+			continue
 		var w = AudioStreamWAV.new()
 		w.format = AudioStreamWAV.FORMAT_16_BITS
 		w.mix_rate = int(e[2])
@@ -61,7 +68,7 @@ func _load_pack() -> void:
 			w.loop_end = int(e[1]) / 2
 		pack[name] = w
 
-func snd(name: String) -> AudioStreamWAV:
+func snd(name: String) -> AudioStream:
 	if pack.has(name):
 		return pack[name]
 	# (a sound that isn't in the pack: a short nothing, so nothing falls over)
@@ -352,10 +359,10 @@ func _far_shot(delay: float, vol: float, pit: float) -> void:
 var s_radio: AudioStreamWAV = null
 var s_step_snow: AudioStreamWAV = null
 var s_step_mud: AudioStreamWAV = null
-var s_wind: AudioStreamWAV = null
-var s_achieve: AudioStreamWAV = null
-var s_thunder_near: AudioStreamWAV = null
-var s_thunder_far: AudioStreamWAV = null
+var s_wind: AudioStream = null
+var s_achieve: AudioStream = null
+var s_thunder_near: AudioStream = null
+var s_thunder_far: AudioStream = null
 var thunder_player: AudioStreamPlayer = null
 
 # thunder over everything (not placed in the world: it comes from the whole sky)
@@ -989,9 +996,9 @@ var s_step_floor: AudioStreamWAV = null
 var s_reload: AudioStreamWAV = null
 var s_pin: AudioStreamWAV = null
 var s_door: AudioStreamWAV = null
-var s_win: AudioStreamWAV = null
-var s_lose: AudioStreamWAV = null
-var s_horde: AudioStreamWAV = null
+var s_win: AudioStream = null
+var s_lose: AudioStream = null
+var s_horde: AudioStream = null
 var horde_player: AudioStreamPlayer = null
 var horde_k = 0.0
 var horde_t = 0.0

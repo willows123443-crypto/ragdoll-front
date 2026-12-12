@@ -723,6 +723,18 @@ def make_thunder():
 
 
 # ------------------------------------------------------------------ out
+OGG_ALSO = {"menu", "wind", "horde", "win", "lose", "thunder_near", "thunder_far", "achieve"}
+
+def _ogg(pcm, rate):
+    import subprocess, tempfile
+    with tempfile.TemporaryDirectory() as d:
+        raw = os.path.join(d, "in.raw")
+        out = os.path.join(d, "out.ogg")
+        open(raw, "wb").write(pcm)
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "s16le", "-ar", str(rate), "-ac", "1", "-i", raw,
+                        "-c:a", "libvorbis", "-q:a", "4", out], check=True)
+        return open(out, "rb").read()
+
 def main():
     make_guns()
     make_blasts()
@@ -734,17 +746,32 @@ def main():
     make_stings()
     make_ground_and_air()
     make_thunder()
+    # recorded-sounding effects made with ElevenLabs replace the synthesized ones where there is one
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import el_sounds
+    swapped = el_sounds.apply(OUT)
+    if swapped:
+        print("ElevenLabs: %d sounds" % len(swapped))
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     os.makedirs(os.path.join(root, "sounds"), exist_ok=True)
     index = {}
     blob = bytearray()
     for name, (x, rate, loop) in OUT.items():
         pcm = (np.clip(x, -1, 1) * 32000).astype("<i2").tobytes()
-        index[name] = [len(blob), len(pcm), rate, 1 if loop else 0]
-        blob += pcm
+        # The music, the wind, the horde and the win/lose tunes are stored as Ogg Vorbis: they were ten of
+        # the pack's 13.8 MB, and only a few of them ever play at once, so decoding them costs next to
+        # nothing. Everything short (every shot, blast and footstep) stays plain 16-bit: dozens of those
+        # play at once, and decoding each would cost the browser dearly.
+        if name.startswith("music_") or name in OGG_ALSO:
+            data = _ogg(pcm, rate)
+            index[name] = [len(blob), len(data), rate, 1 if loop else 0, 1]
+            blob += data
+        else:
+            index[name] = [len(blob), len(pcm), rate, 1 if loop else 0, 0]
+            blob += pcm
     js = json.dumps(index).encode()
     with open(os.path.join(root, "sounds", "sounds.pak"), "wb") as f:
-        f.write(b"THS1" + struct.pack("<I", len(js)) + js + bytes(blob))
+        f.write(b"THS2" + struct.pack("<I", len(js)) + js + bytes(blob))
     print("%d sounds, %.1f MB" % (len(index), (len(blob) + len(js) + 8) / 1e6))
     if "--wav" in sys.argv:
         d = sys.argv[sys.argv.index("--wav") + 1]

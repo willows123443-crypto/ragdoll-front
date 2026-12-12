@@ -207,6 +207,7 @@ static func _step_missions(dt: float) -> void:
 				if has_eyes:
 					G.fx.callout(c, G.pick(["On target! Fire for effect!", "Good hit, fire for effect!"]))
 				G.ui.radio(m["team"], "Fire for effect on %s!" % AI.grid_ref(tgt))
+				G.audio.speech.announce("arty", 1, 25.0)
 				for k in range(m["shells"]):
 					Combat.shell_at(tgt + m["err"], m["spread"], 3.0 + k * randf_range(0.4, 0.9), c if has_eyes else null, m["power"], m["team"])
 				missions.remove_at(i)
@@ -509,6 +510,7 @@ static func _air_strike(team: int, target: Vector3) -> void:
 	node.global_position = start
 	node.look_at(end_, Vector3.UP)
 	planes.append({"node": node, "from": start, "to": end_, "t": 0.0, "target": target, "dir": dir, "dropped": false, "team": team})
+	G.audio.speech.announce("air_in", 1, 25.0)
 
 static func _step_planes(dt: float) -> void:
 	for i in range(planes.size() - 1, -1, -1):

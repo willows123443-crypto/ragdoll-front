@@ -1689,6 +1689,8 @@ func destroy(attacker) -> void:
 	if dead:
 		return
 	Career.vehicle_destroyed(self, attacker)
+	if not G.attract:
+		G.audio.speech.on_vehicle(self)
 	dead = true
 	hp = 0.0
 	burning = false

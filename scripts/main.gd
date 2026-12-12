@@ -693,6 +693,7 @@ func start_game(o: Dictionary) -> void:
 	Watch.reset()
 	BugBox.note("battle", "a new battle: %s" % JSON.stringify(o))
 	SessionLog.battle_started(o)
+	G.audio.speech.reset()
 	apply_graphics()
 	shadow_ups = 0
 	shadow_low_t = 0.0
@@ -1369,6 +1370,7 @@ func _process(dt: float) -> void:
 
 func on_kill(_s, _attacker) -> void:
 	SessionLog.kill()
+	G.audio.speech.on_kill(_s, _attacker)
 	Obj.on_death(_s)
 	Scripted.on_death(_s)
 	if G.mode == "deathmatch" and not G.over:
@@ -1380,6 +1382,7 @@ func end_game(t: int) -> void:
 	if G.over or G.attract:
 		return
 	G.win_team = t
+	G.audio.speech.on_end(t)
 	Career.battle_ended(t, G.sim_time)
 	SessionLog.battle_over(t)
 	if G.user_args().has("--enddbg"):
@@ -7135,6 +7138,7 @@ func _monkey_test() -> void:
 		bad.append("%d engine errors" % (BugBox.err_n - ee_start - errs))
 	for k in fatal:
 		bad.append("%s %d" % [k, fatal[k]])
+	print("MONKEY speech: %s" % str(G.audio.speech.stats))
 	print("MONKEY RESULT: %s" % ("PASS" if bad.is_empty() else "FAIL: " + ", ".join(bad)))
 	get_tree().quit(0 if bad.is_empty() else 1)
 
@@ -8269,6 +8273,9 @@ func _aud_test() -> void:
 		print("AUDTEST voices built: sounds in the pack %d, grunts %d pains %d screams %d, reload %s pin %s door %s steps %s/%s stings %s/%s horde loop %s" % [G.audio.pack.size(), G.audio.s_grunts.size(), G.audio.s_pains.size(), G.audio.s_screams.size(),
 			G.audio.s_reload != null, G.audio.s_pin != null, G.audio.s_door != null, G.audio.s_step_road != null, G.audio.s_step_floor != null, G.audio.s_win != null, G.audio.s_lose != null, G.audio.s_horde != null])
 		for pr in [["rifle", G.audio.snd("gun_rifle")], ["blast", G.audio.snd("boom")], ["grunt", G.audio.s_grunts[0]], ["pain", G.audio.s_pains[0]], ["scream", G.audio.s_screams[1]], ["reload", G.audio.s_reload], ["pin", G.audio.s_pin], ["door", G.audio.s_door], ["step road", G.audio.s_step_road], ["step floor", G.audio.s_step_floor], ["win", G.audio.s_win], ["lose", G.audio.s_lose], ["horde", G.audio.s_horde], ["rifle", G.audio.s_guns["rifle"]]]:
+			if not (pr[1] is AudioStreamWAV):
+				print("AUDTEST   %-10s (Ogg Vorbis, %.1f s)" % [pr[0], pr[1].get_length()])
+				continue
 			var d: PackedByteArray = pr[1].data
 			var pkv = 0.0
 			var acc2 = 0.0
@@ -8310,8 +8317,10 @@ func _aud_test() -> void:
 		if l > -30.0:
 			loud += 1
 	if not G.audio.mixes.is_empty():
-		print("AUDTEST browser mixes: playing %s (calm, tense, hot), current %d at %.1f dB, switches %d, intensity %.2f" % [str(G.audio.mixes.map(func(m): return m.playing)), G.audio.mix_cur, G.audio.mixes[maxi(G.audio.mix_cur, 0)].volume_db, G.audio.mix_switches, G.audio.intensity])
-	print("AUDTEST music layers playing %s at %s dB, loop restarts %d, title tune playing %s" % [str(G.audio.music.map(func(m): return m.playing)), str(G.audio.music.map(func(m): return snappedf(m.volume_db, 0.1))), G.audio.loop_restarts, G.audio.menu_player != null and G.audio.menu_player.playing])
+		print("AUDTEST battle music: playing %s (calm, tense, hot) at %s dB, current %d, switches %d, intensity %.2f" % [str(G.audio.mixes.map(func(m): return m.playing)), str(G.audio.mixes.map(func(m): return snappedf(m.volume_db, 0.1))), G.audio.mix_cur, G.audio.mix_switches, G.audio.intensity])
+	print("AUDTEST loop restarts %d, title tune playing %s" % [G.audio.loop_restarts, G.audio.menu_player != null and G.audio.menu_player.playing])
+	print("AUDTEST speech: %s | lines not in the pack: %s" % [str(G.audio.speech.stats), str(G.audio.speech.missed)])
+	print("AUDTEST helmets knocked off %d, rounds glanced off one %d" % [Soldier.helmets_off, Combat.glanced])
 	print("AUDTEST loops started part-way through and put back to the top at their end: %d" % G.audio.loop_wraps)
 	print("AUDTEST driver %s, playback type %s, frames %d: master peak %.1f dB, mean level %.4f (%.1f dB), frames above -30 dB %d%%, world bus peak %.1f dB, music setting %.2f, volume %.2f" % [
 		AudioServer.get_driver_name(), str(ProjectSettings.get_setting("audio/general/default_playback_type", "?")), n, pk, acc / maxf(n, 1), linear_to_db(maxf(acc / maxf(n, 1), 0.00001)), int(100.0 * loud / maxf(n, 1)), wpk, G.settings["music"], G.settings["volume"]])
@@ -8765,7 +8774,8 @@ func _perf_run() -> void:
 		get_viewport().disable_3d = true
 	seed(7)
 	Soldier.PERF = true
-	start_game({"map": _arg("map", "town"), "mode": _arg("mode", "commander"), "size": int(_arg("size", "40")), "limit": 999, "reinforce": true, "armor": _arg("armor", "light"), "reinf_mode": "truck", "teams": 2})
+	start_game({"map": _arg("map", "town"), "mode": _arg("mode", "commander"), "size": int(_arg("size", "40")), "limit": 999, "reinforce": true, "armor": _arg("armor", "light"), "reinf_mode": "truck", "teams": 2,
+		"factions": (_arg("fac", "army,army") + ",army,army").split(",")})
 	G.pc.free_pos = Vector3(0, 60, 0)
 	await _wait(float(_arg("warm", "40")))
 	var rounds = int(_arg("rounds", "3"))
@@ -8953,6 +8963,11 @@ func _perf_run() -> void:
 		for kk in keys.slice(0, 14):
 			line += "%s %.2f  " % [kk, AI.pf[kk] / 1000.0 / n]
 		print("PERF %d think: %s" % [k, line])
+		print("PERF %d speech: %s | helmets knocked off %d, rounds glanced off one %d" % [k, str(G.audio.speech.stats), Soldier.helmets_off, Combat.glanced])
+		print("PERF %d speech missed: %s" % [k, str(G.audio.speech.missed)])
+		var ds: Array = G.audio.speech.dists.duplicate()
+		ds.sort()
+		print("PERF %d speech distances: %s" % [k, str(ds.slice(0, 200, 5))])
 		var zc = 0
 		for zs in G.soldiers:
 			if zs.zombie and zs.state != "dead":

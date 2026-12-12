@@ -725,14 +725,14 @@ def make_thunder():
 # ------------------------------------------------------------------ out
 OGG_ALSO = {"menu", "wind", "horde", "win", "lose", "thunder_near", "thunder_far", "achieve"}
 
-def _ogg(pcm, rate):
+def _ogg(pcm, rate, ch=1, q="4"):
     import subprocess, tempfile
     with tempfile.TemporaryDirectory() as d:
         raw = os.path.join(d, "in.raw")
         out = os.path.join(d, "out.ogg")
         open(raw, "wb").write(pcm)
-        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "s16le", "-ar", str(rate), "-ac", "1", "-i", raw,
-                        "-c:a", "libvorbis", "-q:a", "4", out], check=True)
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "s16le", "-ar", str(rate), "-ac", str(ch), "-i", raw,
+                        "-c:a", "libvorbis", "-q:a", q, out], check=True)
         return open(out, "rb").read()
 
 def main():
@@ -749,7 +749,7 @@ def main():
     # recorded-sounding effects made with ElevenLabs replace the synthesized ones where there is one
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import el_sounds
-    swapped = el_sounds.apply(OUT)
+    swapped = el_sounds.apply(OUT) + el_sounds.apply_music(OUT)
     if swapped:
         print("ElevenLabs: %d sounds" % len(swapped))
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -762,7 +762,12 @@ def main():
         # the pack's 13.8 MB, and only a few of them ever play at once, so decoding them costs next to
         # nothing. Everything short (every shot, blast and footstep) stays plain 16-bit: dozens of those
         # play at once, and decoding each would cost the browser dearly.
-        if name.startswith("music_") or name in OGG_ALSO:
+        if np.ndim(x) == 2:
+            # (the music made with ElevenLabs is in stereo: interleaved, and a little more squeezed)
+            data = _ogg((np.clip(x, -1, 1) * 32000).astype("<i2").tobytes(), rate, 2, "2")
+            index[name] = [len(blob), len(data), rate, 1 if loop else 0, 1]
+            blob += data
+        elif name.startswith("music_") or name in OGG_ALSO:
             data = _ogg(pcm, rate)
             index[name] = [len(blob), len(data), rate, 1 if loop else 0, 1]
             blob += data
@@ -778,7 +783,7 @@ def main():
         os.makedirs(d, exist_ok=True)
         for name, (x, rate, loop) in OUT.items():
             w = wave.open(os.path.join(d, name + ".wav"), "wb")
-            w.setnchannels(1)
+            w.setnchannels(2 if np.ndim(x) == 2 else 1)
             w.setsampwidth(2)
             w.setframerate(rate)
             w.writeframes((np.clip(x, -1, 1) * 32000).astype("<i2").tobytes())

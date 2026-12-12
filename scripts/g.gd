@@ -124,7 +124,7 @@ func soldiers_near(p: Vector3) -> Array:
 			if a != null:
 				out.append_array(a)
 	return out
-var settings = {"horde_best": {}, "horde_diff": 1, "horde_len": 0, "zed_vol": 1.0, "voice_vol": 1.0, "snd_ver": 2, "sens": 1.0, "invert_y": false, "volume": 0.6, "sfx": 1.0, "music": 0.4, "blood": true, "callouts": true, "shadows": true, "shadow_mode": "auto", "sandbox_ai_support": false, "grass": true, "time": "day", "weather": "clear", "difficulty": "normal", "ai_style": "random", "fps": false, "tut_done": false, "ui_ver": 2, "max_soldiers": 300, "max_bodies": 60, "lod_dist": 55.0, "voices": true, "finish_cam": true, "render_scale": 1.0, "ai_side": false, "keys": {}}
+var settings = {"horde_best": {}, "horde_diff": 1, "horde_len": 0, "zed_vol": 1.0, "voice_vol": 1.0, "snd_ver": 2, "sens": 1.0, "invert_y": false, "volume": 0.6, "sfx": 1.0, "music": 0.4, "blood": true, "callouts": true, "shadows": true, "shadow_mode": "auto", "sandbox_ai_support": false, "grass": true, "time": "day", "weather": "clear", "difficulty": "normal", "ai_style": "random", "fps": false, "tut_done": false, "ui_ver": 2, "max_soldiers": 300, "max_bodies": 60, "lod_dist": 55.0, "voices": true, "announcer": true, "radio_chatter": true, "finish_cam": true, "render_scale": 1.0, "ai_side": false, "keys": {}}
 
 # ---------------------------------------------------------------- teams: names, armband colours and uniforms
 const UNIFORMS = {

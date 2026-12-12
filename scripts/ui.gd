@@ -3779,7 +3779,7 @@ func _show_settings() -> void:
 	sens.custom_minimum_size = Vector2(220, 0)
 	sens.value_changed.connect(func(x): G.settings["sens"] = x)
 	_row(v, "Mouse sensitivity", sens)
-	for item in [["invert_y", "Invert mouse Y"], ["blood", "Blood and bullet holes"], ["callouts", "Show soldiers' shouts as text"], ["grass", "Grass (next battle)"], ["fps", "Show frame rate and soldier count"], ["finish_cam", "Slow-motion finish when a battle ends"]]:
+	for item in [["invert_y", "Invert mouse Y"], ["blood", "Blood and bullet holes"], ["callouts", "Show soldiers' shouts as text"], ["voices", "Soldiers say their shouts out loud"], ["announcer", "Announcer in sandbox battles"], ["radio_chatter", "Radio chatter when commanding from above"], ["grass", "Grass (next battle)"], ["fps", "Show frame rate and soldier count"], ["finish_cam", "Slow-motion finish when a battle ends"]]:
 		var key = item[0]
 		var cb = CheckBox.new()
 		cb.button_pressed = G.settings[key]
@@ -3925,6 +3925,10 @@ func _show_sounds() -> void:
 		["A giant's roar", func(): G.audio.roar(at.call())],
 		["Glass", func(): G.audio.glass(at.call())],
 		["A grenade", func(): G.audio.boom(at.call())],
+		["A shout", func(): G.audio.speech.sample("shout", at.call())],
+		["An officer on the radio", func(): G.audio.speech.sample("officer", at.call())],
+		["The announcer", func(): G.audio.speech.sample("announcer", at.call())],
+		["Chatter on the net", func(): G.audio.speech.sample("chatter", at.call())],
 	]
 	for it in list:
 		fl.add_child(_button("  %s  " % it[0], it[1]))
@@ -3947,7 +3951,7 @@ func _show_sounds() -> void:
 	v.add_child(zr)
 	var vr = HBoxContainer.new()
 	vr.add_theme_constant_override("separation", 8)
-	vr.add_child(_label("Men's cries", 14, Color(0.9, 0.91, 0.88)))
+	vr.add_child(_label("Men's voices", 14, Color(0.9, 0.91, 0.88)))
 	var sl2 = HSlider.new()
 	sl2.min_value = 0.0
 	sl2.max_value = 1.0
@@ -4249,6 +4253,8 @@ func radio(team: int, text: String) -> void:
 	radio_last[rk] = G.sim_time
 	if radio_last.size() > 200:
 		radio_last.clear()
+	if G.audio != null and G.audio.speech != null:
+		G.audio.speech.on_radio(team, text)
 	# you only hear your own side's radio (the enemy's orders would be cheating)
 	if team < 0 or (team > 0 and G.mode != "sandbox"):
 		return

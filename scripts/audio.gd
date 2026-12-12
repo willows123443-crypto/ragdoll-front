@@ -164,13 +164,14 @@ func _ready() -> void:
 	_build_music.call_deferred()
 	_build_menu_music.call_deferred()
 	_build_voices()
+	speech = preload("res://scripts/speech.gd").new()
+	add_child(speech)
 	set_volume(G.settings["volume"])
 
 # ---------------------------------------------------------------- battle music and the sound of the wider battle
-# Three looping layers built at startup: a low drone, war drums and a tense string ostinato.
-# They fade in as the fighting near the camera heats up.
+# Three pieces for how hot the fighting is, calm, tense and hot (made with ElevenLabs Music: see
+# tools/el_sounds.py), and one plays at a time; the fight heating up or cooling down brings in another.
 const MRATE = 11025
-var music: Array = []           # AudioStreamPlayer per layer
 var intensity = 0.0
 var heat = 0.0                  # recent fighting near the camera
 var battle = 0.0                # how much of the whole battle is in contact (0..1)
@@ -187,23 +188,13 @@ func notice(pos: Vector3, amount: float) -> void:
 		heat = minf(3.0, heat + amount * (1.0 - d / 90.0))
 
 func _build_music() -> void:
-	# Three layers of the same eight bars (96 to the minute): low strings and a horn holding the
-	# ground, kettledrums and a side drum, strings sawing short notes. On a desktop all three play and
-	# each is turned up and down; a browser plays one of three finished mixes (see _mix_tick).
-	if web:
-		for i in range(3):
-			var mp = AudioStreamPlayer.new()
-			mp.stream = snd("music_mix%d" % i)
-			add_child(mp)
-			mixes.append(mp)
-	for nm in ["music_drone", "music_drums", "music_strings"]:
-		var pl = AudioStreamPlayer.new()
-		pl.stream = snd(nm)
-		pl.volume_db = -80.0
-		add_child(pl)
-		if not web:
-			pl.play()        # (in a browser each layer is started when it's wanted, at the level it's wanted)
-		music.append(pl)
+	for i in range(3):
+		var mp = AudioStreamPlayer.new()
+		mp.stream = snd("music_mix%d" % i)
+		mp.volume_db = -80.0
+		add_child(mp)
+		mixes.append(mp)
+		mix_gain.append(0.0)
 	music_ready = true
 
 func _wav_rate(samples: PackedFloat32Array, rate: int) -> AudioStreamWAV:
@@ -296,14 +287,7 @@ func _process_all(dt: float) -> void:
 		battle = clampf(float(c) / maxf(8.0, n * 0.5), 0.0, 1.0)
 	var want = clampf(maxf(heat / 2.0, battle * 0.9), 0.0, 1.0) if on else 0.0
 	intensity = move_toward(intensity, want, dt * (0.35 if want > intensity else 0.08))
-	var mv = G.settings["music"]
-	var lv = [0.25 + intensity * 0.5, maxf(0.0, intensity - 0.25) * 1.3, maxf(0.0, intensity - 0.55) * 2.0]
-	for i in range(music.size()):
-		var a = clampf(lv[i], 0.0, 1.0) * mv * (1.0 if on else 0.0)
-		if not web:
-			music[i].volume_db = linear_to_db(maxf(a, 0.0001)) - 3.0
-	if web:
-		_mix_tick(intensity, mv, on)
+	_mix_tick(intensity, G.settings["music"], on, dt)
 	# the wider battle: far-off booms and crackling gunfire while a fight is on
 	if on:
 		rumble_t -= dt
@@ -414,7 +398,9 @@ func wind_tick() -> void:
 		up = clampf((cam.global_position.y - G.world.ground_y(cam.global_position.x, cam.global_position.z) - 3.0) / 40.0, 0.0, 1.0)
 	wind_player.volume_db = lerpf(-22.0, -13.0, up) + fx_db()
 
-func radio_click() -> void:
+func radio_click(order: bool = true) -> void:
+	if order and speech != null:
+		speech.on_order()
 	if G.settings["volume"] <= 0.0:
 		return
 	ui_player.stream = s_radio
@@ -447,27 +433,51 @@ func _build_menu_music() -> void:
 	menu_player.volume_db = -80.0
 	add_child(menu_player)
 
-# The battle music in a browser. On a desktop three layers play together and each is turned up and down
-# as the fight heats and cools; a browser can't turn a playing sound up or down. So there the same
-# material is made into three finished mixes (calm: the drone; tense: drone and drums; hot: drone, drums
-# and strings) and only one plays at a time. A change is made on a bar line, from the same place in the
-# loop, and not more often than every ten seconds, so it comes in on the beat and doesn't chatter.
-const BAR_S = 2.5                 # one bar at 96 to the minute
+# Which piece plays. The three are different pieces, not layers of one, so a change is a crossfade over
+# three seconds, and not more often than every fifteen, so the music doesn't chatter as a fight flares.
+# A browser can't turn a playing sound up or down (see _loop_vol): there the new piece comes in at once
+# and the old one goes on underneath, turned well down, for a couple of seconds before it stops.
 var mixes: Array = []             # AudioStreamPlayer for calm, tense, hot
+var mix_gain: Array = []          # how far up each is (desktop)
+var mix_pos: Array = [0.0, 0.0, 0.0]     # where each had got to when it last stopped
 var mix_cur = -1
 var mix_want = 0
 var mix_ms = 0
 var mix_switches = 0
+var mix_out = -1                  # (browser) the one going out underneath
+var mix_out_ms = 0
+const MIX_XF = 3.0
 
-func _mix_tick(k: float, mv: float, on: bool) -> void:
+func _mix_tick(k: float, mv: float, on: bool, dt: float = 0.0) -> void:
 	if mixes.is_empty():
 		return
 	if not on or mv <= 0.0:
-		if mix_cur >= 0:
-			mixes[mix_cur].stop()
-			mix_cur = -1
-		return
-	# which mix the fight calls for (with a margin, so it doesn't flap on the line between two)
+		mix_cur = -1
+		if web:
+			for i in range(mixes.size()):
+				_mix_stop(i)
+			mix_out = -1
+			return
+	if mix_cur < 0 and on and mv > 0.0:
+		mix_cur = mix_want
+		mix_ms = Time.get_ticks_msec()
+	if not web:
+		# desktop: each piece eased up or down to where it should be
+		var base = linear_to_db(maxf(mv * 2.0, 0.001)) - 3.0
+		for i in range(mixes.size()):
+			mix_gain[i] = move_toward(mix_gain[i], 1.0 if i == mix_cur else 0.0, dt / MIX_XF)
+			var pl: AudioStreamPlayer = mixes[i]
+			if mix_gain[i] <= 0.0:
+				if pl.playing:
+					mix_pos[i] = pl.get_playback_position()
+					pl.stop()
+				continue
+			pl.volume_db = base + linear_to_db(maxf(mix_gain[i] * mix_gain[i], 0.0001))
+			if not pl.playing:
+				pl.play(mix_pos[i])       # (where it left off: a piece that comes back goes on, it doesn't start over)
+		if mix_cur < 0:
+			return
+	# which piece the fight calls for (with a margin, so it doesn't flap on the line between two)
 	if mix_want == 0 and k > 0.34:
 		mix_want = 1
 	elif mix_want == 1 and k > 0.64:
@@ -476,23 +486,32 @@ func _mix_tick(k: float, mv: float, on: bool) -> void:
 		mix_want = 1
 	elif mix_want == 1 and k < 0.22:
 		mix_want = 0
-	var db = linear_to_db(maxf(mv * 2.0, 0.001)) - 3.0
 	var now = Time.get_ticks_msec()
-	if mix_cur < 0:
+	if mix_want != mix_cur and now - mix_ms > 15000:
+		if web:
+			if mix_out >= 0 and mix_out != mix_want:
+				_mix_stop(mix_out)
+			mix_out = mix_cur
+			mix_out_ms = now
 		mix_cur = mix_want
 		mix_ms = now
-		_loop_vol(mixes[mix_cur], db, true)
+		mix_switches += 1
+	if not web:
 		return
-	if mix_want != mix_cur and now - mix_ms > 10000:
-		var pos: float = _loop_pos(mixes[mix_cur])
-		if fmod(pos, BAR_S) < 0.2:
-			mixes[mix_cur].stop()
-			mix_cur = mix_want
-			mix_ms = now
-			mix_switches += 1
-			_loop_vol(mixes[mix_cur], db, true, pos)
-			return
-	_loop_vol(mixes[mix_cur], db, true)
+	var db = linear_to_db(maxf(mv * 2.0, 0.001)) - 3.0
+	if mix_out >= 0:
+		if now - mix_out_ms > 2500 or mix_out == mix_cur:
+			if mix_out != mix_cur:
+				_mix_stop(mix_out)
+			mix_out = -1
+		else:
+			_loop_vol(mixes[mix_out], db - 10.0, true)
+	_loop_vol(mixes[mix_cur], db, true, mix_pos[mix_cur])
+
+func _mix_stop(i: int) -> void:
+	if mixes[i].playing:
+		mix_pos[i] = _loop_pos(mixes[i])
+		mixes[i].stop()
 
 # Set a looping player's volume, and start or stop it. On a desktop that's all there is to it. In a
 # browser a sound that isn't placed in the world keeps the volume it was started at (turning it up or
@@ -977,11 +996,12 @@ func hit_tick(kill: bool) -> void:
 var radio_t = 0.0
 
 func radio_say(_text: String) -> void:
-	# (a click on the net when a message comes in: the words are on the screen, not read out)
+	# (a click on the net when a message comes in: the words are on the screen; speech.gd has a voice on
+	# the net say something like it)
 	if G.attract or not G.started or G.sim_time < radio_t:
 		return
 	radio_t = G.sim_time + 3.5
-	radio_click()
+	radio_click(false)
 
 
 # ---------------------------------------------------------------- voices without words
@@ -1032,11 +1052,14 @@ func _build_voices() -> void:
 	horde_player.volume_db = -80.0
 	add_child(horde_player)
 
-# A callout is words over a man's head and nothing in the ear. (There was a wordless shout to go with
-# each: a made-up voice barking a vowel, forty times a minute in a firefight, was the worst sound in the
-# game. A man still grunts with effort, cries out when he is hit and screams when he goes down.)
-func bark(_s, _text: String) -> void:
-	pass
+# A callout is said out loud as well as written over the man's head: see speech.gd for whose voice it is
+# and how many are heard at once. (There was a wordless shout to go with each once: a made-up voice
+# barking a vowel, forty times a minute in a firefight, was the worst sound in the game.)
+var speech = null
+
+func bark(s, text: String) -> void:
+	if speech != null:
+		speech.bark(s, text)
 
 func _man_pitch(s) -> float:
 	return 0.9 + fmod(absf(s.seed_) * 7.31, 1.0) * 0.22
@@ -1053,6 +1076,19 @@ func voice(s, kind: String) -> void:
 		return
 	# (well under the guns: a cry is heard through a firefight, not over it)
 	play(bank[randi() % bank.size()], p, {"grunt": -14.0, "pain": -9.0, "scream": -6.0}[kind] + linear_to_db(clampf(float(G.settings.get("voice_vol", 1.0)), 0.001, 1.0)), _man_pitch(s) * randf_range(0.95, 1.05), 0.0, occluded(p), 7000.0)
+
+# a helmet landing: a hollow clank and a rattle (made with ElevenLabs)
+var s_clank: AudioStream = null
+var clank_t = 0.0
+
+func helmet_clank(pos: Vector3) -> void:
+	if s_clank == null:
+		s_clank = snd("clank")
+	var now = _clock()
+	if now - clank_t < 0.12 or cam_dist(pos) > 45.0:
+		return
+	clank_t = now
+	play(s_clank, pos, -7.0, randf_range(0.88, 1.12))
 
 func reload_snd(pos: Vector3) -> void:
 	if s_reload != null and cam_dist(pos) < 22.0:

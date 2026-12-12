@@ -113,6 +113,8 @@ func alert(key: String, text: String, p: Vector3, cd: float = 25.0, col: Color =
 	alert_cd[key] = G.sim_time + cd
 	# and over the radio, in so many words
 	G.audio.radio_say(say if say != "" else text)
+	if G.audio.speech != null:
+		G.audio.speech.on_alert(key, text)
 	var b = Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.text = "  " + text

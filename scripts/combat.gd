@@ -326,6 +326,8 @@ static func _cap(s, maxv: float) -> void:
 		if b.linear_velocity.y > maxv * 0.6:
 			b.linear_velocity.y = maxv * 0.6
 
+static var glanced = 0     # rounds that glanced off a helmet
+
 static func hit_soldier(s, part: int, point: Vector3, dir: Vector3, dmg: float, attacker, force: float) -> void:
 	if attacker != null and not is_instance_valid(attacker):
 		attacker = null
@@ -357,6 +359,21 @@ static func hit_soldier(s, part: int, point: Vector3, dir: Vector3, dmg: float, 
 		mult = 0.6
 	if s.zombie and s.ztype == "armored" and kind == "torso":
 		mult *= 0.3          # riot armour: aim for the head
+	# A tin hat earns its name: now and then a round meant for the head glances off the helmet, which goes
+	# spinning, and the man is left stunned and bareheaded but alive. (Not a sniper's or an anti-tank
+	# rifle's: those go through.) Whatever the round does, a man hit in the head loses his helmet.
+	var helm = kind == "head" and not s.zombie and s.state != "dead" and s.has_helmet()
+	if helm:
+		var heavy = attacker != null and attacker.W["id"] in ["sniper", "atrifle", "dmr"]
+		var away = G.flat(dir).normalized()
+		if not heavy and randf() < 0.2:
+			mult = 0.12
+			glanced += 1
+			G.audio.ricochet(point)
+			s.stun = maxf(s.stun, 0.6)
+			s.drop_helmet(away * 3.0 + Vector3(0, 4.5, 0), 16.0, true)
+		else:
+			s.drop_helmet(away * 2.2 + Vector3(0, 2.5, 0), 11.0, true)
 	# battles last longer: everyone takes a bit more punishment than before
 	dmg *= 0.62
 	s.hp -= dmg * mult * (0.35 if s == Modes.pilot else 1.0)     # the pilot has a flak vest (and the game is no fun if he drops at once)
@@ -1741,6 +1758,10 @@ static func _explode(pos: Vector3, owner_s, power: float) -> void:
 			var away: Vector3 = b.global_position - pos
 			away.y = maxf(away.y, 0.0) * 0.4 + 0.12
 			b.apply_central_impulse(away.normalized() * 5.5 * f * randf_range(0.85, 1.1) * b.mass * (0.7 if s.state == "alive" else 0.8))
+		# and his helmet blown off his head, spinning (the nearer, the likelier and the higher)
+		if exposed and f > 0.3 and not s.zombie and randf() < f * 1.3 and s.has_helmet():
+			var hw: Vector3 = G.flat(s.parts[2].global_position - pos).normalized()
+			s.drop_helmet(hw * (2.5 + 5.0 * f) + Vector3(0, 3.0 + 5.0 * f, 0), 10.0 + 14.0 * f, true)
 		_cap(s, 6.0)
 	for d in G.fx.debris_list:
 		if is_instance_valid(d["b"]) and d["b"].global_position.distance_to(pos) < R:

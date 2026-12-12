@@ -59,6 +59,9 @@ SPEC = {
     "pin": dict(start="auto", len=0.6, fout=0.3),
     "reload": dict(start=0.75, len=2.2, fout=0.1),
     "radio": dict(start=1.66, len=0.32, fin=0.02, fout=0.04),
+    # a helmet knocked off landing: a clank, a bounce, a rattle (a new sound: brought to the ricochet's
+    # loudness, 4 dB under it)
+    "clank": dict(start="auto", auto_db=15, len=1.3, fout=0.6, like="rico", like_db=-4.0),
     "achieve": dict(start=0, len=2.4, fout=0.6),
     # feet
     "step": dict(start="auto", auto_db=12, len=0.32, fout=0.15),
@@ -88,6 +91,86 @@ SPEC = {
     "win": dict(start=0, len=4.5, fout=1.5),
     "lose": dict(start=0, len=3.8, fout=1.0),
 }
+
+
+# The music, made with ElevenLabs Music: the title tune, and the battle music at three heats (calm,
+# tense, hot), which replace the synthesized ones. Each battle piece is a minute long with a start and an
+# ending, so a stretch from its middle is made to go round, between the two places that are most alike
+# (the same point in the bar, the same instruments playing, found by comparing their spectra a few seconds
+# at a time): the music after the end runs on for a second over the return to the start, so the turn
+# can't be heard. The title tune is played through whole, quiet start, fade and all, then from the top.
+# name in the pack: (file, loop from (s), loop to (s), loudness (dB RMS)); from None: the whole piece
+MUSIC = {
+    "menu": ("music_menu.mp3", None, None, -16.5),
+    "music_mix0": ("music_calm.mp3", 5.921, 53.034, -28.0),
+    "music_mix1": ("music_tense.mp3", 5.747, 49.389, -24.0),
+    "music_mix2": ("music_hot.mp3", 4.795, 50.515, -20.0),
+}
+MUSIC_SR = 32000
+
+
+def decode2(path, rate=MUSIC_SR):
+    """stereo, as (samples, 2)"""
+    r = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", path, "-ac", "2", "-ar", str(rate), "-f", "f32le", "-"],
+                       capture_output=True, check=True)
+    return np.frombuffer(r.stdout, dtype="<f4").astype(np.float64).reshape(-1, 2)
+
+
+def _music_loop(x, a, b, rate=MUSIC_SR, xf=1.0):
+    """x[a:b] made to go round: the end's own continuation faded over the start, so playing on past the end
+    into the start is the music going on from b into a. b is nudged (up to 25 ms) to where they line up best."""
+    ia, ib = int(a * rate), int(b * rate)
+    m = x.mean(axis=1)
+    w = int(0.4 * rate)
+    ref = m[ia:ia + w]
+    best, sh = -1e18, 0
+    for d in range(-int(0.025 * rate), int(0.025 * rate) + 1, 2):
+        c = float(np.dot(ref, m[ib + d:ib + d + w]))
+        if c > best:
+            best, sh = c, d
+    ib += sh
+    n = int(xf * rate)
+    y = x[ia:ib].copy()
+    ramp = (0.5 - 0.5 * np.cos(np.linspace(0, np.pi, n)))[:, None]
+    y[:n] = y[:n] * ramp + x[ib:ib + n] * (1.0 - ramp)
+    return y
+
+
+def _stereo_limit(x, ceil=0.97, release=0.08):
+    peak = np.abs(x).max(axis=1)
+    if peak.max() <= ceil:
+        return x
+    g = limit(peak, ceil, release) / np.maximum(peak, 1e-12)
+    return x * g[:, None]
+
+
+def apply_music(OUT, folder=None):
+    folder = folder or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sounds", "el")
+    done = []
+    for name, (fn, a, b, db) in MUSIC.items():
+        path = os.path.join(folder, fn)
+        if not os.path.exists(path):
+            continue
+        x = decode2(path)
+        x = x - x.mean(axis=0)
+        if a is None:
+            # the whole piece, from its first sound to the end of its fade
+            e = np.abs(x).max(axis=1)
+            on = np.nonzero(e > 10 ** (-50 / 20))[0]
+            x = x[max(0, on[0] - int(0.01 * MUSIC_SR)):on[-1] + 1].copy()
+            k = int(0.5 * MUSIC_SR)
+            x[-k:] *= np.linspace(1, 0, k)[:, None]
+        else:
+            x = _music_loop(x, a, b)
+        x = x * (10 ** (db / 20) / np.sqrt(np.mean(x ** 2)))
+        x = _stereo_limit(x)
+        OUT[name] = (x, MUSIC_SR, True)
+        done.append(name)
+    # (the old battle music's three layers, played together on a desktop, aren't wanted any more)
+    if any(n.startswith("music_mix") for n in done):
+        for n in ("music_drone", "music_drums", "music_strings"):
+            OUT.pop(n, None)
+    return done
 
 
 def decode(path, rate=SR):
@@ -216,9 +299,13 @@ def apply(OUT, folder=None):
     done = []
     for name, s in SPEC.items():
         path = os.path.join(folder, name + ".mp3")
-        if not os.path.exists(path) or name not in OUT:
+        if not os.path.exists(path) or (name not in OUT and s.get("like") not in OUT):
             continue
-        old, rate, loop = OUT[name]
+        if name in OUT:
+            old, rate, loop = OUT[name]
+        else:
+            # (a sound the synthesizer never made: as loud as another one, give or take)
+            old = np.asarray(OUT[s["like"]][0]) * 10 ** (s.get("like_db", 0.0) / 20)
         x = shape(name, hp(decode(path), 30.0), s)
         # level: the loudest stretch matched for short sounds, the whole for a loop or a tune
         if s.get("loop") or name in ("win", "lose"):

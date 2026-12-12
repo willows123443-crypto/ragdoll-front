@@ -609,8 +609,20 @@ func _helmet(head: Node3D, helm: Material, band: Material, cloth: Material) -> v
 	for i in range(n0, head.get_child_count()):
 		head.get_child(i).set_meta("helmet", true)
 
-# knocked off when he goes down: the helmet comes away and rolls on the ground beside him
-func drop_helmet() -> void:
+func has_helmet() -> bool:
+	if parts.size() < 3:
+		return false
+	for ch in parts[2].get_children():
+		if ch.has_meta("helmet"):
+			return true
+	return false
+
+# Knocked off: when he goes down the helmet comes away and rolls on the ground beside him. A round off it
+# or a blast close by sends it spinning (push and spin), and it clanks where it lands; he fights on
+# bareheaded.
+static var helmets_off = 0
+
+func drop_helmet(push: Vector3 = Vector3.ZERO, spin: float = 6.0, clank: bool = false) -> void:
 	if parts.size() < 3:
 		return
 	var head: Node3D = parts[2]
@@ -620,6 +632,7 @@ func drop_helmet() -> void:
 			bits.append(ch)
 	if bits.is_empty():
 		return
+	helmets_off += 1
 	var rb = RigidBody3D.new()
 	rb.collision_layer = G.L_DEBRIS
 	rb.collision_mask = G.L_WORLD | G.L_DEBRIS
@@ -634,9 +647,16 @@ func drop_helmet() -> void:
 	rb.global_transform = head.global_transform
 	for b in bits:
 		b.reparent(rb, true)
-	rb.linear_velocity = head.linear_velocity + Vector3(randf_range(-1.5, 1.5), randf_range(1.0, 2.5), randf_range(-1.5, 1.5))
-	rb.angular_velocity = Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6))
+	rb.linear_velocity = head.linear_velocity + push + Vector3(randf_range(-1.5, 1.5), randf_range(1.0, 2.5), randf_range(-1.5, 1.5))
+	rb.angular_velocity = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * spin * randf_range(0.8, 1.2)
 	G.fx.debris_list.append({"b": rb, "t": 150.0})
+	if clank:
+		rb.contact_monitor = true
+		rb.max_contacts_reported = 1
+		rb.body_entered.connect(func(_b):
+			if is_instance_valid(rb):
+				rb.set_deferred("contact_monitor", false)
+				G.audio.helmet_clank(rb.global_position), CONNECT_ONE_SHOT)
 
 func _helmet_parts(head: Node3D, helm: Material, band: Material, cloth: Material) -> void:
 	# Round crowns on round heads. Each helmet is a dome that clears the skull all the way round, set down

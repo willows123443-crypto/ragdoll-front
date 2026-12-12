@@ -35,7 +35,7 @@ func _ready() -> void:
 	get_window().size_changed.connect(_fit_ui)
 	_fit_ui()
 	# (not under the tests: they run as fast as the machine goes)
-	if OS.get_cmdline_user_args().is_empty():
+	if G.user_args().is_empty():
 		apply_display.call_deferred()
 	_build_environment()
 	G.fx = preload("res://scripts/fx.gd").new()
@@ -55,11 +55,11 @@ func _ready() -> void:
 	markers = Node3D.new()
 	add_child(markers)
 	preview_map("town")
-	if OS.get_cmdline_user_args().is_empty():
+	if G.user_args().is_empty():
 		start_attract.call_deferred()
-	if "--autotest" in OS.get_cmdline_user_args():
+	if "--autotest" in G.user_args():
 		_autotest()
-	for a in OS.get_cmdline_user_args():
+	for a in G.user_args():
 		if a.begins_with("--shot="):
 			_shot_mode(a.substr(7))
 		if a == "--maptest":
@@ -256,6 +256,8 @@ func _ready() -> void:
 			_cam_test()
 		if a == "--perfrun":
 			_perf_run()
+		if a == "--sbtips" or a.begins_with("--sbtips="):
+			_sbtips_test(a.substr(9) if a.begins_with("--sbtips=") else "")
 		if a == "--blindtest":
 			_blind_test()
 		if a == "--pacetest":
@@ -653,6 +655,7 @@ func _clear() -> void:
 func quit_to_title() -> void:
 	Tutorial.stop()
 	ZLesson.stop(false)
+	SandboxTips.stop()
 	Hive.stop()
 	var m = G.map_id if G.map_id != "custom" else "town"
 	Modes.daily = {}
@@ -698,6 +701,8 @@ func start_game(o: Dictionary) -> void:
 		Tutorial.stop()
 	if not ZLesson.starting:
 		ZLesson.stop(false)
+	if not SandboxTips.starting:
+		SandboxTips.stop()
 	if not Hive.starting:
 		Hive.stop()
 	# (what the last battle was saying, the one behind the title screen included, isn't news in this one)
@@ -1183,6 +1188,7 @@ func _sim_step() -> void:
 	Weather.step(G.DT)
 	Tutorial.step(G.DT)
 	ZLesson.step(G.DT)
+	SandboxTips.step(G.DT)
 	var te = Time.get_ticks_usec()
 	Stats.step(G.DT)
 	Squad.step(G.DT)
@@ -1312,14 +1318,14 @@ var far_slow = false
 var rate_hold = 0.0
 var rate_said = false
 func _step_cap(dt: float) -> void:
-	if "--far3" in OS.get_cmdline_user_args():
+	if "--far3" in G.user_args():
 		far_slow = true
-	if "--hz30" in OS.get_cmdline_user_args():
+	if "--hz30" in G.user_args():
 		_rate(true)
 		return
 	# (in a browser, in a finished desktop build, or when a test asks for it: not in the tests, which
 	# must come out the same every time)
-	if not OS.has_feature("web") and OS.is_debug_build() and not ("--stepcap" in OS.get_cmdline_user_args()):
+	if not OS.has_feature("web") and OS.is_debug_build() and not ("--stepcap" in G.user_args()):
 		return
 	step_avg = lerpf(step_avg, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, 0.05)
 	step_cap_t -= dt
@@ -1376,7 +1382,7 @@ func end_game(t: int) -> void:
 	G.win_team = t
 	Career.battle_ended(t, G.sim_time)
 	SessionLog.battle_over(t)
-	if OS.get_cmdline_user_args().has("--enddbg"):
+	if G.user_args().has("--enddbg"):
 		print("ENDGAME team ", t, " at ", G.sim_time, " ", get_stack())
 	G.over = true
 	if G.player != null:
@@ -1399,7 +1405,7 @@ var finish_ms = 0
 
 func _finish_ok() -> bool:
 	# (not in the automatic tests, which end battles by the dozen and wait on what follows)
-	var testing = not OS.get_cmdline_user_args().is_empty() and _arg("finishshot", "") == ""
+	var testing = not G.user_args().is_empty() and _arg("finishshot", "") == ""
 	return G.settings.get("finish_cam", true) and not testing and DisplayServer.get_name() != "headless" and not G.editor.active
 
 func _finish_start(t: int) -> void:
@@ -1721,7 +1727,7 @@ func _autotest() -> void:
 # ---------------------------------------------------------------- screenshot mode (development aid)
 # --shot=OUTDIR [--map=town] [--wait=6] [--size=6]
 func _arg(name: String, def: String) -> String:
-	for a in OS.get_cmdline_user_args():
+	for a in G.user_args():
 		if a.begins_with("--" + name + "="):
 			return a.substr(name.length() + 3)
 	return def
@@ -6097,7 +6103,7 @@ func _hive_test() -> void:
 	var bought = {}
 	var shots = 0
 	print("%s start: %d soldiers, hive at (%.0f, %.0f), %.0f m from the middle | %s" % [tag, G.alive_count(0), Hive.hive_p.x, Hive.hive_p.z, G.dist2d(Hive.hive_p, c), Hive.status()])
-	if "--climb" in OS.get_cmdline_user_args():
+	if "--climb" in G.user_args():
 		# the soldiers alone: with none of the dead about, does a party get to the heart and how long does it take to hurt it?
 		for i in range(18):
 			Hive.queue = []
@@ -6116,7 +6122,7 @@ func _hive_test() -> void:
 			print("%s CLIMB %3d s: heart %d%% | %s" % [tag, (i + 1) * 10, int(100.0 * Hive.heart.hp / float(Hive.heart.get_meta("hp0"))) if Hive.heart != null and is_instance_valid(Hive.heart) else 0, " || ".join(rows)])
 		get_tree().quit()
 		return
-	if "--claw" in OS.get_cmdline_user_args():
+	if "--claw" in G.user_args():
 		# being one of the dead yourself: take one over, with a soldier put in front of it, and claw
 		await _wait(8.0)
 		var zz = G.soldiers.filter(func(z): return z.zombie and z.state == "alive" and not z.has_meta("boss"))
@@ -6168,7 +6174,7 @@ func _hive_test() -> void:
 			want = "spitter"
 		# (with --grow: one growth in three purchases, the cheapest step going, when there's the biomass)
 		var grew = false
-		if "--grow" in OS.get_cmdline_user_args() and randf() < 0.33:
+		if "--grow" in G.user_args() and randf() < 0.33:
 			var gbest = ""
 			var gc = 99999
 			for g in Hive.GROWTHS:
@@ -6198,7 +6204,7 @@ func _hive_test() -> void:
 			G.pc.free_pitch = atan2(dv2.y, Vector2(dv2.x, dv2.z).length())
 			await _wait(0.6)
 			await _snap(pic, "hive_%s_%d" % [kind, shots])
-		if "--dbg" in OS.get_cmdline_user_args() and int(t) % 10 == 0:
+		if "--dbg" in G.user_args() and int(t) % 10 == 0:
 			var mm = G.soldiers.filter(func(m): return m.team == 0 and not m.zombie and m.state != "dead")
 			var inb = mm.filter(func(m): return Doors.building_at(m.pos) >= 0).size()
 			var see = mm.filter(func(m): return m.vis_t != null).size()
@@ -6327,7 +6333,7 @@ func _zlesson_test() -> void:
 					if not men.is_empty():
 						G.pc.possess(men[0])
 				var pl = G.player
-				if "--dbg" in OS.get_cmdline_user_args() and int(t * 4) % 16 == 0:
+				if "--dbg" in G.user_args() and int(t * 4) % 16 == 0:
 					var zs = ZLesson.d.get("zeds", [])
 					print("ZLDBG t %.0f player %s state %s is_player %s inside %d | zeds %d %s" % [t, str(pl.pos.snapped(Vector3(0.1, 0.1, 0.1))) if pl != null and is_instance_valid(pl) else "-", pl.state if pl != null and is_instance_valid(pl) else "-", str(pl.is_player) if pl != null and is_instance_valid(pl) else "-", Doors.building_at(pl.pos) if pl != null and is_instance_valid(pl) else -9, zs.size(), str(zs.map(func(z): return [z.state, int(z.hp), snappedf(G.dist2d(z.pos, pl.pos), 0.1), z.zfeed_t > 0.0, z.target == pl, "tgt", (z.target.id if z.target != null and is_instance_valid(z.target) else -1), "pl", pl.id, "melee", snappedf(z.melee_t, 0.1), "lunge", snappedf(z.lunge_t, 0.1), "atk", z.atk_kind, "blocked", G.blocked(z.pos + Vector3(0, 1.0, 0), pl.pos + Vector3(0, 1.0, 0)), "zb", Doors.building_at(z.pos), "dy", snappedf(z.pos.y - pl.pos.y, 0.1), "spare", z.spare] if is_instance_valid(z) and pl != null and is_instance_valid(pl) else "gone"))])
 				if pl != null and is_instance_valid(pl) and pl.grab_t > 0.0:
@@ -6351,7 +6357,7 @@ func _zlesson_test() -> void:
 	var w0 = Modes.horde_wave
 	for i in range(11):
 		await _wait(2.0)
-		if "--dbg" in OS.get_cmdline_user_args():
+		if "--dbg" in G.user_args():
 			print("ZLDBG after: horde_t %.1f wave %d left %d dead about %d | sim %.1f" % [Modes.horde_t, Modes.horde_wave, Modes.horde_left, G.soldiers.filter(func(z): return z.zombie and z.state != "dead").size(), G.sim_time])
 	print("ZLESSONTEST steps reached: %s | men %d -> %d | boarded %d windows %d doors | the dead took hold of the player: %s, thrown off %d times | lesson over after %.0f s, first wave %.0f s off then | 22 s later: wave %d (was %d), %d of the dead about, %d still to come" % [", ".join(times), men0, G.alive_count(0), Modes.boarded_n, Modes.doors_n, str(held_seen), Modes.p_free, t, ht, Modes.horde_wave, w0, G.soldiers.filter(func(z): return z.zombie and z.state != "dead").size(), Modes.horde_left])
 	get_tree().quit()
@@ -6563,7 +6569,7 @@ func _react_test() -> void:
 	var said6 = Modes.make_sure([])
 	var marks6 = Modes.rising.filter(func(r): return r.get("mark") != null and is_instance_valid(r["mark"])).size()
 	await _wait(24.0)
-	if "--dbg" in OS.get_cmdline_user_args():
+	if "--dbg" in G.user_args():
 		for r in Modes.rising:
 			var sm = r.get("man")
 			print("ORDERDBG body %s rise in %.0f s | man %s" % [str(r["s"].parts[1].global_position.snapped(Vector3(0.1, 0.1, 0.1))), float(r["t"]) - G.sim_time, ("%s at %s, %.1f m off, order %s, task %s, blocked %s" % [sm.state, str(sm.pos.snapped(Vector3(0.1, 0.1, 0.1))), G.dist2d(sm.pos, r["s"].parts[2].global_position), str(sm.order), str(sm.task), str(G.blocked(sm.head_pos(), r["s"].parts[2].global_position + Vector3(0, 0.1, 0)))]) if sm != null and is_instance_valid(sm) else "none"])
@@ -7052,7 +7058,7 @@ func _monkey_test() -> void:
 	rng.seed = int(_arg("seed", "1"))
 	seed(rng.seed)
 	var mins = float(_arg("mins", "4"))
-	var quiet = "--quiet" in OS.get_cmdline_user_args()
+	var quiet = "--quiet" in G.user_args()
 	var t_end = Time.get_ticks_msec() + int(mins * 60000.0)
 	var e_start = BugBox.script_err_n
 	var ee_start = BugBox.err_n
@@ -7345,7 +7351,7 @@ func _bar_test() -> void:
 	Modes.horde_t = 99999.0
 	Modes.auto_board = false
 	Modes.auto_buy = false
-	if "--probe" in OS.get_cmdline_user_args():
+	if "--probe" in G.user_args():
 		for i in range(Levels.stairs.size()):
 			var st = Levels.stairs[i]
 			var sp = Modes._bar_spot(st)
@@ -7419,7 +7425,7 @@ func _bar_test() -> void:
 						if G.dist2d(z.pos, (c.lo + c.hi) * 0.5) < 2.5 and absf(z.pos.y - c.lo.y) < 2.5:
 							near_bar += 1
 							break
-			if "--dbg" in OS.get_cmdline_user_args():
+			if "--dbg" in G.user_args():
 				for z in made:
 					if is_instance_valid(z) and z.state != "dead":
 						for c in Modes.bars.values():
@@ -7427,7 +7433,7 @@ func _bar_test() -> void:
 							if G.dist2d(z.pos, cc) < 2.5 and absf(z.pos.y - c.lo.y) < 2.5:
 								print("   BARTEST z%d at %.1f m from bar (y %.2f, bar %.2f-%.2f) | route %s | target y %.2f d %.1f | tear_t %.1f now %.1f | move_target %s | vault %s" % [z.id, G.dist2d(z.pos, cc), z.pos.y, c.lo.y, c.hi.y, ("i=%d/%d nav=%s" % [z.route["i"], z.route["pts"].size(), str(z.route["nav"])]) if z.route != null else "none", z.target.pos.y if z.target != null and is_instance_valid(z.target) else -1.0, G.dist2d(z.pos, z.target.pos) if z.target != null and is_instance_valid(z.target) else -1.0, float(z.get_meta("tear_t", 0.0)), G.sim_time, str(z.move_target), str(z.vault != null)])
 								break
-			if "--dbg2" in OS.get_cmdline_user_args():
+			if "--dbg2" in G.user_args():
 				for m in men:
 					if not is_instance_valid(m) or m.state != "alive":
 						continue
@@ -8715,6 +8721,43 @@ func _blind_test() -> void:
 
 # --perfrun --map= --size= --secs= --mode= --armor= [--no3d=1]: a big AI battle, and where each tick's time goes.
 # --no3d=1 draws nothing of the battle: for timing the game's own work in a browser that draws in software
+# --sbtips[=DIR]: Start a battle with its four tips, doing each thing in turn; with DIR, pictures of the tips
+func _sbtips_test(dir: String) -> void:
+	if dir != "":
+		DirAccess.make_dir_recursive_absolute(dir)
+	await _wait(1.0)
+	G.settings["sbtips_done"] = false
+	SandboxTips.start(true)
+	var log = []
+	await _wait(2.5)
+	log.append("start: tip %d" % (SandboxTips.i + 1))
+	if dir != "":
+		await _snap(dir, "tip1")
+	G.pc.free_pos += Vector3(20, 0, 0)
+	await _wait(5.0)
+	log.append("moved the camera: tip %d" % (SandboxTips.i + 1))
+	SandboxTips.used_tool("s1")
+	await _wait(3.0)
+	log.append("dropped men: tip %d" % (SandboxTips.i + 1))
+	if dir != "":
+		await _snap(dir, "tip3")
+	for s in G.soldiers:
+		if s.state == "alive" and not s.zombie and s.vehicle == null:
+			G.pc.possess(s)
+			break
+	await _wait(0.2)
+	var took = G.player != null
+	await _wait(8.8)
+	log.append("took one over (%s, still him %s): tip %d" % [took, G.player != null, SandboxTips.i + 1])
+	if dir != "":
+		await _snap(dir, "tip4")
+	await _wait(11.0)
+	log.append("end: showing %s, remembered as seen %s" % [SandboxTips.on, G.settings.get("sbtips_done", false)])
+	print("SBTIPS ", " | ".join(log))
+	var ok = log[0].ends_with("tip 1") and log[1].ends_with("tip 2") and log[2].ends_with("tip 3") and log[3].ends_with("tip 4") and not SandboxTips.on and G.settings.get("sbtips_done", false)
+	print("SBTIPS RESULT: %s" % ("PASS" if ok else "FAIL"))
+	get_tree().quit()
+
 func _perf_run() -> void:
 	await _wait(0.5)
 	G.settings["ai_side"] = true
@@ -8771,7 +8814,7 @@ func _perf_run() -> void:
 		AI.pf = {}
 		G.hp = {}
 		# (how the time divides: physics steps run, pictures drawn and wall-clock seconds over the window)
-		if "--nophys" in OS.get_cmdline_user_args():
+		if "--nophys" in G.user_args():
 			PhysicsServer3D.set_active(false)      # (an experiment: what a step costs with the physics engine itself switched off)
 		var pf0 = Engine.get_physics_frames()
 		var df0 = Engine.get_process_frames()
@@ -8780,16 +8823,16 @@ func _perf_run() -> void:
 		var phys_n = 0
 		var secs_w = float(_arg("secs", "20"))
 		var tw0 = G.sim_time
-		var near_cam = "--near" in OS.get_cmdline_user_args()
+		var near_cam = "--near" in G.user_args()
 		# (experiments: the camera turned to the sky so nothing of the battle is drawn; the whole HUD hidden)
-		var look_away = "--lookaway" in OS.get_cmdline_user_args()
-		if "--nohud" in OS.get_cmdline_user_args():
+		var look_away = "--lookaway" in G.user_args()
+		if "--nohud" in G.user_args():
 			G.ui.root.visible = false
 		var sim_n = 0
 		var sim_k = 0
 		# (--hudab: every other round with the HUD hidden, so what it costs is measured in one sitting on
 		# one machine: from one visit to the next a browser's timing has differed by a factor of two)
-		if "--hudab" in OS.get_cmdline_user_args():
+		if "--hudab" in G.user_args():
 			G.ui.root.visible = k % 2 == 0
 			print("PERF %d: the HUD is %s for this round" % [k, "showing" if k % 2 == 0 else "hidden"])
 		var cv_sum = 0
@@ -8802,7 +8845,7 @@ func _perf_run() -> void:
 				hn.visible = false
 				hn.set_process(false)
 				print("PERF hidden: ", hide)
-		var overview = "--overview" in OS.get_cmdline_user_args()
+		var overview = "--overview" in G.user_args()
 		while G.sim_time - tw0 < secs_w:
 			await get_tree().process_frame
 			# (the commander view over the middle of the fighting, as a player watching it would have it)
@@ -8858,7 +8901,7 @@ func _perf_run() -> void:
 		for hk in hpk:
 			hpl += "%s %.2f  " % [hk, G.hp[hk] / 1000.0 / maxf(drawn, 1)]
 		print("PERF %d each picture, outside the steps (ms): %s" % [k, hpl])
-		if "--cvdump" in OS.get_cmdline_user_args():
+		if "--cvdump" in G.user_args():
 			var cvrows = []
 			for ch in G.ui.root.get_children():
 				if not (ch is CanvasItem) or not ch.is_visible_in_tree():

@@ -2467,9 +2467,15 @@ func _fill_title() -> void:
 			title.visible = false
 			menu.visible = false
 			Tutorial.start()
+		# (what the game is: a battle already going, at one click; the first time with four tips on top)
+		_title_button("Start a battle", "two armies fight it out on their own: watch, drop in soldiers, or take over anyone", func():
+			G.main.stop_attract()
+			title.visible = false
+			menu.visible = false
+			SandboxTips.start(not G.settings.get("sbtips_done", false)), true)
 		if first_go:
-			_title_button("Start here: First battle", "a guided fight: learn to command in five minutes", lesson, true)
-		_title_button("Quick battle", "pick a map, a mode and your forces", func(): _open_setup(), not first_go)
+			_title_button("Learn to command", "a guided fight from above: the basics in five minutes", lesson)
+		_title_button("Quick battle", "pick a map, a mode and your forces", func(): _open_setup())
 		# (one saved battle is carried on at a click; with more there's a list to pick from)
 		var used = Scenario.used_slots()
 		if used.size() == 1:
@@ -2490,7 +2496,7 @@ func _fill_title() -> void:
 				message(Scenario.load_battle(true)))
 		_title_header("PLAY")
 		if not first_go:
-			_title_button("First battle", "a guided fight: learn to command in five minutes", lesson)
+			_title_button("Learn to command", "a guided fight from above: the basics in five minutes", lesson)
 		_title_button("Commander", "fight a battle from above, RTS style", func(): _quick("commander"))
 		_title_button("Campaign", "four wars to choose from, one battle at a time", func(): _show_campaign())
 		_title_button("Night assault", "three flags in the dark, before first light", func(): night_assault())

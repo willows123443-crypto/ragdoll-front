@@ -1288,6 +1288,7 @@ func use_tool(screen: Vector2) -> void:
 		return
 	if G.mode == "commander" and not (tool == "sel" or tool.begins_with("b:") or tool.begins_with("sup:") or tool.begins_with("r:") or tool in ["up", "camo", "rep", "dis"]):
 		return
+	SandboxTips.used_tool(tool)
 	if tool == "ctl":
 		possess(pick_soldier(o, d))
 		return

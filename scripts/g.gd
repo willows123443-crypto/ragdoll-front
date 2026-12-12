@@ -22,6 +22,24 @@ var armor = "light"          # none, light, heavy: vehicles each side starts wit
 const L_VEH = 8
 var KNEE_SIGN = 1.0
 
+# The launch options: the command line, and in a browser the page address too (?perfrun&map=town&secs=40),
+# but there only the timing ones, so a link can start a timed battle in someone's own browser
+const WEB_ARGS = ["perfrun", "map", "mode", "size", "warm", "rounds", "secs", "no3d", "hz30", "far3", "armor"]
+var _uargs = null
+
+func user_args() -> PackedStringArray:
+	if _uargs != null:
+		return _uargs
+	var out: PackedStringArray = OS.get_cmdline_user_args()
+	if OS.has_feature("web"):
+		var q = str(JavaScriptBridge.eval("window.location.search", true))
+		for part in q.trim_prefix("?").split("&", false):
+			var kv = part.split("=", true, 1)
+			if kv[0] in WEB_ARGS:
+				out.append("--" + kv[0] + ("=" + kv[1].uri_decode() if kv.size() > 1 else ""))
+	_uargs = out
+	return out
+
 # does an AI commander run this side (orders, building, buying troops)? Your own side only if you asked
 # for one in the setup screen; in sandbox every side runs itself
 func ai_runs(t: int) -> bool:

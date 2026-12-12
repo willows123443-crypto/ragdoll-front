@@ -1,0 +1,537 @@
+Godot Engine v4.6.3.stable.official.7d41c59c4 - https://godotengine.org
+
+AUTOTEST start
+AUTOTEST town/capture 2t day 12s | cover types { "low": 3 }
+AUTOTEST town/capture 2t day 12s | squad objectives 0:-1 0:0 0:0 0:0 0:0 0:-1 0:-1 0:-1 1:1 1:0 1:2 1:2 1:-1 1:-1 1:-1 1:2 1:-1
+AUTOTEST town/capture 2t day 12s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST town/capture 2t day 12s | morale 79/79 broken 0/0 lowammo 0/0 leaders 16/17 squads | routs 0/0 shots 134/77 hits 5/0
+AUTOTEST town/capture 2t day 12s | vehicles: jeep0 hp520 crew2 spd-1.6, tank0 hp1797 crew2 spd-2.4, mortar0 hp260 crew1 spd0.0, radar0 hp452 crew0 spd0.0, nest0 hp777 crew0 spd0.0, nest0 hp900 crew1 spd0.0, jeep1 hp437 crew1 spd0.0, tank1 hp1800 crew3 spd2.9, mortar1 hp260 crew1 spd0.0, radar1 hp744 crew1 spd0.0, nest1 hp670 crew0 spd0.0, nest1 hp900 crew1 spd0.0, jeep-1 hp170 crew0 spd0.0, jeep-1 hp145 crew0 spd0.0 | riding 13 chute 0
+AUTOTEST town/capture 2t day 12s | t0 spawn(-96,0) avg(-67,1) t1 spawn(96,0) avg(67,0)
+AUTOTEST town/capture 2t day 12s | knees ok/backward: body 48/0, target 48/1
+AUTOTEST town/capture 2t day 12s | teams 2 alive [22, 20]
+AUTOTEST town/capture 2t day 12s | prof vehicles 2.94 soldiers 6.39 ms/tick
+AUTOTEST town/capture 2t day 12s | soldiers inside buildings 0
+AUTOTEST town/capture 2t day 12s | squad events { "flank": 0, "breach": 0, "bound": 4, "suppress": 9, "smoke": 1, "fallback": 0 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 2 } | officers [true, true]
+AUTOTEST town/capture 2t day 12s | alive 22 v 20 | dead 2 | score 2-0 | sim 9.89 ms/tick
+AUTOTEST town/capture 2t day | ordered soldiers dist to goal [1, 80, 11] | followers dist to leader [1, 41, 1, 0]
+AUTOTEST town/capture 2t day 30s | cover types { "low": 3, "corner": 1 }
+AUTOTEST town/capture 2t day 30s | squad objectives 0:-1 0:0 0:0 0:0 0:0 0:-1 0:-1 0:-1 1:1 1:0 1:2 1:2 1:-1 1:-1 1:-1 1:2 1:-1 1:-1 1:-1 0:-1 1:-1
+AUTOTEST town/capture 2t day 30s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST town/capture 2t day 30s | morale 72/78 broken 0/0 lowammo 0/0 leaders 17/21 squads | routs 0/0 shots 276/155 hits 8/0
+AUTOTEST town/capture 2t day 30s | vehicles: jeep0 hp0 crew0 spd0.0 WRECK, tank0 hp1484 crew2 spd-2.1, mortar0 hp260 crew1 spd0.0, radar0 hp26 crew0 spd0.0, nest0 hp715 crew0 spd0.0, nest0 hp824 crew1 spd0.0, jeep1 hp0 crew0 spd0.0 WRECK, tank1 hp1633 crew2 spd0.0, mortar1 hp260 crew1 spd0.0, radar1 hp550 crew0 spd0.0 WRECK, nest1 hp900 crew0 spd0.0, nest1 hp704 crew1 spd0.0, jeep-1 hp151 crew0 spd0.0, jeep-1 hp0 crew0 spd0.0 WRECK, armoredcar1 hp1000 crew2 spd0.0, halftrack1 hp900 crew2 spd4.0, motorbike0 hp200 crew2 spd10.7 | riding 14 chute 0
+AUTOTEST town/capture 2t day 30s | t0 spawn(-96,0) avg(-47,0) t1 spawn(96,0) avg(58,-1)
+AUTOTEST town/capture 2t day 30s | knees ok/backward: body 40/0, target 40/0
+AUTOTEST town/capture 2t day 30s | teams 2 alive [20, 23]
+AUTOTEST town/capture 2t day 30s | prof vehicles 3.04 soldiers 5.52 ms/tick
+AUTOTEST town/capture 2t day 30s | soldiers inside buildings 0
+AUTOTEST town/capture 2t day 30s | squad events { "flank": 0, "breach": 0, "bound": 12, "suppress": 35, "smoke": 2, "fallback": 0 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 2 } | officers [true, true]
+AUTOTEST town/capture 2t day 30s | alive 20 v 23 | dead 7 | score 3-4 | sim 9.70 ms/tick
+AUTOTEST town/capture 2t day | points A:-1 B:-1 C:-1 |  | over=false
+AUTOTEST field/capture 2t day 12s | cover types { "low": 5, "corner": 2 }
+AUTOTEST field/capture 2t day 12s | squad objectives 0:0 0:-1 0:0 0:0 0:-1 0:-1 0:-1 0:-1 1:1 1:0 1:2 1:2 1:-1 1:-1 1:-1 1:-1 1:-1
+AUTOTEST field/capture 2t day 12s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST field/capture 2t day 12s | morale 69/79 broken 0/0 lowammo 0/0 leaders 16/17 squads | routs 0/0 shots 137/192 hits 3/17
+AUTOTEST field/capture 2t day 12s | vehicles: jeep0 hp480 crew0 spd0.0, tank0 hp1800 crew4 spd6.8, mortar0 hp260 crew1 spd0.0, radar0 hp688 crew0 spd0.0, nest0 hp732 crew0 spd0.0, nest0 hp900 crew1 spd0.0, jeep1 hp505 crew2 spd4.2, tank1 hp1800 crew3 spd-2.4, mortar1 hp260 crew1 spd0.0, radar1 hp546 crew0 spd0.0, nest1 hp900 crew1 spd0.0, nest1 hp900 crew1 spd0.0, technical-1 hp154 crew0 spd0.0, tank-1 hp631 crew0 spd0.0 | riding 14 chute 0
+AUTOTEST field/capture 2t day 12s | t0 spawn(-96,0) avg(-69,6) t1 spawn(96,0) avg(69,-4)
+AUTOTEST field/capture 2t day 12s | knees ok/backward: body 47/0, target 47/0
+AUTOTEST field/capture 2t day 12s | teams 2 alive [19, 22]
+AUTOTEST field/capture 2t day 12s | prof vehicles 3.09 soldiers 6.28 ms/tick
+AUTOTEST field/capture 2t day 12s | soldiers inside buildings 0
+AUTOTEST field/capture 2t day 12s | squad events { "flank": 0, "breach": 0, "bound": 16, "suppress": 50, "smoke": 2, "fallback": 0 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 2 } | officers [true, true]
+AUTOTEST field/capture 2t day 12s | alive 19 v 22 | dead 3 | score 0-3 | sim 10.00 ms/tick
+AUTOTEST field/capture 2t day | ordered soldiers dist to goal [5, 3, 3] | followers dist to leader [7, 16, 2, 6]
+AUTOTEST field/capture 2t day 30s | cover types { "low": 4 }
+AUTOTEST field/capture 2t day 30s | squad objectives 0:0 0:-1 0:0 0:0 0:-1 0:-1 0:-1 0:-1 1:1 1:1 1:2 1:2 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 0:-1
+AUTOTEST field/capture 2t day 30s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST field/capture 2t day 30s | morale 66/79 broken 0/0 lowammo 0/0 leaders 18/20 squads | routs 0/0 shots 233/294 hits 3/25
+AUTOTEST field/capture 2t day 30s | vehicles: jeep0 hp0 crew0 spd0.0 WRECK, tank0 hp1324 crew2 spd2.9, mortar0 hp260 crew1 spd0.0, radar0 hp683 crew1 spd0.0, nest0 hp636 crew1 spd0.0, nest0 hp896 crew1 spd0.0, jeep1 hp0 crew0 spd0.0 WRECK, tank1 hp787 crew0 spd0.0, mortar1 hp260 crew1 spd0.0, radar1 hp750 crew1 spd0.0, nest1 hp750 crew0 spd0.0, nest1 hp899 crew1 spd0.0, technical-1 hp0 crew0 spd0.0 WRECK, tank-1 hp602 crew0 spd0.0, armoredcar1 hp1000 crew2 spd-0.0, halftrack1 hp900 crew2 spd3.1, motorbike0 hp200 crew0 spd0.0 WRECK | riding 13 chute 0
+AUTOTEST field/capture 2t day 30s | t0 spawn(-96,0) avg(-59,6) t1 spawn(96,0) avg(66,-4)
+AUTOTEST field/capture 2t day 30s | knees ok/backward: body 55/0, target 55/0
+AUTOTEST field/capture 2t day 30s | teams 2 alive [20, 24]
+AUTOTEST field/capture 2t day 30s | prof vehicles 2.48 soldiers 6.22 ms/tick
+AUTOTEST field/capture 2t day 30s | soldiers inside buildings 0
+AUTOTEST field/capture 2t day 30s | squad events { "flank": 0, "breach": 0, "bound": 24, "suppress": 65, "smoke": 3, "fallback": 0 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 2 } | officers [true, true]
+AUTOTEST field/capture 2t day 30s | alive 20 v 24 | dead 6 | score 2-4 | sim 9.76 ms/tick
+AUTOTEST field/capture 2t day | points A:-1 B:-1 C:-1 |  | over=false
+AUTOTEST trenches/capture 2t day 12s | cover types { "low": 5 }
+AUTOTEST trenches/capture 2t day 12s | squad objectives 0:-1 0:0 0:0 0:0 0:-1 0:0 0:-1 0:-1 1:-1 1:2 1:2 1:2 1:-1 1:-1 1:-1 1:-1 1:-1
+AUTOTEST trenches/capture 2t day 12s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST trenches/capture 2t day 12s | morale 77/74 broken 0/0 lowammo 0/0 leaders 17/17 squads | routs 0/0 shots 203/101 hits 4/1
+AUTOTEST trenches/capture 2t day 12s | vehicles: jeep0 hp520 crew2 spd-3.5, tank0 hp1800 crew3 spd0.0, mortar0 hp260 crew1 spd0.0, radar0 hp750 crew1 spd0.0, nest0 hp899 crew1 spd0.0, nest0 hp900 crew1 spd0.0, jeep1 hp499 crew2 spd8.8, tank1 hp1800 crew3 spd3.0, mortar1 hp260 crew1 spd0.0, radar1 hp750 crew1 spd0.0, nest1 hp888 crew0 spd0.0, nest1 hp900 crew1 spd0.0, jeep-1 hp189 crew0 spd0.0, technical-1 hp134 crew0 spd0.0 | riding 17 chute 0
+AUTOTEST trenches/capture 2t day 12s | t0 spawn(-96,0) avg(-68,-4) t1 spawn(96,0) avg(60,-8)
+AUTOTEST trenches/capture 2t day 12s | knees ok/backward: body 47/1, target 48/1
+AUTOTEST trenches/capture 2t day 12s | teams 2 alive [22, 22]
+AUTOTEST trenches/capture 2t day 12s | prof vehicles 2.97 soldiers 6.48 ms/tick
+AUTOTEST trenches/capture 2t day 12s | soldiers inside buildings 0
+AUTOTEST trenches/capture 2t day 12s | squad events { "flank": 1, "breach": 0, "bound": 28, "suppress": 76, "smoke": 6, "fallback": 0, "flank_ok": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0 } | officers [true, true]
+AUTOTEST trenches/capture 2t day 12s | alive 22 v 22 | dead 0 | score 0-0 | sim 10.06 ms/tick
+AUTOTEST trenches/capture 2t day | ordered soldiers dist to goal [2, 3, 0] | followers dist to leader [19, 25, 12, 11]
+AUTOTEST trenches/capture 2t day 30s | cover types { "low": 3 }
+AUTOTEST trenches/capture 2t day 30s | squad objectives 0:-1 0:0 0:0 0:0 0:-1 0:0 0:-1 0:-1 1:-1 1:2 1:2 1:2 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 0:-1 1:-1
+AUTOTEST trenches/capture 2t day 30s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST trenches/capture 2t day 30s | morale 72/74 broken 0/0 lowammo 0/0 leaders 19/21 squads | routs 0/0 shots 376/167 hits 17/1
+AUTOTEST trenches/capture 2t day 30s | vehicles: jeep0 hp520 crew2 spd-0.5, tank0 hp743 crew0 spd0.0, mortar0 hp260 crew1 spd0.0, radar0 hp654 crew1 spd0.0, nest0 hp700 crew1 spd0.0, nest0 hp900 crew1 spd0.0, jeep1 hp0 crew0 spd0.0 WRECK, tank1 hp1373 crew2 spd0.0, mortar1 hp260 crew1 spd0.0, radar1 hp750 crew1 spd0.0, nest1 hp888 crew1 spd0.0, nest1 hp884 crew1 spd0.0, jeep-1 hp172 crew0 spd0.0, technical-1 hp0 crew0 spd0.0 WRECK, armoredcar1 hp1000 crew2 spd6.4, halftrack1 hp900 crew2 spd8.0, motorbike0 hp200 crew2 spd-2.8, atgun1 hp520 crew2 spd0.0 | riding 20 chute 0
+AUTOTEST trenches/capture 2t day 30s | t0 spawn(-96,0) avg(-64,-6) t1 spawn(96,0) avg(55,-9)
+AUTOTEST trenches/capture 2t day 30s | knees ok/backward: body 40/0, target 40/0
+AUTOTEST trenches/capture 2t day 30s | teams 2 alive [18, 24]
+AUTOTEST trenches/capture 2t day 30s | prof vehicles 3.10 soldiers 6.34 ms/tick
+AUTOTEST trenches/capture 2t day 30s | soldiers inside buildings 0
+AUTOTEST trenches/capture 2t day 30s | squad events { "flank": 1, "breach": 0, "bound": 36, "suppress": 84, "smoke": 6, "fallback": 0, "flank_ok": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0 } | officers [true, true]
+AUTOTEST trenches/capture 2t day 30s | alive 18 v 24 | dead 10 | score 4-3 | sim 10.54 ms/tick
+AUTOTEST trenches/capture 2t day | points A:-1 B:-1 C:-1 |  | over=false
+AUTOTEST valley/capture 2t day 12s | cover types { "low": 8 }
+AUTOTEST valley/capture 2t day 12s | squad objectives 0:0 0:-1 0:0 0:0 0:-1 0:-1 0:-1 0:-1 1:2 1:1 1:2 1:2 1:-1 1:-1 1:-1 1:-1 1:2
+AUTOTEST valley/capture 2t day 12s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST valley/capture 2t day 12s | morale 77/80 broken 0/0 lowammo 0/0 leaders 17/17 squads | routs 0/0 shots 0/0 hits 0/0
+AUTOTEST valley/capture 2t day 12s | vehicles: jeep0 hp520 crew2 spd-3.5, tank0 hp1800 crew3 spd0.0, mortar0 hp260 crew1 spd0.0, radar0 hp750 crew1 spd0.0, nest0 hp900 crew1 spd0.0, nest0 hp900 crew1 spd0.0, jeep1 hp520 crew2 spd-3.5, tank1 hp1800 crew3 spd0.0, mortar1 hp260 crew1 spd0.0, radar1 hp750 crew1 spd0.0, nest1 hp900 crew1 spd0.0, nest1 hp900 crew1 spd0.0, jeep-1 hp137 crew0 spd0.0, truck-1 hp244 crew0 spd0.0, jeep-1 hp162 crew0 spd0.0 | riding 18 chute 0
+AUTOTEST valley/capture 2t day 12s | t0 spawn(-260,0) avg(-241,4) t1 spawn(260,0) avg(238,-8)
+AUTOTEST valley/capture 2t day 12s | knees ok/backward: body 52/0, target 52/0
+AUTOTEST valley/capture 2t day 12s | teams 2 alive [22, 22]
+AUTOTEST valley/capture 2t day 12s | prof vehicles 1.72 soldiers 3.52 ms/tick
+AUTOTEST valley/capture 2t day 12s | soldiers inside buildings 0
+AUTOTEST valley/capture 2t day 12s | squad events { "flank": 1, "breach": 0, "bound": 41, "suppress": 84, "smoke": 6, "fallback": 0, "flank_ok": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 1 } | officers [true, true]
+AUTOTEST valley/capture 2t day 12s | alive 22 v 22 | dead 0 | score 0-0 | sim 5.61 ms/tick
+AUTOTEST valley/capture 2t day | ordered soldiers dist to goal [3, 10, 17] | followers dist to leader [3, 3, 6, 5]
+AUTOTEST valley/capture 2t day 60s | cover types { "low": 5 }
+AUTOTEST valley/capture 2t day 60s | squad objectives 0:0 0:-1 0:0 0:0 0:-1 0:-1 0:-1 0:-1 1:2 1:1 1:2 1:2 1:-1 1:-1 1:-1 1:-1 1:2 1:-1 1:-1 0:-1 1:2
+AUTOTEST valley/capture 2t day 60s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST valley/capture 2t day 60s | morale 77/79 broken 0/0 lowammo 0/0 leaders 21/21 squads | routs 0/0 shots 0/0 hits 0/0
+AUTOTEST valley/capture 2t day 60s | vehicles: jeep0 hp520 crew2 spd0.0, tank0 hp1800 crew3 spd0.0, mortar0 hp260 crew1 spd0.0, radar0 hp750 crew1 spd0.0, nest0 hp900 crew1 spd0.0, nest0 hp900 crew1 spd0.0, jeep1 hp520 crew2 spd11.1, tank1 hp1800 crew3 spd7.5, mortar1 hp260 crew1 spd0.0, radar1 hp750 crew1 spd0.0, nest1 hp900 crew1 spd0.0, nest1 hp900 crew1 spd0.0, jeep1 hp286 crew1 spd-3.5, truck-1 hp244 crew0 spd0.0, jeep-1 hp162 crew0 spd0.0, armoredcar1 hp1000 crew2 spd0.0, halftrack1 hp900 crew2 spd8.0, motorbike0 hp200 crew0 spd0.0 WRECK | riding 23 chute 0
+AUTOTEST valley/capture 2t day 60s | t0 spawn(-260,0) avg(-257,9) t1 spawn(260,0) avg(132,-3)
+AUTOTEST valley/capture 2t day 60s | knees ok/backward: body 52/0, target 53/0
+AUTOTEST valley/capture 2t day 60s | teams 2 alive [24, 26]
+AUTOTEST valley/capture 2t day 60s | prof vehicles 2.06 soldiers 6.38 ms/tick
+AUTOTEST valley/capture 2t day 60s | soldiers inside buildings 5
+AUTOTEST valley/capture 2t day 60s | squad events { "flank": 1, "breach": 0, "bound": 70, "suppress": 84, "smoke": 6, "fallback": 0, "flank_ok": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 3 } | officers [true, true]
+AUTOTEST valley/capture 2t day 60s | alive 24 v 26 | dead 0 | score 0-0 | sim 9.23 ms/tick
+AUTOTEST valley/capture 2t day | points A:-1 B:-1 C:-1 |  | over=false
+AUTOTEST valley/frontline 2t day 12s | cover types { "low": 1 }
+AUTOTEST valley/frontline 2t day 12s | squad objectives 0:2 0:2 0:2 0:2 0:2 0:2 0:2 0:2 1:2 1:2 1:2 1:2 1:2 1:2 1:2 1:2 1:2
+AUTOTEST valley/frontline 2t day 12s | builds hq0:ok, hq1:ok, fob1:0% | spawnable [true, true] | wall-leaners 0
+AUTOTEST valley/frontline 2t day 12s | morale 77/80 broken 0/0 lowammo 0/0 leaders 16/17 squads | routs 0/0 shots 27/9 hits 0/0
+AUTOTEST valley/frontline 2t day 12s | vehicles: jeep0 hp0 crew0 spd0.0 WRECK, tank0 hp1800 crew3 spd0.0, mortar0 hp260 crew1 spd0.0, radar0 hp750 crew1 spd0.0, nest0 hp900 crew1 spd0.0, nest0 hp900 crew1 spd0.0, jeep1 hp520 crew2 spd-3.5, tank1 hp1800 crew3 spd7.5, mortar1 hp260 crew1 spd0.0, radar1 hp750 crew1 spd-2.8, nest1 hp898 crew1 spd0.0, nest1 hp900 crew1 spd0.0, halftrack-1 hp359 crew0 spd0.0, technical-1 hp124 crew0 spd0.0, tank-1 hp558 crew0 spd0.0 | riding 16 chute 0
+AUTOTEST valley/frontline 2t day 12s | t0 spawn(-260,0) avg(-177,-5) t1 spawn(260,0) avg(144,7)
+AUTOTEST valley/frontline 2t day 12s | knees ok/backward: body 48/0, target 48/0
+AUTOTEST valley/frontline 2t day 12s | teams 2 alive [18, 22]
+AUTOTEST valley/frontline 2t day 12s | prof vehicles 1.97 soldiers 3.87 ms/tick
+AUTOTEST valley/frontline 2t day 12s | soldiers inside buildings 0
+AUTOTEST valley/frontline 2t day 12s | squad events { "flank": 1, "breach": 0, "bound": 74, "suppress": 84, "smoke": 6, "fallback": 0, "flank_ok": 1, "trail": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 2 } | officers [true, true]
+AUTOTEST valley/frontline 2t day 12s | alive 18 v 22 | dead 4 | score 0-2 | sim 6.34 ms/tick
+AUTOTEST valley/frontline 2t day | ordered soldiers dist to goal [0, 3, 3] | followers dist to leader [11, 18, 34]
+AUTOTEST valley/frontline 2t day 75s | cover types { "low": 2 }
+AUTOTEST valley/frontline 2t day 75s | squad objectives 0:2 0:2 0:2 0:2 0:2 0:2 0:2 0:2 1:1 1:2 1:2 1:2 1:2 1:2 1:2 1:2 1:2 0:-1 1:-1 1:-1 0:-1 1:-1 1:-1
+AUTOTEST valley/frontline 2t day 75s | builds hq0:ok, hq1:ok, fob1:25% | spawnable [true, true] | wall-leaners 0
+AUTOTEST valley/frontline 2t day 75s | morale 77/73 broken 0/0 lowammo 0/1 leaders 19/23 squads | routs 0/0 shots 568/916 hits 2/0
+AUTOTEST valley/frontline 2t day 75s | vehicles: tank0 hp826 crew2 spd-2.1, mortar0 hp260 crew1 spd0.0, radar0 hp750 crew1 spd0.0, nest0 hp861 crew1 spd0.0, nest0 hp883 crew1 spd0.0, jeep1 hp80 crew0 spd0.0, tank1 hp448 crew0 spd0.0, mortar1 hp260 crew1 spd0.0, radar1 hp750 crew1 spd0.0, nest1 hp753 crew0 spd0.0, nest1 hp826 crew0 spd0.0, halftrack-1 hp354 crew0 spd0.0, technical-1 hp124 crew0 spd0.0, tank-1 hp558 crew0 spd0.0, gunship0 hp493 crew2 spd0.0, armoredcar1 hp1000 crew2 spd13.5, halftrack1 hp778 crew0 spd0.0, motorbike0 hp200 crew0 spd0.0 WRECK, fighter1 hp146 crew1 spd0.0, atgun1 hp0 crew0 spd0.0 WRECK | riding 13 chute 0
+AUTOTEST valley/frontline 2t day 75s | t0 spawn(-260,0) avg(-110,-1) t1 spawn(260,0) avg(93,7)
+AUTOTEST valley/frontline 2t day 75s | knees ok/backward: body 47/0, target 47/0
+AUTOTEST valley/frontline 2t day 75s | teams 2 alive [22, 19]
+AUTOTEST valley/frontline 2t day 75s | prof vehicles 3.10 soldiers 5.35 ms/tick
+AUTOTEST valley/frontline 2t day 75s | soldiers inside buildings 8
+AUTOTEST valley/frontline 2t day 75s | squad events { "flank": 3, "breach": 1, "bound": 106, "suppress": 113, "smoke": 6, "fallback": 0, "flank_ok": 3, "trail": 1, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 3, "own_gun": 1, "took_gun": 1 } | officers [true, true]
+AUTOTEST valley/frontline 2t day 75s | alive 22 v 19 | dead 14 | score 8-2 | sim 9.60 ms/tick
+AUTOTEST valley/frontline 2t day | points A:0 B:0 C:1 D:1 E:1 | tickets 88 : 90 | over=false
+AUTOTEST front/assault 2t day 12s | cover types { "low": 7 }
+AUTOTEST front/assault 2t day 12s | squad objectives 0:0 0:0 0:0 0:0 0:-1 0:-1 0:-1 0:-1 1:0 1:0 1:1 1:0 1:-1 1:-1 1:-1 1:-1 1:-1
+AUTOTEST front/assault 2t day 12s | builds hq0:ok, mgnest1:1% | spawnable [true, true] | wall-leaners 0
+AUTOTEST front/assault 2t day 12s | morale 72/60 broken 0/0 lowammo 0/0 leaders 16/17 squads | routs 0/0 shots 200/125 hits 18/9
+AUTOTEST front/assault 2t day 12s | vehicles: jeep0 hp427 crew2 spd13.5, tank0 hp1767 crew2 spd-0.2, mortar0 hp260 crew1 spd0.0, radar0 hp749 crew1 spd0.0, nest0 hp556 crew0 spd0.0, nest0 hp558 crew0 spd0.0, jeep1 hp462 crew2 spd11.1, tank1 hp1475 crew2 spd2.9, mortar1 hp260 crew1 spd0.0, radar1 hp744 crew1 spd10.0, nest1 hp900 crew1 spd0.0, nest1 hp826 crew0 spd0.0, tank-1 hp506 crew0 spd0.0, halftrack-1 hp313 crew0 spd0.0, jeep-1 hp0 crew0 spd0.0 WRECK | riding 13 chute 0
+AUTOTEST front/assault 2t day 12s | t0 spawn(-225,0) avg(-214,-3) t1 spawn(225,0) avg(-113,-11)
+AUTOTEST front/assault 2t day 12s | knees ok/backward: body 42/0, target 42/0
+AUTOTEST front/assault 2t day 12s | teams 2 alive [20, 19]
+AUTOTEST front/assault 2t day 12s | prof vehicles 2.87 soldiers 4.77 ms/tick
+AUTOTEST front/assault 2t day 12s | soldiers inside buildings 0
+AUTOTEST front/assault 2t day 12s | squad events { "flank": 4, "breach": 1, "bound": 109, "suppress": 132, "smoke": 6, "fallback": 0, "flank_ok": 4, "trail": 1, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 1 } | officers [true, true]
+AUTOTEST front/assault 2t day 12s | alive 20 v 19 | dead 3 | score 1-2 | sim 8.42 ms/tick
+AUTOTEST front/assault 2t day | ordered soldiers dist to goal [0, 7, 1] | followers dist to leader [2, 8, 5]
+AUTOTEST front/assault 2t day 50s | cover types { "low": 5 }
+AUTOTEST front/assault 2t day 50s | squad objectives 0:0 0:0 0:0 0:0 0:-1 0:-1 0:-1 0:-1 1:0 1:0 1:1 1:0 1:-1 1:-1 1:-1 1:-1 1:-1 0:-1 0:-1 1:-1 1:-1
+AUTOTEST front/assault 2t day 50s | builds hq0:ok, mgnest1:2%, sandbags1:0%, mgnest1:0%, sandbags1:0% | spawnable [true, true] | wall-leaners 0
+AUTOTEST front/assault 2t day 50s | morale 68/56 broken 0/0 lowammo 0/0 leaders 17/21 squads | routs 0/0 shots 733/582 hits 50/29
+AUTOTEST front/assault 2t day 50s | vehicles: jeep0 hp318 crew0 spd0.0, tank0 hp1767 crew2 spd0.0, mortar0 hp260 crew1 spd0.0, radar0 hp743 crew1 spd0.0, nest0 hp212 crew0 spd0.0, nest0 hp558 crew0 spd0.0, jeep1 hp223 crew0 spd0.0, mortar1 hp260 crew1 spd0.0, radar1 hp744 crew1 spd0.0, nest1 hp845 crew0 spd0.0, nest1 hp825 crew0 spd0.0, tank-1 hp506 crew0 spd0.0, halftrack-1 hp231 crew0 spd0.0, jeep-1 hp0 crew0 spd0.0 WRECK, gunship0 hp703 crew2 spd0.0, motorbike0 hp186 crew0 spd0.0, atgun1 hp0 crew0 spd0.0 WRECK | riding 8 chute 0
+AUTOTEST front/assault 2t day 50s | t0 spawn(-225,0) avg(-196,8) t1 spawn(225,0) avg(-106,-4)
+AUTOTEST front/assault 2t day 50s | knees ok/backward: body 34/2, target 34/2
+AUTOTEST front/assault 2t day 50s | teams 2 alive [19, 13]
+AUTOTEST front/assault 2t day 50s | prof vehicles 2.59 soldiers 5.35 ms/tick
+AUTOTEST front/assault 2t day 50s | soldiers inside buildings 0
+AUTOTEST front/assault 2t day 50s | squad events { "flank": 7, "breach": 1, "bound": 122, "suppress": 181, "smoke": 6, "fallback": 0, "flank_ok": 5, "trail": 1, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 2, "own_gun": 1 } | officers [true, true]
+AUTOTEST front/assault 2t day 50s | alive 19 v 13 | dead 16 | score 7-7 | sim 8.79 ms/tick
+AUTOTEST front/assault 2t day | points A:1 B:1 C:1 D:1 | attackers' tickets 93 | over=false
+AUTOTEST town/laststand 2t day 12s | cover types { "corner": 1, "low": 1 }
+AUTOTEST town/laststand 2t day 12s | squad objectives 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 1:-1 1:-1 1:-1
+AUTOTEST town/laststand 2t day 12s | builds sandbags0:ok | spawnable [true, true] | wall-leaners 0
+AUTOTEST town/laststand 2t day 12s | morale 80/0 broken 0/0 lowammo 0/0 leaders 10/10 squads | routs 0/0 shots 3/0 hits 0/0
+AUTOTEST town/laststand 2t day 12s | vehicles: jeep0 hp520 crew2 spd-3.5, tank0 hp1800 crew3 spd0.9, mortar0 hp260 crew1 spd0.0, nest0 hp900 crew1 spd0.0, nest0 hp900 crew1 spd0.0, truck1 hp650 crew8 spd11.0 st0 d31 | riding 16 chute 0
+AUTOTEST town/laststand 2t day 12s | t0 spawn(-96,0) avg(-19,-2) t1 spawn(96,0) avg(127,0)
+AUTOTEST town/laststand 2t day 12s | knees ok/backward: body 24/1, target 25/0
+AUTOTEST town/laststand 2t day 12s | teams 2 alive [21, 8]
+AUTOTEST town/laststand 2t day 12s | prof vehicles 0.58 soldiers 4.41 ms/tick
+AUTOTEST town/laststand 2t day 12s | soldiers inside buildings 4
+AUTOTEST town/laststand 2t day 12s | squad events { "flank": 7, "breach": 1, "bound": 125, "suppress": 184, "smoke": 6, "fallback": 0, "flank_ok": 5, "trail": 1, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0 } | officers [true, true]
+AUTOTEST town/laststand 2t day 12s | alive 21 v 8 | dead 0 | score 0-0 | sim 5.20 ms/tick
+AUTOTEST town/laststand 2t day | ordered soldiers dist to goal [28, 74] | followers dist to leader []
+AUTOTEST town/laststand 2t day 45s | cover types { "wall": 1, "low": 3 }
+AUTOTEST town/laststand 2t day 45s | squad objectives 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1
+AUTOTEST town/laststand 2t day 45s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST town/laststand 2t day 45s | morale 63/78 broken 0/0 lowammo 0/0 leaders 11/15 squads | routs 0/0 shots 10/10 hits 0/0
+AUTOTEST town/laststand 2t day 45s | vehicles: jeep0 hp520 crew2 spd8.0, tank0 hp1628 crew2 spd0.0, mortar0 hp236 crew0 spd0.0, nest0 hp872 crew1 spd0.0, nest0 hp346 crew1 spd0.0, truck1 hp569 crew0 spd0.0 st0 d60 | riding 6 chute 0
+AUTOTEST town/laststand 2t day 45s | t0 spawn(-96,0) avg(-15,-1) t1 spawn(96,0) avg(76,8)
+AUTOTEST town/laststand 2t day 45s | knees ok/backward: body 31/1, target 32/0
+AUTOTEST town/laststand 2t day 45s | teams 2 alive [14, 11]
+AUTOTEST town/laststand 2t day 45s | prof vehicles 0.95 soldiers 3.72 ms/tick
+AUTOTEST town/laststand 2t day 45s | soldiers inside buildings 3
+AUTOTEST town/laststand 2t day 45s | squad events { "flank": 7, "breach": 1, "bound": 134, "suppress": 192, "smoke": 8, "fallback": 0, "flank_ok": 5, "trail": 1, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 1, "own_gun": 1 } | officers [true, true]
+AUTOTEST town/laststand 2t day 45s | alive 14 v 11 | dead 15 | score 8-0 | sim 5.25 ms/tick
+AUTOTEST town/laststand 2t day | points A:0 | wave 2 | over=false
+AUTOTEST field/capture 4t night 12s | cover types { "low": 11, "corner": 2 }
+AUTOTEST field/capture 4t night 12s | squad objectives 0:0 0:0 0:0 0:0 1:2 1:1 1:4 1:4 2:4 2:4 2:4 2:4 3:4 3:4 3:4 3:4 2:-1 3:-1 1:-1
+AUTOTEST field/capture 4t night 12s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST field/capture 4t night 12s | morale 77/81 broken 0/0 lowammo 0/0 leaders 16/19 squads | routs 0/0 shots 127/154 hits 3/7
+AUTOTEST field/capture 4t night 12s | vehicles: jeep0 hp0 crew0 spd0.0 WRECK, tank0 hp1800 crew3 spd3.2, jeep1 hp481 crew1 spd0.0, tank1 hp1800 crew3 spd-2.4, jeep2 hp0 crew0 spd0.0 WRECK, tank2 hp1764 crew2 spd0.0, jeep3 hp0 crew0 spd0.0 WRECK, tank3 hp1182 crew2 spd0.0, armoredcar-1 hp268 crew0 spd0.0, technical-1 hp136 crew0 spd0.0 | riding 11 chute 0
+AUTOTEST field/capture 4t night 12s | t0 spawn(-96,0) avg(-83,10) t1 spawn(96,0) avg(79,-7) t2 spawn(0,-71) avg(-2,-62) t3 spawn(0,71) avg(2,72)
+AUTOTEST field/capture 4t night 12s | knees ok/backward: body 74/0, target 75/0
+AUTOTEST field/capture 4t night 12s | teams 4 alive [14, 15, 13, 12]
+AUTOTEST field/capture 4t night 12s | prof vehicles 2.75 soldiers 7.85 ms/tick
+AUTOTEST field/capture 4t night 12s | soldiers inside buildings 0
+AUTOTEST field/capture 4t night 12s | squad events { "flank": 11, "breach": 1, "bound": 142, "suppress": 221, "smoke": 8, "fallback": 0, "flank_ok": 8, "trail": 1, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 3 } | officers [true, true, true, true]
+AUTOTEST field/capture 4t night 12s | alive 14 v 15 | dead 6 | score 3-2 | sim 11.66 ms/tick
+AUTOTEST field/capture 4t night | ordered soldiers dist to goal [3, 3] | followers dist to leader [11, 12, 13, 10]
+AUTOTEST field/capture 4t night 40s | cover types { "low": 8 }
+AUTOTEST field/capture 4t night 40s | squad objectives 0:0 0:0 0:0 0:0 1:2 1:2 1:4 1:4 2:4 2:4 2:4 2:4 3:4 3:4 3:4 3:4 2:-1 3:-1 1:-1 3:4 2:-1 1:-1
+AUTOTEST field/capture 4t night 40s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST field/capture 4t night 40s | morale 70/51 broken 0/0 lowammo 0/0 leaders 18/22 squads | routs 0/0 shots 344/301 hits 9/14
+AUTOTEST field/capture 4t night 40s | vehicles: jeep0 hp0 crew0 spd0.0 WRECK, tank0 hp1711 crew2 spd0.0, jeep1 hp211 crew1 spd0.0, tank1 hp1501 crew2 spd-2.1, jeep2 hp0 crew0 spd0.0 WRECK, tank2 hp1592 crew2 spd0.0, jeep3 hp0 crew0 spd0.0 WRECK, tank3 hp0 crew0 spd0.0 WRECK, armoredcar-1 hp268 crew0 spd0.0, technical-1 hp72 crew0 spd0.0, motorbike3 hp200 crew2 spd7.6, atgun2 hp520 crew2 spd0.0, halftrack1 hp900 crew2 spd10.1 | riding 13 chute 0
+AUTOTEST field/capture 4t night 40s | t0 spawn(-96,0) avg(-76,24) t1 spawn(96,0) avg(67,-8) t2 spawn(0,-71) avg(-9,-49) t3 spawn(0,71) avg(-17,59)
+AUTOTEST field/capture 4t night 40s | knees ok/backward: body 49/1, target 51/0
+AUTOTEST field/capture 4t night 40s | teams 4 alive [9, 14, 13, 11]
+AUTOTEST field/capture 4t night 40s | prof vehicles 1.85 soldiers 5.93 ms/tick
+AUTOTEST field/capture 4t night 40s | soldiers inside buildings 0
+AUTOTEST field/capture 4t night 40s | squad events { "flank": 14, "breach": 1, "bound": 175, "suppress": 339, "smoke": 9, "fallback": 0, "flank_ok": 12, "trail": 1, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 4, "own_gun": 2 } | officers [true, false, true, false]
+AUTOTEST field/capture 4t night 40s | alive 9 v 14 | dead 19 | score 7-3 | sim 8.92 ms/tick
+AUTOTEST field/capture 4t night | points A:-1 B:3 C:1 D:2 E:-1 |  | over=false
+AUTOTEST town/deathmatch 3t dusk 12s | cover types { "low": 4 }
+AUTOTEST town/deathmatch 3t dusk 12s | squad objectives 0:-1 0:-1 0:-1 0:-1 1:-1 1:-1 1:-1 1:-1 2:-1 2:-1 2:-1 2:-1 1:-1 2:-1
+AUTOTEST town/deathmatch 3t dusk 12s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST town/deathmatch 3t dusk 12s | morale 82/79 broken 0/0 lowammo 0/0 leaders 12/14 squads | routs 0/0 shots 114/114 hits 6/4
+AUTOTEST town/deathmatch 3t dusk 12s | vehicles: jeep0 hp0 crew0 spd0.0 WRECK, tank0 hp1692 crew3 spd0.0, jeep1 hp520 crew2 spd6.0, tank1 hp1800 crew3 spd3.0, jeep2 hp0 crew0 spd0.0 WRECK, tank2 hp1428 crew1 spd0.0, jeep-1 hp0 crew0 spd0.0 WRECK, halftrack-1 hp199 crew0 spd0.0 | riding 9 chute 0
+AUTOTEST town/deathmatch 3t dusk 12s | t0 spawn(-96,0) avg(-90,-4) t1 spawn(96,0) avg(79,-23) t2 spawn(-8,-71) avg(-20,-62)
+AUTOTEST town/deathmatch 3t dusk 12s | knees ok/backward: body 53/2, target 53/0
+AUTOTEST town/deathmatch 3t dusk 12s | teams 3 alive [13, 15, 13]
+AUTOTEST town/deathmatch 3t dusk 12s | prof vehicles 2.03 soldiers 6.09 ms/tick
+AUTOTEST town/deathmatch 3t dusk 12s | soldiers inside buildings 0
+AUTOTEST town/deathmatch 3t dusk 12s | squad events { "flank": 19, "breach": 1, "bound": 182, "suppress": 373, "smoke": 9, "fallback": 0, "flank_ok": 16, "trail": 1, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 1 } | officers [true, true, true]
+AUTOTEST town/deathmatch 3t dusk 12s | alive 13 v 15 | dead 4 | score 0-2 | sim 8.78 ms/tick
+AUTOTEST town/deathmatch 3t dusk | ordered soldiers dist to goal [1, 2, 2] | followers dist to leader [36, 42, 30]
+AUTOTEST town/deathmatch 3t dusk 30s | cover types { "low": 1, "wall": 1 }
+AUTOTEST town/deathmatch 3t dusk 30s | squad objectives 0:-1 0:-1 0:-1 0:-1 1:-1 1:-1 1:-1 1:-1 2:-1 2:-1 2:-1 2:-1 1:-1 2:-1 1:-1
+AUTOTEST town/deathmatch 3t dusk 30s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST town/deathmatch 3t dusk 30s | morale 76/76 broken 0/0 lowammo 0/0 leaders 12/15 squads | routs 0/0 shots 197/212 hits 10/12
+AUTOTEST town/deathmatch 3t dusk 30s | vehicles: jeep0 hp0 crew0 spd0.0 WRECK, tank0 hp899 crew2 spd0.0, jeep1 hp0 crew0 spd0.0 WRECK, tank1 hp368 crew0 spd0.0, jeep2 hp0 crew0 spd0.0 WRECK, tank2 hp1428 crew2 spd-0.2, jeep-1 hp0 crew0 spd0.0 WRECK, halftrack-1 hp199 crew0 spd0.0, jeep1 hp520 crew2 spd15.0 | riding 6 chute 0
+AUTOTEST town/deathmatch 3t dusk 30s | t0 spawn(-96,0) avg(-76,-8) t1 spawn(96,0) avg(59,-17) t2 spawn(-8,-71) avg(-24,-48)
+AUTOTEST town/deathmatch 3t dusk 30s | knees ok/backward: body 48/0, target 49/0
+AUTOTEST town/deathmatch 3t dusk 30s | teams 3 alive [11, 14, 11]
+AUTOTEST town/deathmatch 3t dusk 30s | prof vehicles 1.18 soldiers 5.21 ms/tick
+AUTOTEST town/deathmatch 3t dusk 30s | soldiers inside buildings 2
+AUTOTEST town/deathmatch 3t dusk 30s | squad events { "flank": 19, "breach": 1, "bound": 196, "suppress": 408, "smoke": 9, "fallback": 0, "flank_ok": 17, "trail": 1, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 1, "own_gun": 1, "took_gun": 1 } | officers [true, true, true]
+AUTOTEST town/deathmatch 3t dusk 30s | alive 11 v 14 | dead 11 | score 0-3 | sim 7.08 ms/tick
+AUTOTEST town/deathmatch 3t dusk | points  |  | over=false
+AUTOTEST field/destroy 2t day 12s | cover types { "low": 2, "corner": 3 }
+AUTOTEST field/destroy 2t day 12s | squad objectives 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1
+AUTOTEST field/destroy 2t day 12s | builds hq0:ok, hq1:ok, fob1:0% | spawnable [true, true] | wall-leaners 0
+AUTOTEST field/destroy 2t day 12s | morale 78/78 broken 0/0 lowammo 0/0 leaders 16/17 squads | routs 0/0 shots 120/137 hits 0/9
+AUTOTEST field/destroy 2t day 12s | vehicles: jeep0 hp515 crew1 spd0.0, tank0 hp1800 crew3 spd7.5, mortar0 hp260 crew1 spd0.0, radar0 hp750 crew1 spd-2.8, nest0 hp743 crew0 spd0.0, nest0 hp900 crew1 spd0.0, jeep1 hp267 crew0 spd0.0, tank1 hp1763 crew2 spd0.0, mortar1 hp260 crew1 spd0.0, radar1 hp750 crew1 spd4.0, nest1 hp679 crew0 spd0.0, nest1 hp900 crew1 spd0.0, jeep-1 hp170 crew0 spd0.0, tank-1 hp647 crew0 spd0.0 | riding 12 chute 0
+AUTOTEST field/destroy 2t day 12s | t0 spawn(-96,0) avg(-67,2) t1 spawn(96,0) avg(63,-2)
+AUTOTEST field/destroy 2t day 12s | knees ok/backward: body 49/0, target 49/0
+AUTOTEST field/destroy 2t day 12s | teams 2 alive [21, 21]
+AUTOTEST field/destroy 2t day 12s | prof vehicles 2.97 soldiers 6.03 ms/tick
+AUTOTEST field/destroy 2t day 12s | soldiers inside buildings 0
+AUTOTEST field/destroy 2t day 12s | squad events { "flank": 20, "breach": 1, "bound": 200, "suppress": 425, "smoke": 9, "fallback": 0, "flank_ok": 18, "trail": 1, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 2 } | officers [true, true]
+AUTOTEST field/destroy 2t day 12s | alive 21 v 21 | dead 2 | score 1-1 | sim 9.47 ms/tick
+AUTOTEST field/destroy 2t day | ordered soldiers dist to goal [49, 46, 0] | followers dist to leader [15, 17]
+AUTOTEST field/destroy 2t day 45s | cover types { "corner": 1 }
+AUTOTEST field/destroy 2t day 45s | squad objectives 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 0:-1 1:-1 1:-1 0:-1 1:-1
+AUTOTEST field/destroy 2t day 45s | builds hq0:ok, hq1:ok, fob1:0% | spawnable [true, true] | wall-leaners 0
+AUTOTEST field/destroy 2t day 45s | morale 81/71 broken 0/0 lowammo 0/1 leaders 18/22 squads | routs 0/0 shots 612/814 hits 16/12
+AUTOTEST field/destroy 2t day 45s | vehicles: jeep0 hp0 crew0 spd0.0 WRECK, tank0 hp1800 crew3 spd0.0, mortar0 hp260 crew1 spd0.0, radar0 hp750 crew1 spd0.0, nest0 hp743 crew1 spd0.0, nest0 hp819 crew1 spd0.0, jeep1 hp0 crew0 spd0.0 WRECK, tank1 hp1548 crew2 spd-2.4, mortar1 hp260 crew1 spd0.0, radar1 hp642 crew0 spd0.0, nest1 hp532 crew0 spd0.0, nest1 hp900 crew1 spd0.0, jeep-1 hp104 crew0 spd0.0, tank-1 hp0 crew0 spd0.0 WRECK, gunship0 hp505 crew2 spd0.0, armoredcar1 hp1000 crew2 spd-4.2, halftrack1 hp897 crew2 spd0.0, motorbike0 hp200 crew2 spd11.2, bomber1 hp348 crew2 spd0.0 | riding 21 chute 0
+AUTOTEST field/destroy 2t day 45s | t0 spawn(-96,0) avg(-45,5) t1 spawn(96,0) avg(39,7)
+AUTOTEST field/destroy 2t day 45s | knees ok/backward: body 26/0, target 26/0
+AUTOTEST field/destroy 2t day 45s | teams 2 alive [23, 19]
+AUTOTEST field/destroy 2t day 45s | prof vehicles 3.70 soldiers 5.94 ms/tick
+AUTOTEST field/destroy 2t day 45s | soldiers inside buildings 1
+AUTOTEST field/destroy 2t day 45s | squad events { "flank": 22, "breach": 1, "bound": 215, "suppress": 441, "smoke": 9, "fallback": 0, "flank_ok": 19, "trail": 1, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 2 } | officers [true, true]
+AUTOTEST field/destroy 2t day 45s | alive 23 v 19 | dead 12 | score 9-3 | sim 10.90 ms/tick
+AUTOTEST field/destroy 2t day | points  | destroy their base · HQ 100% · ours 100% | over=false
+AUTOTEST town/breakthrough 2t day 12s | cover types { "low": 3 }
+AUTOTEST town/breakthrough 2t day 12s | squad objectives 0:0 0:0 0:0 0:0 0:-1 0:0 0:-1 0:-1 1:0 1:1 1:0 1:0 1:-1 1:-1 1:-1 1:-1 1:-1
+AUTOTEST town/breakthrough 2t day 12s | builds hq0:ok, mgnest1:ok, mgnest1:ok, wire1:ok, sandbags1:ok, sandbags1:ok, mgnest1:ok, mgnest1:ok, wire1:ok, sandbags1:ok, tower1:ok, tower1:0% | spawnable [true, true] | wall-leaners 0
+AUTOTEST town/breakthrough 2t day 12s | morale 75/70 broken 0/0 lowammo 0/0 leaders 17/17 squads | routs 0/0 shots 119/105 hits 2/5
+AUTOTEST town/breakthrough 2t day 12s | vehicles: nest1 hp900 crew0 spd0.0, nest1 hp847 crew0 spd0.0, nest1 hp900 crew0 spd0.0, nest1 hp900 crew0 spd0.0, jeep0 hp520 crew1 spd8.7, tank0 hp1721 crew2 spd2.9, mortar0 hp260 crew1 spd0.0, radar0 hp750 crew1 spd1.8, nest0 hp804 crew0 spd0.0, nest0 hp898 crew1 spd0.0, jeep1 hp520 crew2 spd-3.5, tank1 hp1800 crew3 spd2.9, mortar1 hp260 crew1 spd0.0, radar1 hp657 crew0 spd0.0, nest1 hp749 crew0 spd0.0, nest1 hp900 crew1 spd0.0, armoredcar-1 hp259 crew0 spd0.0, jeep-1 hp200 crew0 spd0.0 | riding 13 chute 0
+AUTOTEST town/breakthrough 2t day 12s | t0 spawn(-96,0) avg(-66,3) t1 spawn(96,0) avg(69,-3)
+AUTOTEST town/breakthrough 2t day 12s | knees ok/backward: body 50/2, target 52/0
+AUTOTEST town/breakthrough 2t day 12s | teams 2 alive [22, 20]
+AUTOTEST town/breakthrough 2t day 12s | prof vehicles 3.11 soldiers 6.30 ms/tick
+AUTOTEST town/breakthrough 2t day 12s | soldiers inside buildings 0
+AUTOTEST town/breakthrough 2t day 12s | squad events { "flank": 22, "breach": 1, "bound": 220, "suppress": 452, "smoke": 9, "fallback": 0, "flank_ok": 19, "trail": 1, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 2 } | officers [true, false]
+AUTOTEST town/breakthrough 2t day 12s | alive 22 v 20 | dead 2 | score 2-0 | sim 10.01 ms/tick
+AUTOTEST town/breakthrough 2t day | ordered soldiers dist to goal [1, 0, 9] | followers dist to leader [11, 26, 26]
+AUTOTEST town/breakthrough 2t day 35s | cover types { "low": 1, "corner": 1 }
+AUTOTEST town/breakthrough 2t day 35s | squad objectives 0:0 0:0 0:0 0:0 0:-1 0:0 0:-1 0:-1 1:0 1:0 1:0 1:0 1:-1 1:-1 1:-1 1:-1 1:-1 0:-1 0:-1 1:-1
+AUTOTEST town/breakthrough 2t day 35s | builds hq0:ok, mgnest1:ok, mgnest1:ok, wire1:ok, sandbags1:ok, sandbags1:ok, mgnest1:dead, mgnest1:ok, wire1:ok, sandbags1:ok, tower1:ok, tower1:0%, sandbags0:ok | spawnable [true, true] | wall-leaners 0
+AUTOTEST town/breakthrough 2t day 35s | morale 76/74 broken 0/0 lowammo 0/0 leaders 19/20 squads | routs 0/0 shots 266/249 hits 4/5
+AUTOTEST town/breakthrough 2t day 35s | vehicles: nest1 hp900 crew0 spd0.0, nest1 hp847 crew0 spd0.0, nest1 hp0 crew0 spd0.0 WRECK, nest1 hp900 crew0 spd0.0, jeep0 hp0 crew0 spd0.0 WRECK, tank0 hp1721 crew2 spd0.0, mortar0 hp260 crew1 spd0.0, radar0 hp750 crew1 spd0.0, nest0 hp770 crew0 spd0.0, nest0 hp891 crew1 spd0.0, jeep1 hp417 crew2 spd6.4, tank1 hp1180 crew0 spd0.0, mortar1 hp260 crew1 spd0.0, radar1 hp657 crew1 spd0.0, nest1 hp403 crew1 spd0.0, nest1 hp771 crew1 spd0.0, armoredcar-1 hp259 crew0 spd0.0, jeep0 hp286 crew1 spd0.0, gunship0 hp691 crew2 spd0.0, motorbike0 hp200 crew2 spd6.8, atgun1 hp520 crew2 spd0.0 | riding 18 chute 0
+AUTOTEST town/breakthrough 2t day 35s | t0 spawn(-96,0) avg(-39,-3) t1 spawn(96,0) avg(54,-1)
+AUTOTEST town/breakthrough 2t day 35s | knees ok/backward: body 39/1, target 40/0
+AUTOTEST town/breakthrough 2t day 35s | teams 2 alive [24, 20]
+AUTOTEST town/breakthrough 2t day 35s | prof vehicles 2.37 soldiers 6.77 ms/tick
+AUTOTEST town/breakthrough 2t day 35s | soldiers inside buildings 4
+AUTOTEST town/breakthrough 2t day 35s | squad events { "flank": 23, "breach": 1, "bound": 230, "suppress": 469, "smoke": 10, "fallback": 0, "flank_ok": 20, "trail": 1, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 2 } | officers [true, false]
+AUTOTEST town/breakthrough 2t day 35s | alive 24 v 20 | dead 6 | score 4-1 | sim 10.31 ms/tick
+AUTOTEST town/breakthrough 2t day | points A:1 B:1 | break the line · tickets 98 | over=false
+AUTOTEST field/sabotage 2t day 12s | cover types { "low": 1 }
+AUTOTEST field/sabotage 2t day 12s | squad objectives 0:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1
+AUTOTEST field/sabotage 2t day 12s | builds radio1:ok, depot1:ok, mgnest1:ok, tower1:ok, wire1:ok | spawnable [true, true] | wall-leaners 0
+AUTOTEST field/sabotage 2t day 12s | morale 74/80 broken 0/0 lowammo 0/0 leaders 9/9 squads | routs 0/0 shots 0/0 hits 0/0
+AUTOTEST field/sabotage 2t day 12s | vehicles: nest1 hp900 crew1 spd0.0, jeep1 hp520 crew4 spd-3.5, tank1 hp1800 crew4 spd0.0, mortar1 hp260 crew1 spd0.0, nest1 hp900 crew1 spd0.0, nest1 hp900 crew1 spd0.0, truck-1 hp172 crew0 spd0.0, jeep-1 hp192 crew0 spd0.0 | riding 12 chute 0
+AUTOTEST field/sabotage 2t day 12s | t0 spawn(-96,0) avg(-76,-4) t1 spawn(96,0) avg(78,-8)
+AUTOTEST field/sabotage 2t day 12s | knees ok/backward: body 27/0, target 27/0
+AUTOTEST field/sabotage 2t day 12s | teams 2 alive [5, 21]
+AUTOTEST field/sabotage 2t day 12s | prof vehicles 0.84 soldiers 4.74 ms/tick
+AUTOTEST field/sabotage 2t day 12s | soldiers inside buildings 0
+AUTOTEST field/sabotage 2t day 12s | squad events { "flank": 23, "breach": 1, "bound": 233, "suppress": 470, "smoke": 10, "fallback": 0, "flank_ok": 20, "trail": 8, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 1 } | officers [false, true]
+AUTOTEST field/sabotage 2t day 12s | alive 5 v 21 | dead 0 | score 0-0 | sim 5.79 ms/tick
+AUTOTEST field/sabotage 2t day | ordered soldiers dist to goal [0, 0, 0] | followers dist to leader [11, 6]
+AUTOTEST field/sabotage 2t day 35s | cover types { "corner": 1 }
+AUTOTEST field/sabotage 2t day 35s | squad objectives 0:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1
+AUTOTEST field/sabotage 2t day 35s | builds radio1:ok, depot1:ok, mgnest1:ok, tower1:ok, wire1:ok | spawnable [true, true] | wall-leaners 0
+AUTOTEST field/sabotage 2t day 35s | morale 74/78 broken 0/0 lowammo 0/0 leaders 9/9 squads | routs 0/0 shots 0/0 hits 0/0
+AUTOTEST field/sabotage 2t day 35s | vehicles: nest1 hp900 crew1 spd0.0, jeep1 hp491 crew4 spd6.0, tank1 hp1800 crew4 spd0.9, mortar1 hp260 crew1 spd0.0, nest1 hp900 crew1 spd0.0, nest1 hp900 crew1 spd0.0, truck-1 hp172 crew0 spd0.0, jeep-1 hp192 crew0 spd0.0 | riding 12 chute 0
+AUTOTEST field/sabotage 2t day 35s | t0 spawn(-96,0) avg(-73,-3) t1 spawn(96,0) avg(61,-5)
+AUTOTEST field/sabotage 2t day 35s | knees ok/backward: body 28/0, target 28/0
+AUTOTEST field/sabotage 2t day 35s | teams 2 alive [5, 21]
+AUTOTEST field/sabotage 2t day 35s | prof vehicles 0.76 soldiers 4.70 ms/tick
+AUTOTEST field/sabotage 2t day 35s | soldiers inside buildings 0
+AUTOTEST field/sabotage 2t day 35s | squad events { "flank": 23, "breach": 1, "bound": 241, "suppress": 471, "smoke": 10, "fallback": 0, "flank_ok": 20, "trail": 13, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 1 } | officers [false, true]
+AUTOTEST field/sabotage 2t day 35s | alive 5 v 21 | dead 0 | score 0-0 | sim 5.72 ms/tick
+AUTOTEST field/sabotage 2t day | points  | targets left: 2 | over=false
+AUTOTEST town/siege 2t day 12s | cover types { "low": 5 }
+AUTOTEST town/siege 2t day 12s | squad objectives 0:2 0:-1 0:2 0:2 0:-1 0:-1 0:-1 0:-1 1:0 1:2 1:2 1:2 1:-1 1:-1 1:-1 1:-1 1:-1
+AUTOTEST town/siege 2t day 12s | builds hq1:ok, mgnest0:ok, mgnest0:ok, wire0:ok, sandbags0:ok, sandbags0:ok, hospital0:ok, traps0:ok | spawnable [true, true] | wall-leaners 0
+AUTOTEST town/siege 2t day 12s | morale 80/77 broken 0/0 lowammo 0/0 leaders 17/17 squads | routs 0/0 shots 57/47 hits 1/2
+AUTOTEST town/siege 2t day 12s | vehicles: nest0 hp759 crew0 spd0.0, nest0 hp645 crew0 spd0.0, jeep0 hp520 crew2 spd-1.3, tank0 hp1776 crew2 spd-2.4, mortar0 hp260 crew1 spd0.0, radar0 hp743 crew1 spd0.0, nest0 hp791 crew0 spd0.0, nest0 hp900 crew1 spd0.0, jeep1 hp513 crew2 spd4.0, tank1 hp1800 crew3 spd-0.8, mortar1 hp260 crew1 spd0.0, radar1 hp681 crew0 spd0.0, nest1 hp780 crew0 spd0.0, nest1 hp900 crew1 spd0.0, halftrack-1 hp295 crew0 spd0.0, jeep-1 hp120 crew0 spd0.0 | riding 14 chute 0
+AUTOTEST town/siege 2t day 12s | t0 spawn(-96,0) avg(-75,9) t1 spawn(96,0) avg(64,-8)
+AUTOTEST town/siege 2t day 12s | knees ok/backward: body 48/2, target 50/0
+AUTOTEST town/siege 2t day 12s | teams 2 alive [22, 22]
+AUTOTEST town/siege 2t day 12s | prof vehicles 2.73 soldiers 5.89 ms/tick
+AUTOTEST town/siege 2t day 12s | soldiers inside buildings 1
+AUTOTEST town/siege 2t day 12s | squad events { "flank": 23, "breach": 1, "bound": 245, "suppress": 477, "smoke": 10, "fallback": 0, "flank_ok": 20, "trail": 13, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0 } | officers [true, true]
+AUTOTEST town/siege 2t day 12s | alive 22 v 22 | dead 0 | score 0-0 | sim 9.26 ms/tick
+AUTOTEST town/siege 2t day | ordered soldiers dist to goal [1, 9, 32] | followers dist to leader [4, 20]
+AUTOTEST town/siege 2t day 35s | cover types {  }
+AUTOTEST town/siege 2t day 35s | squad objectives 0:2 0:-1 0:2 0:2 0:-1 0:-1 0:-1 0:-1 1:0 1:0 1:2 1:2 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1
+AUTOTEST town/siege 2t day 35s | builds hq1:ok, mgnest0:ok, mgnest0:ok, wire0:ok, sandbags0:ok, sandbags0:ok, hospital0:ok, traps0:ok, fob1:17% | spawnable [true, true] | wall-leaners 0
+AUTOTEST town/siege 2t day 35s | morale 80/69 broken 0/0 lowammo 0/0 leaders 20/21 squads | routs 0/0 shots 116/88 hits 1/2
+AUTOTEST town/siege 2t day 35s | vehicles: nest0 hp708 crew0 spd0.0, nest0 hp538 crew0 spd0.0, jeep0 hp178 crew0 spd0.0, tank0 hp1641 crew2 spd-0.8, mortar0 hp260 crew1 spd0.0, radar0 hp635 crew1 spd0.0, nest0 hp737 crew1 spd0.0, nest0 hp868 crew1 spd0.0, jeep1 hp0 crew0 spd0.0 WRECK, tank1 hp1794 crew2 spd0.0, mortar1 hp260 crew1 spd0.0, radar1 hp670 crew1 spd0.0, nest1 hp765 crew1 spd0.0, nest1 hp750 crew1 spd0.0, halftrack-1 hp283 crew0 spd0.0, jeep1 hp286 crew2 spd0.0, armoredcar1 hp977 crew2 spd0.0, halftrack1 hp900 crew2 spd-1.8, atgun1 hp520 crew2 spd0.0 | riding 20 chute 0
+AUTOTEST town/siege 2t day 35s | t0 spawn(-96,0) avg(-51,5) t1 spawn(96,0) avg(50,-4)
+AUTOTEST town/siege 2t day 35s | knees ok/backward: body 40/0, target 40/0
+AUTOTEST town/siege 2t day 35s | teams 2 alive [21, 23]
+AUTOTEST town/siege 2t day 35s | prof vehicles 3.03 soldiers 6.06 ms/tick
+AUTOTEST town/siege 2t day 35s | soldiers inside buildings 2
+AUTOTEST town/siege 2t day 35s | squad events { "flank": 25, "breach": 1, "bound": 255, "suppress": 500, "smoke": 10, "fallback": 0, "flank_ok": 22, "trail": 13, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0 } | officers [true, true]
+AUTOTEST town/siege 2t day 35s | alive 21 v 23 | dead 5 | score 4-1 | sim 10.42 ms/tick
+AUTOTEST town/siege 2t day | points A:0 B:0 C:0 | supply 115 · 7:24 left | over=false
+AUTOTEST factory/capture 2t day 12s | cover types {  }
+AUTOTEST factory/capture 2t day 12s | squad objectives 0:-1 0:0 0:0 0:0 0:-1 0:-1 0:-1 0:-1 1:-1 1:2 1:2 1:2 1:-1 1:-1 1:-1 1:-1 1:2
+AUTOTEST factory/capture 2t day 12s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST factory/capture 2t day 12s | morale 77/83 broken 0/0 lowammo 0/0 leaders 17/17 squads | routs 0/0 shots 0/0 hits 0/0
+AUTOTEST factory/capture 2t day 12s | vehicles: jeep0 hp520 crew2 spd0.0, tank0 hp1800 crew3 spd0.0, mortar0 hp260 crew1 spd0.0, radar0 hp750 crew1 spd0.0, nest0 hp900 crew1 spd0.0, nest0 hp900 crew1 spd0.0, jeep1 hp520 crew2 spd0.0, tank1 hp1800 crew4 spd0.0, mortar1 hp260 crew1 spd0.0, radar1 hp750 crew1 spd0.0, nest1 hp900 crew1 spd0.0, nest1 hp900 crew1 spd0.0, jeep-1 hp207 crew0 spd0.0, technical-1 hp179 crew0 spd0.0 | riding 19 chute 0
+AUTOTEST factory/capture 2t day 12s | t0 spawn(-125,0) avg(-111,12) t1 spawn(125,0) avg(117,-11)
+AUTOTEST factory/capture 2t day 12s | knees ok/backward: body 50/0, target 50/0
+AUTOTEST factory/capture 2t day 12s | teams 2 alive [22, 22]
+AUTOTEST factory/capture 2t day 12s | prof vehicles 1.56 soldiers 4.05 ms/tick
+AUTOTEST factory/capture 2t day 12s | soldiers inside buildings 1
+AUTOTEST factory/capture 2t day 12s | squad events { "flank": 25, "breach": 1, "bound": 259, "suppress": 500, "smoke": 10, "fallback": 0, "flank_ok": 22, "trail": 13, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 1 } | officers [true, true]
+AUTOTEST factory/capture 2t day 12s | alive 22 v 22 | dead 0 | score 0-0 | sim 5.96 ms/tick
+AUTOTEST factory/capture 2t day | ordered soldiers dist to goal [3, 2, 0] | followers dist to leader [1, 6, 5, 3]
+AUTOTEST factory/capture 2t day 35s | cover types { "low": 3, "corner": 1 }
+AUTOTEST factory/capture 2t day 35s | squad objectives 0:-1 0:0 0:0 0:0 0:-1 0:-1 0:-1 0:-1 1:-1 1:2 1:2 1:2 1:-1 1:-1 1:-1 1:-1 1:2 1:-1 1:-1 0:-1 1:-1
+AUTOTEST factory/capture 2t day 35s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST factory/capture 2t day 35s | morale 82/75 broken 0/0 lowammo 0/0 leaders 21/21 squads | routs 0/0 shots 26/53 hits 0/3
+AUTOTEST factory/capture 2t day 35s | vehicles: jeep0 hp520 crew2 spd-3.5, tank0 hp1800 crew3 spd4.9, mortar0 hp260 crew1 spd0.0, radar0 hp750 crew1 spd0.0, nest0 hp900 crew1 spd0.0, nest0 hp900 crew1 spd0.0, jeep1 hp520 crew2 spd-3.5, tank1 hp1800 crew3 spd7.5, mortar1 hp260 crew1 spd0.0, radar1 hp729 crew1 spd0.0, nest1 hp900 crew1 spd0.0, nest1 hp900 crew1 spd0.0, jeep-1 hp162 crew0 spd0.0, technical-1 hp0 crew0 spd0.0 WRECK, armoredcar1 hp1000 crew2 spd0.1, halftrack1 hp900 crew2 spd5.8, motorbike0 hp200 crew2 spd10.5, atgun1 hp520 crew2 spd1.5 | riding 26 chute 0
+AUTOTEST factory/capture 2t day 35s | t0 spawn(-125,0) avg(-100,15) t1 spawn(125,0) avg(101,-1)
+AUTOTEST factory/capture 2t day 35s | knees ok/backward: body 50/2, target 50/2
+AUTOTEST factory/capture 2t day 35s | teams 2 alive [24, 28]
+AUTOTEST factory/capture 2t day 35s | prof vehicles 2.13 soldiers 5.69 ms/tick
+AUTOTEST factory/capture 2t day 35s | soldiers inside buildings 8
+AUTOTEST factory/capture 2t day 35s | squad events { "flank": 25, "breach": 1, "bound": 269, "suppress": 502, "smoke": 10, "fallback": 0, "flank_ok": 22, "trail": 29, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 2 } | officers [true, true]
+AUTOTEST factory/capture 2t day 35s | alive 24 v 28 | dead 0 | score 0-0 | sim 8.40 ms/tick
+AUTOTEST factory/capture 2t day | points A:0 B:-1 C:-1 |  | over=false
+AUTOTEST field/horde 2t day 12s | cover types { "low": 1 }
+AUTOTEST field/horde 2t day 12s | squad objectives 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 1:-1 1:-1 1:-1
+AUTOTEST field/horde 2t day 12s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST field/horde 2t day 12s | morale 81/74 broken 0/0 lowammo 0/0 leaders 11/11 squads | routs 0/0 shots 0/0 hits 0/0
+AUTOTEST field/horde 2t day 12s | vehicles: jeep0 hp520 crew2 spd-1.4, tank0 hp1800 crew3 spd0.6, mortar0 hp260 crew1 spd0.0, radar0 hp750 crew1 spd-2.8, nest0 hp900 crew1 spd0.0, nest0 hp900 crew1 spd0.0 | riding 9 chute 0
+AUTOTEST field/horde 2t day 12s | t0 spawn(-96,0) avg(-84,10) t1 spawn(96,0) avg(61,-35)
+AUTOTEST field/horde 2t day 12s | knees ok/backward: body 50/0, target 50/0
+AUTOTEST field/horde 2t day 12s | teams 2 alive [22, 14]
+AUTOTEST field/horde 2t day 12s | prof vehicles 0.90 soldiers 4.10 ms/tick
+AUTOTEST field/horde 2t day 12s | soldiers inside buildings 0
+AUTOTEST field/horde 2t day 12s | squad events { "flank": 25, "breach": 1, "bound": 269, "suppress": 502, "smoke": 10, "fallback": 0, "flank_ok": 22, "trail": 33, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0 } | officers [true, false]
+AUTOTEST field/horde 2t day 12s | alive 22 v 14 | dead 0 | score 0-0 | sim 5.23 ms/tick
+AUTOTEST field/horde 2t day | ordered soldiers dist to goal [3, 0, 0] | followers dist to leader [1, 24, 29, 8]
+AUTOTEST field/horde 2t day 30s | cover types { "low": 2 }
+AUTOTEST field/horde 2t day 30s | squad objectives 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 0:-1
+AUTOTEST field/horde 2t day 30s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST field/horde 2t day 30s | morale 80/71 broken 0/0 lowammo 0/0 leaders 18/19 squads | routs 0/0 shots 481/0 hits 27/0
+AUTOTEST field/horde 2t day 30s | vehicles: jeep0 hp520 crew2 spd0.0, tank0 hp1800 crew3 spd0.0, mortar0 hp260 crew1 spd0.0, radar0 hp750 crew1 spd0.0, nest0 hp900 crew1 spd0.0, nest0 hp900 crew1 spd0.0 | riding 9 chute 0
+AUTOTEST field/horde 2t day 30s | t0 spawn(-96,0) avg(-78,-1) t1 spawn(96,0) avg(45,-15)
+AUTOTEST field/horde 2t day 30s | knees ok/backward: body 103/0, target 104/0
+AUTOTEST field/horde 2t day 30s | teams 2 alive [27, 43]
+AUTOTEST field/horde 2t day 30s | prof vehicles 1.75 soldiers 8.44 ms/tick
+AUTOTEST field/horde 2t day 30s | soldiers inside buildings 0
+AUTOTEST field/horde 2t day 30s | squad events { "flank": 25, "breach": 1, "bound": 269, "suppress": 513, "smoke": 10, "fallback": 0, "flank_ok": 22, "trail": 33, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0 } | officers [true, false]
+AUTOTEST field/horde 2t day 30s | alive 27 v 43 | dead 7 | score 7-0 | sim 10.84 ms/tick
+AUTOTEST field/horde 2t day | points  | wave 1 of 10 · 43 coming from the east | over=false
+AUTOTEST town/koth 2t day 12s | cover types { "low": 6 }
+AUTOTEST town/koth 2t day 12s | squad objectives 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 1:0 1:0 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1
+AUTOTEST town/koth 2t day 12s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST town/koth 2t day 12s | morale 73/78 broken 0/0 lowammo 0/0 leaders 16/17 squads | routs 0/0 shots 72/74 hits 2/2
+AUTOTEST town/koth 2t day 12s | vehicles: jeep0 hp520 crew2 spd-3.5, tank0 hp1795 crew2 spd-2.4, mortar0 hp260 crew1 spd0.0, radar0 hp717 crew1 spd0.0, nest0 hp724 crew0 spd0.0, nest0 hp900 crew1 spd0.0, jeep1 hp520 crew2 spd-3.5, tank1 hp1800 crew3 spd2.9, mortar1 hp260 crew1 spd0.0, radar1 hp750 crew0 spd0.0, nest1 hp800 crew0 spd0.0, nest1 hp900 crew1 spd0.0, jeep-1 hp131 crew0 spd0.0, truck-1 hp126 crew0 spd0.0 | riding 14 chute 0
+AUTOTEST town/koth 2t day 12s | t0 spawn(-96,0) avg(-73,1) t1 spawn(96,0) avg(62,-2)
+AUTOTEST town/koth 2t day 12s | knees ok/backward: body 50/0, target 52/0
+AUTOTEST town/koth 2t day 12s | teams 2 alive [21, 22]
+AUTOTEST town/koth 2t day 12s | prof vehicles 2.71 soldiers 6.26 ms/tick
+AUTOTEST town/koth 2t day 12s | soldiers inside buildings 1
+AUTOTEST town/koth 2t day 12s | squad events { "flank": 25, "breach": 1, "bound": 273, "suppress": 519, "smoke": 10, "fallback": 0, "flank_ok": 22, "trail": 33, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0 } | officers [true, true]
+AUTOTEST town/koth 2t day 12s | alive 21 v 22 | dead 1 | score 0-1 | sim 9.49 ms/tick
+AUTOTEST town/koth 2t day | ordered soldiers dist to goal [31, 20, 16] | followers dist to leader [1, 20, 12, 14]
+AUTOTEST town/koth 2t day 25s | cover types { "low": 3 }
+AUTOTEST town/koth 2t day 25s | squad objectives 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 1:0 1:0 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 0:-1
+AUTOTEST town/koth 2t day 25s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST town/koth 2t day 25s | morale 75/79 broken 0/0 lowammo 0/0 leaders 20/20 squads | routs 0/0 shots 108/132 hits 3/3
+AUTOTEST town/koth 2t day 25s | vehicles: jeep0 hp487 crew2 spd-2.5, tank0 hp1727 crew2 spd0.0, mortar0 hp260 crew1 spd0.0, radar0 hp717 crew1 spd0.0, nest0 hp724 crew1 spd0.0, nest0 hp884 crew1 spd0.0, jeep1 hp75 crew0 spd0.0, tank1 hp1779 crew2 spd2.9, mortar1 hp260 crew1 spd0.0, radar1 hp750 crew1 spd0.0, nest1 hp800 crew0 spd0.0, nest1 hp900 crew1 spd0.0, jeep-1 hp131 crew0 spd0.0, truck-1 hp0 crew0 spd0.0 WRECK, armoredcar1 hp1000 crew2 spd6.4, halftrack1 hp900 crew2 spd5.8, motorbike0 hp200 crew2 spd5.7 | riding 19 chute 0
+AUTOTEST town/koth 2t day 25s | t0 spawn(-96,0) avg(-62,-1) t1 spawn(96,0) avg(48,1)
+AUTOTEST town/koth 2t day 25s | knees ok/backward: body 51/3, target 54/2
+AUTOTEST town/koth 2t day 25s | teams 2 alive [23, 26]
+AUTOTEST town/koth 2t day 25s | prof vehicles 3.01 soldiers 6.38 ms/tick
+AUTOTEST town/koth 2t day 25s | soldiers inside buildings 2
+AUTOTEST town/koth 2t day 25s | squad events { "flank": 25, "breach": 1, "bound": 277, "suppress": 525, "smoke": 11, "fallback": 0, "flank_ok": 22, "trail": 33, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "own_gun": 1 } | officers [true, true]
+AUTOTEST town/koth 2t day 25s | alive 23 v 26 | dead 1 | score 0-1 | sim 10.35 ms/tick
+AUTOTEST town/koth 2t day | points K:-1 | hill moves in 63 s | over=false
+AUTOTEST field/escort 2t day 12s | cover types { "corner": 3, "low": 2 }
+AUTOTEST field/escort 2t day 12s | squad objectives 0:-1 0:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 0:-1 0:-1 0:-1 0:-1 0:-1
+AUTOTEST field/escort 2t day 12s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST field/escort 2t day 12s | morale 75/61 broken 0/0 lowammo 0/0 leaders 14/15 squads | routs 0/0 shots 16/217 hits 0/4
+AUTOTEST field/escort 2t day 12s | vehicles: jeep1 hp264 crew0 spd0.0, tank1 hp1800 crew3 spd7.5, mortar1 hp260 crew1 spd0.0, radar1 hp750 crew1 spd0.0, nest1 hp900 crew1 spd0.0, nest1 hp900 crew1 spd0.0, armoredcar0 hp940 crew2 spd1.3 st0 d58, truck0 hp1287 crew2 spd4.6 st0 d91, truck0 hp1300 crew2 spd4.4 st0 d115, truck0 hp1300 crew2 spd0.0 st0 d136 | riding 15 chute 0
+AUTOTEST field/escort 2t day 12s | t0 spawn(-96,0) avg(-70,0) t1 spawn(96,0) avg(60,3)
+AUTOTEST field/escort 2t day 12s | knees ok/backward: body 40/0, target 40/0
+AUTOTEST field/escort 2t day 12s | teams 2 alive [18, 20]
+AUTOTEST field/escort 2t day 12s | prof vehicles 2.19 soldiers 5.57 ms/tick
+AUTOTEST field/escort 2t day 12s | soldiers inside buildings 0
+AUTOTEST field/escort 2t day 12s | squad events { "flank": 25, "breach": 1, "bound": 282, "suppress": 532, "smoke": 12, "fallback": 0, "flank_ok": 22, "trail": 33, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 1 } | officers [true, true]
+AUTOTEST field/escort 2t day 12s | alive 18 v 20 | dead 2 | score 2-0 | sim 8.33 ms/tick
+AUTOTEST field/escort 2t day | ordered soldiers dist to goal [3, 3, 0] | followers dist to leader [34, 5, 30]
+AUTOTEST field/escort 2t day 30s | cover types { "low": 4, "corner": 1 }
+AUTOTEST field/escort 2t day 30s | squad objectives 0:-1 0:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 0:-1 0:-1 0:-1 0:-1 0:-1
+AUTOTEST field/escort 2t day 30s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST field/escort 2t day 30s | morale 71/76 broken 0/0 lowammo 0/0 leaders 13/15 squads | routs 0/0 shots 32/330 hits 0/7
+AUTOTEST field/escort 2t day 30s | vehicles: jeep1 hp95 crew0 spd0.0, tank1 hp1420 crew2 spd0.0, mortar1 hp260 crew1 spd0.0, radar1 hp745 crew1 spd0.0, nest1 hp900 crew1 spd0.0, nest1 hp900 crew1 spd0.0, armoredcar0 hp45 crew0 spd0.0 WRECK st0 d41, truck0 hp372 crew1 spd2.7 st0 d75, truck0 hp1238 crew1 spd0.0 st0 d85, truck0 hp1251 crew0 spd0.0 st0 d95 | riding 8 chute 0
+AUTOTEST field/escort 2t day 30s | t0 spawn(-96,0) avg(-59,0) t1 spawn(96,0) avg(42,0)
+AUTOTEST field/escort 2t day 30s | knees ok/backward: body 42/0, target 41/0
+AUTOTEST field/escort 2t day 30s | teams 2 alive [15, 20]
+AUTOTEST field/escort 2t day 30s | prof vehicles 1.46 soldiers 5.16 ms/tick
+AUTOTEST field/escort 2t day 30s | soldiers inside buildings 0
+AUTOTEST field/escort 2t day 30s | squad events { "flank": 26, "breach": 1, "bound": 295, "suppress": 548, "smoke": 12, "fallback": 0, "flank_ok": 23, "trail": 33, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 1, "own_gun": 1 } | officers [true, true]
+AUTOTEST field/escort 2t day 30s | alive 15 v 20 | dead 5 | score 2-1 | sim 7.41 ms/tick
+AUTOTEST field/escort 2t day | points  | convoy: 0 through, 3 on the road (need 2) | over=false
+AUTOTEST field/rescue 2t day 12s | cover types { "low": 4, "corner": 1 }
+AUTOTEST field/rescue 2t day 12s | squad objectives 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 0:-1 1:-1
+AUTOTEST field/rescue 2t day 12s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST field/rescue 2t day 12s | morale 78/78 broken 0/0 lowammo 0/0 leaders 17/18 squads | routs 0/0 shots 182/127 hits 3/9
+AUTOTEST field/rescue 2t day 12s | vehicles: jeep0 hp383 crew2 spd0.0, tank0 hp1800 crew3 spd4.6, mortar0 hp260 crew1 spd0.0, radar0 hp614 crew0 spd0.0, nest0 hp875 crew0 spd0.0, nest0 hp900 crew1 spd0.0, jeep1 hp495 crew2 spd0.0, tank1 hp1800 crew3 spd3.0, mortar1 hp260 crew1 spd0.0, radar1 hp750 crew0 spd0.0, nest1 hp823 crew0 spd0.0, nest1 hp900 crew1 spd0.0, tank-1 hp635 crew0 spd0.0, armoredcar-1 hp0 crew0 spd0.0 WRECK | riding 14 chute 0
+AUTOTEST field/rescue 2t day 12s | t0 spawn(-96,0) avg(-56,-10) t1 spawn(96,0) avg(63,-1)
+AUTOTEST field/rescue 2t day 12s | knees ok/backward: body 56/0, target 56/0
+AUTOTEST field/rescue 2t day 12s | teams 2 alive [21, 22]
+AUTOTEST field/rescue 2t day 12s | prof vehicles 2.78 soldiers 6.27 ms/tick
+AUTOTEST field/rescue 2t day 12s | soldiers inside buildings 0
+AUTOTEST field/rescue 2t day 12s | squad events { "flank": 26, "breach": 1, "bound": 299, "suppress": 557, "smoke": 12, "fallback": 0, "flank_ok": 23, "trail": 33, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 1 } | officers [true, true]
+AUTOTEST field/rescue 2t day 12s | alive 21 v 22 | dead 2 | score 0-2 | sim 9.55 ms/tick
+AUTOTEST field/rescue 2t day | ordered soldiers dist to goal [25, 32, 49] | followers dist to leader [29, 7]
+AUTOTEST field/rescue 2t day 25s | cover types { "low": 4 }
+AUTOTEST field/rescue 2t day 25s | squad objectives 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 0:-1 1:-1
+AUTOTEST field/rescue 2t day 25s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST field/rescue 2t day 25s | morale 78/71 broken 0/0 lowammo 0/0 leaders 15/18 squads | routs 0/0 shots 295/232 hits 12/18
+AUTOTEST field/rescue 2t day 25s | vehicles: jeep0 hp0 crew0 spd0.0 WRECK, tank0 hp1528 crew2 spd0.0, mortar0 hp260 crew1 spd0.0, radar0 hp614 crew0 spd0.0, nest0 hp875 crew1 spd0.0, nest0 hp879 crew1 spd0.0, jeep1 hp0 crew0 spd0.0 WRECK, tank1 hp0 crew0 spd0.0 WRECK, mortar1 hp260 crew1 spd0.0, radar1 hp743 crew0 spd0.0, nest1 hp592 crew1 spd0.0, nest1 hp607 crew0 spd0.0, tank-1 hp635 crew0 spd0.0, armoredcar-1 hp0 crew0 spd0.0 WRECK | riding 7 chute 0
+AUTOTEST field/rescue 2t day 25s | t0 spawn(-96,0) avg(-37,-13) t1 spawn(96,0) avg(60,2)
+AUTOTEST field/rescue 2t day 25s | knees ok/backward: body 30/0, target 30/0
+AUTOTEST field/rescue 2t day 25s | teams 2 alive [19, 16]
+AUTOTEST field/rescue 2t day 25s | prof vehicles 1.65 soldiers 4.88 ms/tick
+AUTOTEST field/rescue 2t day 25s | soldiers inside buildings 0
+AUTOTEST field/rescue 2t day 25s | squad events { "flank": 26, "breach": 1, "bound": 306, "suppress": 570, "smoke": 13, "fallback": 0, "flank_ok": 23, "trail": 33, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 1, "took_gun": 1 } | officers [true, true]
+AUTOTEST field/rescue 2t day 25s | alive 19 v 16 | dead 10 | score 4-4 | sim 7.38 ms/tick
+AUTOTEST field/rescue 2t day | points  | pilot down · 11:33 | over=false
+AUTOTEST town/general 2t day 12s | cover types { "low": 8 }
+AUTOTEST town/general 2t day 12s | squad objectives 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 0:-1 0:-1 1:-1 1:-1 1:-1
+AUTOTEST town/general 2t day 12s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST town/general 2t day 12s | morale 76/79 broken 0/0 lowammo 0/0 leaders 19/21 squads | routs 0/0 shots 85/101 hits 1/5
+AUTOTEST town/general 2t day 12s | vehicles: jeep0 hp512 crew2 spd-3.5, tank0 hp1800 crew3 spd2.9, mortar0 hp260 crew1 spd0.0, radar0 hp156 crew0 spd0.0, nest0 hp875 crew0 spd0.0, nest0 hp900 crew1 spd0.0, jeep1 hp479 crew0 spd0.0, tank1 hp1800 crew3 spd3.0, mortar1 hp260 crew1 spd0.0, radar1 hp750 crew1 spd3.0, nest1 hp899 crew1 spd0.0, nest1 hp900 crew1 spd0.0, jeep-1 hp168 crew0 spd0.0, armoredcar-1 hp321 crew0 spd0.0 | riding 14 chute 0
+AUTOTEST town/general 2t day 12s | t0 spawn(-96,0) avg(-71,-7) t1 spawn(96,0) avg(71,6)
+AUTOTEST town/general 2t day 12s | knees ok/backward: body 72/0, target 72/0
+AUTOTEST town/general 2t day 12s | teams 2 alive [27, 27]
+AUTOTEST town/general 2t day 12s | prof vehicles 3.12 soldiers 8.23 ms/tick
+AUTOTEST town/general 2t day 12s | soldiers inside buildings 0
+AUTOTEST town/general 2t day 12s | squad events { "flank": 26, "breach": 1, "bound": 310, "suppress": 582, "smoke": 13, "fallback": 0, "flank_ok": 23, "trail": 33, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 2 } | officers [true, true]
+AUTOTEST town/general 2t day 12s | alive 27 v 27 | dead 0 | score 0-0 | sim 11.82 ms/tick
+AUTOTEST town/general 2t day | ordered soldiers dist to goal [0, 12, 5] | followers dist to leader [56, 7, 2]
+AUTOTEST town/general 2t day 30s | cover types { "low": 3 }
+AUTOTEST town/general 2t day 30s | squad objectives 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 0:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 1:-1 0:-1 0:-1 1:-1 1:-1 1:-1 0:-1
+AUTOTEST town/general 2t day 30s | builds  | spawnable [true, true] | wall-leaners 0
+AUTOTEST town/general 2t day 30s | morale 78/75 broken 0/0 lowammo 0/0 leaders 20/22 squads | routs 0/0 shots 107/139 hits 3/11
+AUTOTEST town/general 2t day 30s | vehicles: jeep0 hp361 crew2 spd-3.5, tank0 hp1800 crew3 spd0.0, mortar0 hp260 crew1 spd0.0, radar0 hp750 crew1 spd0.0, nest0 hp826 crew0 spd0.0, nest0 hp900 crew1 spd0.0, jeep1 hp479 crew2 spd-2.6, tank1 hp1179 crew2 spd3.0, mortar1 hp260 crew1 spd0.0, radar1 hp750 crew1 spd1.4, nest1 hp23 crew1 spd0.0, nest1 hp900 crew1 spd0.0, jeep-1 hp102 crew0 spd0.0, armoredcar-1 hp321 crew0 spd0.0, motorbike0 hp200 crew2 spd-0.6 | riding 18 chute 0
+AUTOTEST town/general 2t day 30s | t0 spawn(-96,0) avg(-62,-9) t1 spawn(96,0) avg(54,6)
+AUTOTEST town/general 2t day 30s | knees ok/backward: body 61/0, target 62/0
+AUTOTEST town/general 2t day 30s | teams 2 alive [26, 25]
+AUTOTEST town/general 2t day 30s | prof vehicles 2.84 soldiers 7.79 ms/tick
+AUTOTEST town/general 2t day 30s | soldiers inside buildings 3
+AUTOTEST town/general 2t day 30s | squad events { "flank": 26, "breach": 1, "bound": 319, "suppress": 608, "smoke": 13, "fallback": 0, "flank_ok": 23, "trail": 33, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 2 } | officers [true, true]
+AUTOTEST town/general 2t day 30s | alive 26 v 25 | dead 5 | score 2-3 | sim 11.53 ms/tick
+AUTOTEST town/general 2t day | points  | their general: spotted 26 s ago · ours: 4 guards | over=false
+AUTOTEST river/frontline 2t day 12s | cover types { "corner": 1 }
+AUTOTEST river/frontline 2t day 12s | squad objectives 0:2 0:2 0:2 0:2 0:2 0:2 0:-1 0:2 1:2 1:4 1:2 1:2 1:2 1:2 1:-1 1:2 0:-1 0:-1 1:-1 1:-1 1:2
+AUTOTEST river/frontline 2t day 12s | builds hq0:ok, hq1:ok, fob1:0% | spawnable [true, true] | wall-leaners 0
+AUTOTEST river/frontline 2t day 12s | morale 73/76 broken 0/0 lowammo 0/0 leaders 20/21 squads | routs 0/0 shots 160/77 hits 2/4
+AUTOTEST river/frontline 2t day 12s | vehicles: jeep0 hp520 crew2 spd13.7, tank0 hp1797 crew3 spd7.5, mortar0 hp260 crew1 spd0.0, radar0 hp750 crew1 spd0.0, nest0 hp882 crew0 spd0.0, nest0 hp900 crew1 spd0.0, jeep1 hp165 crew0 spd0.0, tank1 hp1800 crew3 spd6.9, mortar1 hp260 crew1 spd0.0, radar1 hp750 crew1 spd0.0, nest1 hp863 crew1 spd0.0, nest1 hp619 crew0 spd0.0, dinghy0 hp260 crew1 spd0.0 st0 d0, dinghy0 hp260 crew1 spd0.0 st0 d0, dinghy1 hp260 crew1 spd0.0 st0 d0, dinghy1 hp230 crew1 spd0.0 st0 d0, jeep-1 hp190 crew0 spd0.0, halftrack-1 hp247 crew0 spd0.0, jeep-1 hp174 crew0 spd0.0 | riding 18 chute 0
+AUTOTEST river/frontline 2t day 12s | t0 spawn(-220,0) avg(-116,-4) t1 spawn(220,0) avg(120,5)
+AUTOTEST river/frontline 2t day 12s | knees ok/backward: body 54/0, target 55/0
+AUTOTEST river/frontline 2t day 12s | teams 2 alive [23, 23]
+AUTOTEST river/frontline 2t day 12s | prof vehicles 3.62 soldiers 4.90 ms/tick
+AUTOTEST river/frontline 2t day 12s | soldiers inside buildings 6
+AUTOTEST river/frontline 2t day 12s | squad events { "flank": 26, "breach": 1, "bound": 323, "suppress": 608, "smoke": 13, "fallback": 0, "flank_ok": 23, "trail": 35, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 2 } | officers [true, true]
+AUTOTEST river/frontline 2t day 12s | alive 23 v 23 | dead 2 | score 0-1 | sim 9.22 ms/tick
+AUTOTEST river/frontline 2t day | ordered soldiers dist to goal [0, 9, 3] | followers dist to leader [12, 14, 25, 12]
+AUTOTEST river/frontline 2t day 30s | cover types { "low": 3, "corner": 3 }
+AUTOTEST river/frontline 2t day 30s | squad objectives 0:2 0:2 0:2 0:2 0:2 0:2 0:2 0:2 1:2 1:4 1:2 1:2 1:2 1:2 1:-1 1:2 0:-1 0:-1 1:-1 1:-1 1:2 0:2 1:-1 1:-1 0:2
+AUTOTEST river/frontline 2t day 30s | builds hq0:ok, hq1:ok, fob1:0%, sandbags0:ok | spawnable [true, true] | wall-leaners 0
+AUTOTEST river/frontline 2t day 30s | morale 74/77 broken 0/0 lowammo 0/0 leaders 23/25 squads | routs 0/0 shots 255/261 hits 3/7
+AUTOTEST river/frontline 2t day 30s | vehicles: jeep0 hp0 crew0 spd0.0 WRECK, tank0 hp1767 crew2 spd0.4, mortar0 hp260 crew1 spd0.0, radar0 hp750 crew1 spd0.0, nest0 hp882 crew0 spd0.0, nest0 hp574 crew1 spd0.0, jeep1 hp21 crew0 spd0.0, tank1 hp1264 crew0 spd2.4, mortar1 hp260 crew1 spd0.0, radar1 hp750 crew1 spd0.0, nest1 hp863 crew1 spd0.0, nest1 hp619 crew0 spd0.0, dinghy0 hp0 crew0 spd0.0 WRECK st0 d0, dinghy0 hp169 crew0 spd0.0 st0 d0, dinghy1 hp0 crew0 spd0.0 WRECK st0 d0, dinghy1 hp230 crew1 spd0.0 st0 d0, jeep-1 hp97 crew0 spd0.0, halftrack-1 hp247 crew0 spd0.0, jeep-1 hp13 crew0 spd0.0, gunship0 hp892 crew2 spd0.0, armoredcar1 hp1000 crew2 spd14.8, halftrack1 hp900 crew2 spd0.0, motorbike0 hp200 crew2 spd8.7 | riding 17 chute 0
+AUTOTEST river/frontline 2t day 30s | t0 spawn(-220,0) avg(-96,0) t1 spawn(220,0) avg(122,-4)
+AUTOTEST river/frontline 2t day 30s | knees ok/backward: body 54/0, target 54/0
+AUTOTEST river/frontline 2t day 30s | teams 2 alive [24, 24]
+AUTOTEST river/frontline 2t day 30s | prof vehicles 3.78 soldiers 6.60 ms/tick
+AUTOTEST river/frontline 2t day 30s | soldiers inside buildings 7
+AUTOTEST river/frontline 2t day 30s | squad events { "flank": 26, "breach": 1, "bound": 331, "suppress": 609, "smoke": 13, "fallback": 0, "flank_ok": 23, "trail": 36, "flank_lost": 1 } | ammo { "mag": 0, "belt": 0, "asked": 0, "loader": 2 } | officers [true, true]
+AUTOTEST river/frontline 2t day 30s | alive 24 v 24 | dead 8 | score 3-3 | sim 11.59 ms/tick
+AUTOTEST river/frontline 2t day | points A:0 B:0 C:-1 D:1 E:1 | tickets 96 : 96 | over=false
+AUTOTEST done
+WARNING: 1 RID of type "CanvasItem" was leaked.
+   at: _free_rids (servers/rendering/renderer_canvas_cull.cpp:2690)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2663)
+ERROR: 2 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:810)
+ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools12BucketMediumE
+   at: ~PagedAllocator (./core/templates/paged_allocator.h:169)
+ERROR: 28 RID allocations of type 'PN13RendererDummy14TextureStorage12DummyTextureE' were leaked at exit.
+ERROR: 230 RID allocations of type 'N13RendererDummy11MeshStorage14DummyMultiMeshE' were leaked at exit.
+ERROR: 89 RID allocations of type 'N13RendererDummy9DummyMeshE' were leaked at exit.
+ERROR: 64 RID allocations of type 'PN18TextServerAdvanced22ShapedTextDataAdvancedE' were leaked at exit.
+ERROR: 2 RID allocations of type 'PN18TextServerAdvanced12FontAdvancedE' were leaked at exit.

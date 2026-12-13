@@ -12282,6 +12282,14 @@ func _play_test() -> void:
 			u.mag -= 1
 			shot = G.sim_time - float(u.fired_t) < 1.0
 	_pt("shoot as the soldier", shot, "magazine %d -> %d" % [mag0, int(u.mag) if u != null else -1])
+	# (facing open ground: a man with a wall or sandbags right in front of him can't walk forward through it)
+	if u != null:
+		for k in range(8):
+			var a = G.pc.cam_yaw + k * TAU / 8.0
+			var at = u.pos + Vector3(0, 0.9, 0)
+			if G.ray(at, at + Vector3(sin(a), 0, cos(a)) * 6.0, G.L_WORLD).is_empty():
+				G.pc.cam_yaw = a
+				break
 	_pt_key(KEY_W, true)
 	var p0 = u.pos if u != null else Vector3.ZERO
 	await _wait(2.5)

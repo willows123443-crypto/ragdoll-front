@@ -860,6 +860,10 @@ func _torches() -> void:
 	lit.sort_custom(func(a, b): return a[0] < b[0])
 	for i in range(torch_lights.size()):
 		var l: SpotLight3D = torch_lights[i]
+		# (a torch or headlamp whose man or vehicle has just gone from the scene is skipped: its light read
+		# a position it no longer has - an engine error in the night battle of the automatic test)
+		while i < lit.size() and not (is_instance_valid(lit[i][1]) and (lit[i][1] as Node3D).is_inside_tree()):
+			lit.remove_at(i)
 		if i < lit.size() and lit[i][0] < 110.0 * 110.0:
 			var f: Node3D = lit[i][1]
 			l.global_transform = f.global_transform * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)

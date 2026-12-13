@@ -219,6 +219,11 @@ func _norm(out: PackedFloat32Array, peak: float) -> void:
 	for i in range(out.size()):
 		out[i] *= k
 var world_trim = 0.0        # (browser only: what the World bus's volume does on desktop)
+var last_shot = -99.0       # (the clock when a shot or a blast was last heard: men stop chatting)
+# While the announcer speaks, the battle dips a few dB so a big call isn't lost under the guns: down
+# quickly as he starts, back up gently when he's done.
+const DUCK_DB = -7.0
+var duck = 0.0
 var deaf = 0.0
 var s_ring: AudioStreamWAV = null
 
@@ -260,10 +265,13 @@ func _process_all(dt: float) -> void:
 	var on = G.started and not G.over and not G.attract
 	# (the battle behind the title screen is kept well down under the tune)
 	var wv = -18.0 if G.attract else -4.0
+	var dk = DUCK_DB if speech != null and speech.ann_player != null and speech.ann_player.playing and not G.attract else 0.0
+	duck = move_toward(duck, dk, dt * (40.0 if dk < duck else 6.0))
+	wv += duck
 	if deaf_bus < 0:
-		world_trim = move_toward(world_trim, wv, dt * 30.0)
+		world_trim = move_toward(world_trim, wv, dt * 40.0)
 	elif absf(AudioServer.get_bus_volume_db(deaf_bus) - wv) > 0.05:
-		AudioServer.set_bus_volume_db(deaf_bus, move_toward(AudioServer.get_bus_volume_db(deaf_bus), wv, dt * 30.0))
+		AudioServer.set_bus_volume_db(deaf_bus, move_toward(AudioServer.get_bus_volume_db(deaf_bus), wv, dt * 40.0))
 	# the title screen and the menus before a battle have their own tune; it fades out as the battle
 	# comes up and back in when you return
 	var menu_on = (not G.started or G.attract) and G.settings["music"] > 0.0
@@ -686,6 +694,8 @@ var echo_budget = 4.0
 func shot(pos: Vector3, w: Dictionary) -> void:
 	var d = cam_dist(pos)
 	notice(pos, 0.08)
+	if d < 150.0:
+		last_shot = _clock()
 	var delay = minf(d / 343.0, 0.7)
 	var stream = s_guns.get(w["id"], s_shot)
 	var vol: float = w["snd_vol"]
@@ -726,6 +736,8 @@ func crack(pos: Vector3, miss: float) -> void:
 func boom(pos: Vector3) -> void:
 	notice(pos, 0.6)
 	var d = cam_dist(pos)
+	if d < 180.0:
+		last_shot = _clock()
 	var delay = minf(d / 343.0, 0.8)
 	if d > 130.0:
 		# a long way off: a low rumble that arrives late
@@ -1078,6 +1090,19 @@ func voice(s, kind: String) -> void:
 		return
 	# (well under the guns: a cry is heard through a firefight, not over it)
 	play(bank[randi() % bank.size()], p, {"grunt": -14.0, "pain": -9.0, "scream": -6.0}[kind] + linear_to_db(clampf(float(G.settings.get("voice_vol", 1.0)), 0.001, 1.0)), _man_pitch(s) * randf_range(0.95, 1.05), 0.0, occluded(p), 7000.0)
+
+# men cheering a kill ("cheer"), a side cheering a win ("victory"), a squad breaking ("rout"): crowds of
+# voices made with ElevenLabs, a few takes of each
+const CROWD = {"cheer": 4, "victory": 3, "rout": 3}
+var s_crowd = {}
+
+func crowd(kind: String, pos: Vector3, vol: float = 0.0, delay: float = 0.0) -> void:
+	if not G.started or G.attract or not bool(G.settings.get("voices", true)) or float(G.settings.get("voice_vol", 1.0)) <= 0.01:
+		return
+	var name = kind + str(randi() % int(CROWD.get(kind, 1)))
+	if not s_crowd.has(name):
+		s_crowd[name] = snd(name)
+	play(s_crowd[name], pos, vol + linear_to_db(clampf(float(G.settings.get("voice_vol", 1.0)), 0.001, 1.0)), 1.0, delay, occluded(pos), 9000.0)
 
 # a helmet landing: a hollow clank and a rattle (made with ElevenLabs)
 var s_clank: AudioStream = null

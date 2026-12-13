@@ -208,14 +208,14 @@ static func fav_map() -> String:
 
 # ---------------------------------------------------------------- what's new
 # (shown once when the game has changed since you last opened it, and any time from the title screen)
-const VERSION = "2026.12.19"
+const VERSION = "2026.12.20"
 const NEWS = [
-	"Soldiers shout out loud, in real voices: Americans for Alpha, Britons for Bravo, older and rougher men for the militia. Officers passing orders on sound as if they're on the radio",
-	"An announcer calls the big moments in sandbox battles: first blood, a tank destroyed, a side breaking, the last man standing, who wins",
-	"Commanding from above, you hear your squads on the radio: reporting in, pinned and asking for support, calling the guns",
-	"New music: an orchestral title tune, and battle music that follows how hot the fighting gets. Tin hats fly off: a head hit or a blast close by sends a helmet spinning, and now and then a round glances off one",
-	"Fixed: the Zombie horde setup, Record, What's new and four other panels opened see-through from the title screen; loading a saved battle doubled the MG nests; hold-fire and ambush orders didn't stop grenades",
-	"Settings has switches for the shouts, the announcer and the radio chatter, and Try the sounds to hear each. Earlier: recorded sound effects, and Start a battle at one click",
+	"Charlie and Delta have their own voices: Australians and Scots. Men standing together in a quiet spell chat (and stop at the first shot)",
+	"Pick a squad and its sergeant answers (\"Second squad.\"); give an order and he acknowledges it. Men cheer an enemy tank brewed up, the winners cheer, a breaking squad shouts to run",
+	"Subtitles for the announcer and the radio, and the battle dips a moment while the announcer speaks",
+	"Shells that hit trees burst in the branches: splinters rain down on whoever is below, and the trees lose limbs. A man who lost his helmet picks one up again",
+	"Steadier guns: the rifle no longer jerks up and down as men flick between aiming and carrying it. In destroy-their-base, men who reach the enemy HQ now blow it up",
+	"Earlier: soldiers shouting out loud, a sandbox announcer, radio chatter, orchestral music and tin hats that fly off",
 ]
 
 static func news_due() -> bool:

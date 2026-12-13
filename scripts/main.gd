@@ -70,8 +70,10 @@ func _ready() -> void:
 			_probe(a.substr(8))
 		if a == "--breachtest":
 			_breach_test()
-		if a == "--basetest":
-			_base_test()
+		if a == "--hqwatch":
+			_hq_watch_test()
+		if a == "--razetest":
+			_raze_test()
 		if a == "--vehtest":
 			_veh_test()
 		if a == "--warptest":
@@ -262,6 +264,14 @@ func _ready() -> void:
 			_blind_test()
 		if a == "--titlepanels":
 			_title_panels_test()
+		if a == "--voicetest":
+			_voice_test()
+		if a == "--helmettest":
+			_helmet_test()
+		if a == "--treetest":
+			_tree_test()
+		if a == "--basetest":
+			_base_test()
 		if a == "--pacetest":
 			_pace_test()
 		if a == "--posttest":
@@ -696,6 +706,7 @@ func start_game(o: Dictionary) -> void:
 	BugBox.note("battle", "a new battle: %s" % JSON.stringify(o))
 	SessionLog.battle_started(o)
 	G.audio.speech.reset()
+	Helmets.clear()
 	apply_graphics()
 	shadow_ups = 0
 	shadow_low_t = 0.0
@@ -2532,7 +2543,7 @@ func _base_test() -> void:
 	start_game({"map": "field", "mode": "destroy", "size": 8, "limit": 9999, "reinforce": true, "armor": "none", "reinf_mode": "instant", "teams": 2})
 	await _wait(2.0)
 	var h = Build.hq(1)
-	print("BASETEST hq1 ", h != null, " can_respawn ", Build.can_respawn(1))
+	print("HQWATCH hq1 ", h != null, " can_respawn ", Build.can_respawn(1))
 	for c in h["cols"]:
 		if c.alive:
 			G.world.destroy_col(c)
@@ -2540,13 +2551,13 @@ func _base_test() -> void:
 		if st["team"] == 1 and st["kind"] == "fob":
 			Build.dismantle(st)
 	await _wait(1.5)
-	print("BASETEST after hq loss: hq_alive ", Build.hq_alive(1), " can_respawn ", Build.can_respawn(1), " fob sites ", Build.sites.filter(func(st): return st["team"] == 1 and st["kind"] == "fob").size())
+	print("HQWATCH after hq loss: hq_alive ", Build.hq_alive(1), " can_respawn ", Build.can_respawn(1), " fob sites ", Build.sites.filter(func(st): return st["team"] == 1 and st["kind"] == "fob").size())
 	var n0 = G.alive_count(1)
 	for s in G.soldiers:
 		if s.team == 1 and s.state != "dead" and randf() < 0.5:
 			Combat.kill(s, null, false)
 	await _wait(15.0)
-	print("BASETEST alive before/after %d -> %d (should not grow)" % [n0, G.alive_count(1)])
+	print("HQWATCH alive before/after %d -> %d (should not grow)" % [n0, G.alive_count(1)])
 	# a finished FOB brings reinforcements back
 	var spot = Build.find_spot(G.world.spawn[1] * 0.6, "fob", 30.0, 40, true)
 	var f = Build.place("fob", 1, spot, Vector3(-1, 0, 0))
@@ -2554,17 +2565,17 @@ func _base_test() -> void:
 	while not f["done"] and k < 200:
 		Build.add_work(f, 1.0)
 		k += 1
-	print("BASETEST fob done ", f["done"], " can_respawn ", Build.can_respawn(1), " spawn_pos ", Build.spawn_pos(1))
+	print("HQWATCH fob done ", f["done"], " can_respawn ", Build.can_respawn(1), " spawn_pos ", Build.spawn_pos(1))
 	var n1 = G.alive_count(1)
 	await _wait(20.0)
-	print("BASETEST alive after fob %d -> %d (should grow)" % [n1, G.alive_count(1)])
+	print("HQWATCH alive after fob %d -> %d (should grow)" % [n1, G.alive_count(1)])
 	# lose everything and everyone: the team is out
 	Build.dismantle(f)
 	for s in G.soldiers:
 		if s.team == 1 and s.state != "dead":
 			Combat.kill(s, null, false)
 	await _wait(3.0)
-	print("BASETEST over ", G.over, " out ", Build.out)
+	print("HQWATCH over ", G.over, " out ", Build.out)
 	get_tree().quit()
 
 # planes dogfight, the AA gun fires, the bridge layer bridges, the truck tows and runs on fuel
@@ -8311,8 +8322,32 @@ func _aud_test() -> void:
 	var acc = 0.0
 	var wpk = -200.0
 	var wb = AudioServer.get_bus_index("World")
+	var fol = null
 	while G.sim_time - t0 < secs:
 		await get_tree().process_frame
+		# (--follow=1: the camera kept a few metres off one of side 0's men, as a player watching them would)
+		if _arg("follow", "") == "1" and Engine.get_process_frames() % 20 == 0:
+			if fol == null or not is_instance_valid(fol) or fol.state != "alive":
+				fol = null
+				for s0 in G.soldiers:
+					if s0.team == 0 and s0.state == "alive" and not s0.zombie:
+						fol = s0
+						break
+			if fol != null:
+				var fr: Vector3 = fol.pos + Vector3(-6, 5, -6)
+				var dd: Vector3 = fol.pos + Vector3(0, 1, 0) - fr
+				G.pc.free_pos = fr
+				G.pc.free_yaw = atan2(dd.x, dd.z)
+				G.pc.free_pitch = atan2(dd.y, Vector2(dd.x, dd.z).length())
+				if Engine.get_process_frames() % 600 == 0:
+					var calm = 0
+					var nearn = 0
+					for s1 in G.soldiers:
+						if s1.state == "alive" and not s1.zombie and G.audio.cam_dist(s1.pos) < 28.0:
+							nearn += 1
+							if G.audio.speech._calm(s1):
+								calm += 1
+					print("AUDTEST   t %d: near %d, calm %d, last shot %.0f s ago, talk next in %.0f s" % [int(G.sim_time - t0), nearn, calm, G.audio._clock() - G.audio.last_shot, G.audio.speech.talk_next - G.audio._clock()])
 		if _arg("hot", "") != "":
 			G.audio.heat = 2.0 if fmod(G.sim_time - t0, 40.0) < 25.0 else 0.0      # (a fight that flares and dies down)
 		var l = maxf(AudioServer.get_bus_peak_volume_left_db(0, 0), AudioServer.get_bus_peak_volume_right_db(0, 0))
@@ -8772,6 +8807,332 @@ func _sbtips_test(dir: String) -> void:
 	print("SBTIPS ", " | ".join(log))
 	var ok = log[0].ends_with("tip 1") and log[1].ends_with("tip 2") and log[2].ends_with("tip 3") and log[3].ends_with("tip 4") and not SandboxTips.on and G.settings.get("sbtips_done", false)
 	print("SBTIPS RESULT: %s" % ("PASS" if ok else "FAIL"))
+	get_tree().quit()
+
+# --voicetest: the voices added after the first lot, each made to happen on purpose: Charlie's and
+# Delta's men in their own voices, two men talking in the quiet (and stopping at a shot), the sergeant
+# answering a squad picked and an order, men cheering a tank brewed up, a squad routing, the winners
+# cheering, the announcer's subtitle and the battle dipping under him
+func _voice_test() -> void:
+	await _wait(0.5)
+	var sp = G.audio.speech
+	var out = []
+	var bad = 0
+	G.pc.force_free = true
+	start_game({"map": "field", "mode": "sandbox", "size": 0, "limit": 999, "reinforce": false, "armor": "none", "teams": 4})
+	await _wait(1.0)
+	for k in sp.stats.keys():
+		sp.stats[k] = 0
+	out.append("styles in the pack: %s" % str(sp.styles.keys()))
+	# 1. a man of each side: whose voice
+	var vo = {}
+	for t in range(4):
+		# (far apart, in the four corners, and held still: they're only here to be listened to)
+		var q: Vector3 = _free_spot(Vector3(-170 if t % 2 == 0 else 170, 0, -170 if t < 2 else 170))
+		var m = spawn_soldier(t, q.x, q.z, "rifle")
+		m.set_meta("frozen_ai", true)
+		m.order = {"mode": "hold", "point": m.pos}
+		for s in G.soldiers:
+			if s.team == t and not s.zombie:
+				vo[t] = "%s/%s" % [sp.vstyle(s), sp.voice_of(s)]
+				break
+	out.append("voices by side: %s" % str(vo))
+	if not (str(vo.get(2, "")).begins_with("charlie/") and str(vo.get(3, "")).begins_with("delta/") and str(vo.get(0, "")).begins_with("alpha/") and str(vo.get(1, "")).begins_with("bravo/")):
+		bad += 1
+		out.append("  FAIL: Charlie and Delta should have their own voices")
+	# (every one of Charlie's and Delta's voices has the lines Alpha's and Bravo's have)
+	for pr in [["jacob", "maurice"], ["vane", "danny"], ["jase", "paisley"], ["peter", "jamie"]]:
+		var miss = 0
+		for k in sp.lines.get(pr[0], {}).keys():
+			if not str(k).begins_with("R|") and not sp.has(pr[1], k):
+				miss += 1
+		out.append("  %s has %d lines, %s is missing %d of them" % [pr[0], sp.lines.get(pr[0], {}).size(), pr[1], miss])
+		if miss > 3:
+			bad += 1
+	# everyone else away out of the way: a quiet corner with two of Charlie's men
+	for s in G.soldiers.duplicate():
+		s.pos = Vector3(s.pos.x + 400.0 * (1 if s.pos.x >= 0 else -1), s.pos.y, s.pos.z)
+		s.set_meta("frozen_ai", true)
+	var p0: Vector3 = _free_spot(Vector3(0, 0, 0))
+	var a = spawn_soldier(2, p0.x, p0.z, "rifle")
+	var b = spawn_soldier(2, p0.x + 2.0, p0.z + 0.5, "rifle")
+	# (ids: one of each voice)
+	if a.id % 2 == b.id % 2:
+		b = spawn_soldier(2, p0.x + 2.0, p0.z + 1.0, "rifle")
+	if a.id % 2 == 1:
+		var x = a
+		a = b
+		b = x
+	for s in [a, b]:
+		s.set_meta("frozen_ai", true)
+		s.order = {"mode": "hold", "point": s.pos}
+	await _look(p0 + Vector3(-6, 5, -6), p0)
+	await _wait(1.0)
+	# 2. talk in the quiet
+	G.audio.last_shot = -99.0
+	sp.talk_next = 0.0
+	var w0 = G.sim_time
+	while sp.stats["talk"] == 0 and G.sim_time - w0 < 8.0:
+		await _wait(0.25)
+	out.append("talk: started %d (calm a %s b %s, ids %d %d)" % [sp.stats["talk"], sp._calm(a), sp._calm(b), a.id, b.id])
+	if sp.stats["talk"] == 0:
+		bad += 1
+		out.append("  FAIL: two calm men side by side never talked")
+	else:
+		var said_b = false
+		var w1 = G.sim_time
+		while G.sim_time - w1 < 8.0 and not sp.talk.is_empty():
+			if int(sp.talk.get("step", 0)) == 1:
+				said_b = true
+			await _wait(0.1)
+			if sp.talk.is_empty() and not said_b:
+				out.append("  (stopped: shot heard %.1f s ago, calm a %s b %s, vis %s %s, supp %.2f %.2f, seen %s %.1f)" % [G.audio._clock() - G.audio.last_shot, sp._calm(a), sp._calm(b), a.vis_t, b.vis_t, a.supp, b.supp, a.has_seen, G.sim_time - a.seen_t])
+		out.append("  the answer came: %s; bubbles up %d" % [said_b, G.fx.callouts.size()])
+		if not said_b:
+			bad += 1
+		# again, and a shot cuts it off
+		sp.talk_next = 0.0
+		var w2 = G.sim_time
+		while sp.talk.is_empty() and G.sim_time - w2 < 6.0:
+			await _wait(0.25)
+		await _wait(0.4)
+		var was = not sp.talk.is_empty()
+		G.audio.shot(p0 + Vector3(20, 1, 0), G.WEAPONS["rifle"])
+		await _wait(0.3)
+		out.append("  a second exchange started %s, and after a shot nearby: still talking %s, cut %d" % [was, not sp.talk.is_empty(), sp.stats["talk_cut"]])
+		if was and not sp.talk.is_empty():
+			bad += 1
+			out.append("  FAIL: they kept talking through a shot")
+	# 3. the sergeant answering
+	G.pc.selection = [a, b]
+	G.pc.ack_ms = -99999
+	G.pc.ack("move")
+	await _wait(0.6)
+	var r1 = sp.stats["reply"]
+	G.pc._sel_reply(3)
+	await _wait(0.6)
+	out.append("sergeant: answered an order %d, a squad picked %d (playing %s)" % [r1, sp.stats["reply"] - r1, sp.cmd_player.playing])
+	if r1 < 1 or sp.stats["reply"] < 2:
+		bad += 1
+		out.append("  FAIL: no answer")
+	# 4. a tank of theirs brewed up in front of them
+	var tk = spawn_vehicle("tank", 1, p0 + Vector3(25, 0, 0), 0.0, false)
+	await _wait(0.5)
+	tk.destroy(null)
+	await _wait(1.5)
+	out.append("cheers at a tank: %d" % sp.stats["cheer"])
+	if sp.stats["cheer"] < 1:
+		bad += 1
+	# 5. a squad breaking
+	var c = spawn_soldier(2, p0.x + 1.0, p0.z - 1.5, "rifle")
+	c.set_meta("frozen_ai", true)
+	for s in [a, b, c]:
+		s.broken = true
+	sp.on_break(c)
+	out.append("a rout: %d" % sp.stats["rout"])
+	if sp.stats["rout"] < 1:
+		bad += 1
+	for s in [a, b, c]:
+		s.broken = false
+	# 6. the announcer: a subtitle, and the battle dipping under him
+	G.settings["subtitles"] = true
+	sp.ann_cd.clear()
+	sp.ann_next = 0.0
+	sp.announce("tank", 2, 0.0)
+	await _wait(0.6)
+	var wbi = AudioServer.get_bus_index("World")
+	out.append("announcer: playing %s, subtitle %s \"%s\", duck %.1f dB, world bus %.1f dB" % [sp.ann_player.playing, G.ui.sub.visible, G.ui.sub.text, G.audio.duck, AudioServer.get_bus_volume_db(wbi) if wbi >= 0 else G.audio.world_trim])
+	if not G.ui.sub.visible or G.ui.sub.text == "" or G.audio.duck > -3.0:
+		bad += 1
+		out.append("  FAIL: no subtitle or no dip")
+	await _wait(4.0)
+	out.append("  after: subtitle %s, duck %.1f dB" % [G.ui.sub.visible, G.audio.duck])
+	if G.audio.duck < -1.0:
+		bad += 1
+	# 7. Charlie wins
+	sp.on_end(2)
+	out.append("victory cheer: %d" % sp.stats["victory"])
+	if sp.stats["victory"] < 1:
+		bad += 1
+	out.append("crowd sounds in the pack: %s" % str(["cheer0", "cheer3", "victory0", "victory2", "rout0", "rout2"].map(func(n): return G.audio.pack.has(n))))
+	for n in ["cheer0", "cheer3", "victory0", "victory2", "rout0", "rout2"]:
+		if not G.audio.pack.has(n):
+			bad += 1
+	out.append("stats %s" % str(sp.stats))
+	for l in out:
+		print("VOICETEST " + l)
+	print("VOICETEST RESULT: %s (%d problems)" % ["PASS" if bad == 0 else "FAIL", bad])
+	get_tree().quit()
+
+# --helmettest: a man's helmet knocked off and landing a couple of metres away: does he (or a mate) go
+# and put it back on, and does one of the other side's men leave it alone
+func _helmet_test() -> void:
+	await _wait(0.5)
+	G.pc.force_free = true
+	start_game({"map": "field", "mode": "sandbox", "size": 0, "limit": 999, "reinforce": false, "armor": "none", "teams": 2})
+	await _wait(1.0)
+	var p0: Vector3 = _free_spot(Vector3(0, 0, 0))
+	var a = spawn_soldier(0, p0.x, p0.z, "rifle")
+	var q: Vector3 = _free_spot(Vector3(0, 0, 200))
+	var e = spawn_soldier(1, q.x, q.z, "rifle")
+	for s in [a, e]:
+		s.order = {"mode": "hold", "point": s.pos}
+	await _wait(1.5)
+	var hb = Helmets.bare(a)
+	a.drop_helmet(Vector3(0.8, 0.5, 0.0), 4.0, true)
+	await _wait(0.2)
+	var out = ["before: bare %s; after the knock: bare %s, loose %d" % [hb, Helmets.bare(a), Helmets.loose.size()]]
+	var w0 = G.sim_time
+	var went = false
+	var tl = 0.0
+	while G.sim_time - w0 < 20.0 and Helmets.bare(a):
+		if a.has_meta("helm_go"):
+			went = true
+		await _wait(0.1)
+		if G.sim_time - tl > 1.0 and not Helmets.loose.is_empty() and is_instance_valid(Helmets.loose[0]):
+			tl = G.sim_time
+			var rb = Helmets.loose[0]
+			print("HELMETTEST   t %.1f him %s helmet %s (frozen %s) going %s move_target %s task %s" % [G.sim_time - w0, str(a.pos.snapped(Vector3.ONE * 0.1)), str(rb.global_position.snapped(Vector3.ONE * 0.1)), rb.freeze, a.has_meta("helm_go"), str(a.move_target), str(a.task)])
+	var rb_left = Helmets.loose.size()
+	if rb_left > 0 and is_instance_valid(Helmets.loose[0]):
+		var rb = Helmets.loose[0]
+		out.append("(the helmet: %.1f m off, %.1f m up from his feet, moving %.2f, team %s; him: calm %s state %s task %s vis %s supp %.2f busy %s hand %s)" % [G.dist2d(rb.global_position, a.pos), rb.global_position.y - a.pos.y, rb.linear_velocity.length(), str(rb.get_meta("helm_team", -1)), Helmets._calm(a), a.state, str(a.task), a.vis_t, a.supp, ClassAI.busy(a), a.hand_t])
+	out.append("last given up: %s" % Helmets.why)
+	out.append("went for it %s; back on his head %s after %.1f s; helmets put back %d; loose now %d; the enemy bare %s" % [went, not Helmets.bare(a), G.sim_time - w0, Soldier.helmets_on, rb_left, Helmets.bare(e)])
+	var bits = 0
+	for ch in a.parts[2].get_children():
+		if ch.has_meta("helmet"):
+			bits += 1
+	out.append("helmet pieces on his head: %d, hands free %s, task %s" % [bits, a.hand_t == null, str(a.task)])
+	var ok = went and not Helmets.bare(a) and rb_left == 0 and bits >= 3 and a.hand_t == null
+	for l in out:
+		print("HELMETTEST " + l)
+	print("HELMETTEST RESULT: %s" % ("PASS" if ok else "FAIL"))
+	get_tree().quit()
+
+# --treetest: shells on a tree with men lying round it (burst in the branches: splinters come down on
+# them, the tree loses limbs) against the same shells on open ground beside men behind a low wall
+func _tree_test() -> void:
+	await _wait(0.5)
+	G.pc.force_free = true
+	start_game({"map": _arg("map", "field"), "mode": "sandbox", "size": 0, "limit": 999, "reinforce": false, "armor": "none", "teams": 2})
+	await _wait(1.0)
+	var tree = null
+	for c in G.world.cols:
+		if c.alive and c.has_meta("tree") and c.has_meta("crown0") and not c.has_meta("dead_tree") and absf(c.lo.x) < 200.0 and absf(c.lo.z) < 200.0:
+			tree = c
+			break
+	if tree == null:
+		print("TREETEST no tree on this map")
+		print("TREETEST RESULT: FAIL")
+		get_tree().quit()
+		return
+	var tp = Vector3((tree.lo.x + tree.hi.x) * 0.5, tree.lo.y, (tree.lo.z + tree.hi.z) * 0.5)
+	var crown = tree.vis.size() - int(tree.get_meta("crown0"))
+	var men = []
+	for k in range(8):
+		var a = k * TAU / 8.0
+		var q = tp + Vector3(cos(a), 0, sin(a)) * (6.0 + (k % 2) * 3.0)
+		var m = spawn_soldier(0, q.x, q.z, "rifle")
+		m.set_meta("frozen_ai", true)
+		m.order = {"mode": "hold", "point": m.pos}
+		m.prone = true
+		men.append(m)
+	await _look(tp + Vector3(-20, 14, -20), tp + Vector3(0, 3, 0))
+	await _wait(1.5)
+	var hp0 = 0.0
+	for m in men:
+		hp0 += m.hp
+	for k in range(3):
+		Combat.shell_at(tp + Vector3(0.8, 0, 0.5), 0.0, 0.3 + k * 1.5, null, 1.35, 1)
+	await _wait(5.5)
+	var hp1 = 0.0
+	var dead = 0
+	for m in men:
+		if not is_instance_valid(m) or m.state == "dead":
+			dead += 1
+		else:
+			hp1 += m.hp
+	var out = []
+	out.append("tree %.1f m tall, crown pieces %d: bursts %d, limbs off it %d, still standing %s" % [float(tree.get_meta("tree")), crown, Combat.tree_bursts, int(tree.get_meta("stripped", 0)), tree.alive])
+	out.append("eight men lying 6-9 m round it: splinter hits %d, dead %d, health lost by the rest %.0f of %.0f" % [Combat.splinter_hits, dead, hp0 - hp1 - dead * 100.0, hp0])
+	var ok = Combat.tree_bursts >= 3 and int(tree.get_meta("stripped", 0)) >= 2 and Combat.splinter_hits >= 2
+	for l in out:
+		print("TREETEST " + l)
+	print("TREETEST RESULT: %s" % ("PASS" if ok else "FAIL"))
+	get_tree().quit()
+
+# --razetest: destroy-their-base on the city, nobody about but six of side 1's men 30 m from side 0's HQ:
+# do they set about it (they used to stand there; only commander battles had men raze an HQ)
+func _raze_test() -> void:
+	await _wait(0.5)
+	stop_attract()
+	G.ui.title.visible = false
+	start_game({"map": _arg("map", "city"), "mode": "destroy", "size": 0, "limit": G.default_limit("destroy"), "reinforce": false, "armor": "none", "teams": 2})
+	await _wait(1.0)
+	var h = Build.hq(0)
+	if h == null:
+		print("RAZETEST no HQ")
+		get_tree().quit()
+		return
+	var to = G.flat(Vector3.ZERO - h["p"]).normalized()
+	var men = []
+	for k in range(6):
+		var q: Vector3 = _free_spot(h["p"] + to * 30.0 + Vector3(to.z, 0, -to.x) * (k - 2.5) * 2.0)
+		var m = spawn_soldier(1, q.x, q.z, "rifle" if k > 0 else "smg")
+		m.satchels = 1 if k == 0 else 0
+		men.append(m)
+	var hq0 = Obj._hq_left(0)
+	var sum0 = 0.0
+	for c in h["cols"]:
+		sum0 += c.hp
+	for k in range(6):
+		await _wait(10.0)
+		var razing = men.filter(func(m): return is_instance_valid(m) and m.task == "raze").size()
+		var hps = h["cols"].filter(func(c): return c.alive).map(func(c): return int(c.hp))
+		print("RAZETEST %d s: HQ %d%% left, %d men razing, its parts' hp %s, satchels left %d" % [(k + 1) * 10, Obj._hq_left(0), razing, str(hps), men[0].satchels if is_instance_valid(men[0]) else -1])
+	var sum1 = 0.0
+	for c in h["cols"]:
+		sum1 += maxf(c.hp, 0.0) if c.alive else 0.0
+	print("RAZETEST RESULT: %s (HQ %d%% -> %d%%, its parts' strength %d%% left)" % ["PASS" if sum1 < sum0 * 0.8 else "FAIL", hq0, Obj._hq_left(0), int(100.0 * sum1 / sum0)])
+	get_tree().quit()
+
+# --hqwatch [--map=city] [--mins=8]: a destroy-their-base battle as the matrix plays it, watched every 20 s:
+# each side's plan (forming up, assaulting), men up, how close the nearest of them has got to the enemy
+# HQ, and how much of each HQ is left. (The matrix's three minutes on the city never scratched either HQ.)
+func _hq_watch_test() -> void:
+	await _wait(0.5)
+	stop_attract()
+	G.ui.title.visible = false
+	seed(int(_arg("seed", "1040")))
+	start_game({"map": _arg("map", "city"), "mode": "destroy", "size": int(_arg("size", "20")), "limit": G.default_limit("destroy"), "reinforce": true, "reinf_mode": "truck", "armor": "light", "teams": 2})
+	await _wait(1.0)
+	var mins = float(_arg("mins", "8"))
+	var first_hit = -1.0
+	var hq0 = [Obj._hq_left(0), Obj._hq_left(1)]
+	var hqp = []
+	for t in range(2):
+		var h = Build.hq(t)
+		hqp.append(h["p"] if h != null else Vector3.ZERO)
+	print("HQWATCH HQs at %s and %s, %d m apart; map %s" % [str(hqp[0].snapped(Vector3.ONE)), str(hqp[1].snapped(Vector3.ONE)), int(G.dist2d(hqp[0], hqp[1])), str(G.world.bounds)])
+	var t0 = G.sim_time
+	while G.sim_time - t0 < mins * 60.0 and not G.over:
+		await _wait(20.0)
+		var line = "HQWATCH %3d s:" % int(G.sim_time - t0)
+		for t in range(2):
+			var up = 0
+			var near = 1e9
+			var o = 1 - t
+			for s in G.soldiers:
+				if s.team == t and s.state == "alive" and not s.zombie:
+					up += 1
+					near = minf(near, G.dist2d(s.pos, hqp[o]))
+			var pl = Commander.plans[t] if t < Commander.plans.size() else null
+			line += "  side %d: %s, %d up, nearest %d m from their HQ, our HQ %d%%" % [t, "-" if pl == null else str(pl.get("phase", "?")), up, int(near), Obj._hq_left(t)]
+		print(line)
+		if first_hit < 0.0 and (Obj._hq_left(0) < hq0[0] or Obj._hq_left(1) < hq0[1]):
+			first_hit = G.sim_time - t0
+	print("HQWATCH first damage to an HQ at %s; over %s; shells %s" % ["never" if first_hit < 0.0 else "%d s" % int(first_hit), G.over, str(G.bal.get("boom: artillery", 0))])
 	get_tree().quit()
 
 # --titlepanels: everything that opens from the title screen, opened with the battle behind it running:
@@ -11123,8 +11484,52 @@ func _jitter_test() -> void:
 			if h.size() > 3:
 				h.pop_front()
 			hist[s] = h
+			# what the pose code chooses between, each tick: a big jerk is put down to whichever changed
+			var spd = Vector2(s.vel.x, s.vel.z).length()
+			var rl = s.reload_t > 0.0
+			var spr = s.sprint_pose
+			var fl = {"ready": s.ready_pose, "reload": rl, "sprint": spr, "blocked": s.gun_blocked, "crouch": s.crouch > 0.5, "prone": s.prone,
+				"hands busy": s.hand_t != null, "throw": s.throw_t > 0.0, "at ease": spd < 0.6, "left hand": s.anchor_l, "gun": s.wid,
+				"shoulder": s.ready_pose and not rl and not spr and not s.gun_blocked and (s.ads or s.burst > 0 or s.fire_cd > -0.8 or s.prone)}
+			var fh = hist.get("f" + str(s.id), [])
+			fh.append(fl)
+			if fh.size() > 3:
+				fh.pop_front()
+			hist["f" + str(s.id)] = fh
+			hist["cv_next" + str(s.id)] = [s.aim_yaw, s.body_yaw, s.aim_pitch, s.crouch]
+			var fc = hist.get("fc" + str(s.id), -1.0)
+			hist["fc" + str(s.id)] = s.fire_cd
+			if s.fire_cd > float(fc) + 0.05:
+				hist["shot" + str(s.id)] = G.sim_time
 			if h.size() == 3:
 				var j = (h[2] - 2.0 * h[1] + h[0]).length()
+				if j > 0.03 and fh.size() == 3:
+					var why = []
+					for kk in fl.keys():
+						if fh[0][kk] != fh[2][kk] or fh[1][kk] != fh[2][kk]:
+							why.append(kk + (" on" if typeof(fl[kk]) == TYPE_BOOL and fl[kk] else (" off" if typeof(fl[kk]) == TYPE_BOOL else "")))
+					if why.is_empty():
+						var cv = hist.get("cv" + str(s.id), null)
+						if G.sim_time - float(hist.get("shot" + str(s.id), -9.0)) < 0.1:
+							why.append("fired")
+						elif cv != null:
+							var dt = G.DT
+							var rates = {"aim swung": absf(G.wrap_a(s.aim_yaw - cv[0])) / dt / 3.0, "body turned": absf(G.wrap_a(s.body_yaw - cv[1])) / dt / 3.0,
+								"aim pitched": absf(s.aim_pitch - cv[2]) / dt / 2.0, "crouching": absf(s.crouch - cv[3]) / dt / 3.0,
+								"chest wobble": s.parts[1].angular_velocity.length() / 4.0}
+							var bk = ""
+							var bv = 1.0
+							for rk in rates:
+								if rates[rk] > bv:
+									bv = rates[rk]
+									bk = rk
+							why.append(bk if bk != "" else ("nothing changed, moving" if spd > 0.6 else "nothing changed, still"))
+					var wk = ", ".join(why)
+					var ca = hist.get("causes", {})
+					ca[wk] = int(ca.get(wk, 0)) + 1
+					hist["causes"] = ca
+					hist["spikes"] = int(hist.get("spikes", 0)) + 1
+				hist["cv" + str(s.id)] = hist["cv_next" + str(s.id)]
 				var k = "move" if Vector2(s.vel.x, s.vel.z).length() > 1.0 else "stand"
 				var dl = hist.get("d" + k, [])
 				dl.append(j)
@@ -11146,6 +11551,12 @@ func _jitter_test() -> void:
 					sums[k].resize(6)
 					sums[k][5] = float(sums[k][5] if sums[k][5] != null else 0.0) + (pp[2] - 2.0 * pp[1] + pp[0]).length()
 	var tot = maxi(1, sums["stand"][3] + sums["move"][3])
+	var ca: Dictionary = hist.get("causes", {})
+	var ks = ca.keys()
+	ks.sort_custom(func(x, y): return ca[x] > ca[y])
+	print("JITTER jerks over 30 mm: %d, put down to:" % int(hist.get("spikes", 0)))
+	for k in ks.slice(0, 14):
+		print("JITTER   %4d  %s" % [ca[k], k])
 	print("JITTER the gun up against a wall: %.1f%% of the time, flipping up or down %.1f times a man-minute" % [100.0 * int(hist.get("blocked_n", 0)) / tot, float(hist.get("flips", 0)) / (tot / 3600.0)])
 	for k in sums:
 		var dl2: Array = hist.get("d" + k, [])

@@ -435,13 +435,26 @@ static func hop_cover(s, goal: Vector3):
 			best = cp
 	return best
 
-# commander mode: men who've fought their way up to the enemy HQ and see nobody to shoot set about
-# destroying it: satchels and grenades if they have them, rockets, and everyone else shoots it to pieces
+# commander mode and destroy-their-base: men who've fought their way up to an enemy HQ (or, in destroy,
+# a FOB) and see nobody to shoot set about destroying it: satchels and grenades if they have them,
+# rockets, and everyone else shoots it to pieces. (Only in commander battles once: in destroy-their-base
+# a side's men got to within 15 m of the other side's HQ and stood about there for minutes, and nothing
+# but the shells - not let loose on an HQ until six minutes in - ever scratched it. --hqwatch)
 static func raze_tick(s) -> bool:
-	if G.mode != "commander" or s.vehicle != null or s.is_player or s.zombie or s.task in ["medic", "stretcher", "construct", "get_radio", "salvage"]:
+	if not (G.mode in ["commander", "destroy"]) or s.vehicle != null or s.is_player or s.zombie or s.task in ["medic", "stretcher", "construct", "get_radio", "salvage"]:
 		return false
-	var hq = Build.hq((s.team + 1) % 2)
-	if hq == null or not Build.alive(hq):
+	var hq = null
+	var hd = 1e9
+	for st in Build.sites:
+		if st["team"] == s.team or st["team"] < 0 or not Build.alive(st):
+			continue
+		if not (st["kind"] == "hq" or (G.mode == "destroy" and st["kind"] in ["fob", "fob2"])):
+			continue
+		var d0 = G.dist2d(st["p"], s.pos)
+		if d0 < hd:
+			hd = d0
+			hq = st
+	if hq == null:
 		return false
 	var hp: Vector3 = hq["p"]
 	var d = G.dist2d(s.pos, hp)
@@ -2569,6 +2582,8 @@ static func update(s) -> void:
 		return
 	if _ammo_handoff(s):
 		return
+	if s.has_meta("helm_go") and Helmets.go_tick(s):
+		return
 	if (s.bleed > 0.0 or s.bandage_t > 0.0 or s.think <= 0.05) and Medical.ai_tick(s):
 		stance(s)
 		s.crouch_t = 0.8
@@ -2583,6 +2598,7 @@ static func update(s) -> void:
 		Morale.tick(s, 0.5)
 		supply_tick(s, 0.5)
 		pass_ammo(s)
+		Helmets.look(s)
 	if Soldier.PERF:
 		var q0 = Time.get_ticks_usec()
 		if s.think <= 0.0:

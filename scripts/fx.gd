@@ -1188,6 +1188,22 @@ func callout(s, text: String) -> void:
 	callouts.append({"l": l, "s": s, "t": 1.8, "text": text, "icon": bubble_icon(text)})
 	G.audio.bark(s, text)
 
+# words in a man's speech bubble without his shouting them (he's saying them some other way: talking
+# quietly to the man next to him, answering you, cheering with the rest)
+func bubble(s, text: String, secs: float = 1.8) -> void:
+	if s == null or not is_instance_valid(s) or s.zombie or Fog.hidden(s) or not G.settings["callouts"] or text == "":
+		return
+	if callouts.size() >= 8:
+		var o = callouts.pop_front()
+		if is_instance_valid(o["l"]):
+			o["l"].queue_free()
+	var l = Label3D.new()
+	l.text = text
+	l.visible = false
+	add_child(l)
+	s.callout_cd = maxf(s.callout_cd, secs)
+	callouts.append({"l": l, "s": s, "t": secs, "text": text, "icon": bubble_icon(text)})
+
 # a few words that float up from a spot and fade (+1 over a man who got a kill)
 func float_text(p: Vector3, text: String, col: Color) -> void:
 	var l = Label3D.new()

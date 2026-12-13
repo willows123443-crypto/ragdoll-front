@@ -2,11 +2,16 @@
 
 usage: python3 tools/make_voices.py CLIPS_DIR
 
-CLIPS_DIR holds one folder per voice (jacob, vane: Alpha; jase, peter: Bravo; russel, connery: the
-militia; atlas: the announcer; radio_alpha, radio_bravo, radio_mil: what the commander hears on the set),
+CLIPS_DIR holds one folder per voice (jacob, vane: Alpha; jase, peter: Bravo; maurice, danny: Charlie,
+Australians; paisley, jamie: Delta, Scots; russel, connery: the militia; atlas: the announcer; radio_alpha,
+radio_bravo, radio_mil: what the commander hears on the set),
 each with the lines cut from its takes as WAVs and an index.json (the line as the game shows it ->
 {"clip", "text", "dur"}). The takes were spoken by ElevenLabs voices (Eleven v4) from scripts of the lines
-the game actually shouts most, counted over four battles; they are cut at the pauses between lines. (The
+the game actually shouts most, counted over four battles; they are cut at the pauses between lines. Each
+squad voice also has its talk: ten quiet-time exchanges ("T|3a" is said by the first voice of a side, "T|3b"
+the answer by the second) and the sergeant's replies to the player ("C|sq2" "Second squad.", "C|move#1"...).
+The pack's "texts" map (voice -> key -> words) gives the words of every line whose key is not its own
+words, for the subtitles. (The
 takes and the cut lines are not kept in the repository: 22 MB and 77 MB. Only the pack is.)
 
 Each line is cleaned (low rumble off, level evened to the others), and the lines an officer or a radio
@@ -24,10 +29,12 @@ import scipy.signal as sg
 
 SR = 32000
 OUT_SR = 16000
-STYLES = {"alpha": ["jacob", "vane"], "bravo": ["jase", "peter"], "mil": ["russel", "connery"]}
+STYLES = {"alpha": ["jacob", "vane"], "bravo": ["jase", "peter"], "mil": ["russel", "connery"],
+          "charlie": ["maurice", "danny"], "delta": ["paisley", "jamie"]}
 RADIO_VOICES = {"alpha": "radio_alpha", "bravo": "radio_bravo", "mil": "radio_mil"}
 # a soldier's name in a line ("Grant's hit!") is heard as his side's man-down call
-MANDOWN = {"alpha": "Man down!", "bravo": "We've got a casualty!", "mil": "Brother down!"}
+MANDOWN = {"alpha": "Man down!", "bravo": "We've got a casualty!", "mil": "Brother down!",
+           "charlie": "Man down!", "delta": "We've got a casualty!"}
 # passed on over the set when an officer or a radio operator says them
 RADIO_LINES = ["Command says push!", "Orders are to attack!", "Requesting support!", "We're getting hammered, send help!",
                "We need help here!", "Nobody falls back!", "Dig in, we hold here!", "Hold this position!", "Fall back to the line!",
@@ -96,6 +103,7 @@ def main():
     rng = np.random.default_rng(7)
     data = bytearray()
     lines = {}
+    texts = {}
     count = 0
     for voice in sorted(os.listdir(src)):
         d = os.path.join(src, voice)
@@ -106,6 +114,8 @@ def main():
         tgt = -15.0 if voice == "atlas" else -17.0
         out = {}
         for key, e in idx.items():
+            if e["text"] != key:
+                texts.setdefault(voice, {})[key] = e["text"]
             x = hp(read_wav(os.path.join(d, e["clip"] + ".wav")), 90.0)
             versions = [(key, radio(x, rng) if is_radio else x)]
             if not is_radio and key in RADIO_LINES:
@@ -116,7 +126,7 @@ def main():
                 data += b
                 count += 1
         lines[voice] = out
-    index = {"lines": lines, "styles": STYLES, "radio": RADIO_VOICES, "mandown": MANDOWN, "rate": OUT_SR}
+    index = {"lines": lines, "styles": STYLES, "radio": RADIO_VOICES, "mandown": MANDOWN, "rate": OUT_SR, "texts": texts}
     js = json.dumps(index, separators=(",", ":")).encode()
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     with open(os.path.join(root, "sounds", "voices.pak"), "wb") as f:

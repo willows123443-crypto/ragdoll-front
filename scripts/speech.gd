@@ -1,9 +1,16 @@
 extends Node
 # Spoken words, made with ElevenLabs (tools/make_voices.py builds sounds/voices.pak from them):
 #  - the soldiers' shouts. A man says out loud what is written over his head ("Reloading!", "Grenade!",
-#    "Flank them!"), in one of two voices for his side: Americans for Alpha, Britons for Bravo, older,
-#    rougher men for the militia. An officer or a radio operator passing an order on ("Requesting
-#    support!", "Command says push!") is heard as if over a field radio.
+#    "Flank them!"), in one of two voices for his side: Americans for Alpha, Britons for Bravo,
+#    Australians for Charlie, Scots for Delta, older, rougher men for the militia. An officer or a radio
+#    operator passing an order on ("Requesting support!", "Command says push!") is heard as if over a
+#    field radio.
+#  - talk in the quiet: two men standing together when nobody has seen the enemy for a while pass the
+#    time ("Anybody got a smoke?" "Quit asking. You don't even smoke."), and stop dead at a shot.
+#  - the sergeant answering you: pick a squad and he says which ("Second squad."), give an order and he
+#    says he's on it ("Moving.", "Digging in.").
+#  - the men cheering a tank brewed up, a whole side cheering when it has won, a squad breaking shouting
+#    to run (crowd sounds, made with ElevenLabs Sound Effects; in sounds.pak).
 #  - an announcer in a sandbox battle, calling the big moments: first blood, a tank destroyed, a side
 #    breaking, the last man standing, who won.
 #  - chatter on the net while you command a battle from above: your squads reporting in, asking for
@@ -13,7 +20,8 @@ extends Node
 
 var ok = false
 var lines = {}            # voice -> {line: [offset, bytes, seconds]}
-var styles = {}           # "alpha" / "bravo" / "mil" -> [voice, voice]
+var styles = {}           # "alpha" / "bravo" / "charlie" / "delta" / "mil" -> [voice, voice]
+var texts = {}            # voice -> {key: the words}, for a line whose key isn't its own words (subtitles, talk)
 var radio_voices = {}     # style -> the voice heard on the commander's net
 var mandown = {}          # style -> what a man shouts when a mate goes down (said in place of a name)
 var data = PackedByteArray()
@@ -25,7 +33,8 @@ var re_name: RegEx
 # what was said and what wasn't, for the tests
 var dists = []
 var missed = {}           # (the lines asked for that the pack hasn't got, for the tests)
-var stats = {"shouts": 0, "spoken": 0, "no_line": 0, "radio": 0, "far": 0, "busy": 0, "ann": 0, "chat": 0}
+var stats = {"shouts": 0, "spoken": 0, "no_line": 0, "radio": 0, "far": 0, "busy": 0, "ann": 0, "chat": 0,
+	"talk": 0, "talk_cut": 0, "reply": 0, "cheer": 0, "victory": 0, "rout": 0, "subs": 0}
 
 func _ready() -> void:
 	re_num = RegEx.create_from_string("\\d+")
@@ -44,6 +53,14 @@ func _ready() -> void:
 	add_child(ann_player)
 	chat_player = AudioStreamPlayer.new()
 	add_child(chat_player)
+	talk_pl = AudioStreamPlayer3D.new()
+	talk_pl.bus = G.audio.world_bus
+	talk_pl.unit_size = 9.0
+	talk_pl.max_distance = 70.0
+	talk_pl.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	add_child(talk_pl)
+	cmd_player = AudioStreamPlayer.new()
+	add_child(cmd_player)
 
 func _load() -> void:
 	var f = FileAccess.open("res://sounds/voices.pak", FileAccess.READ)
@@ -61,6 +78,7 @@ func _load() -> void:
 	styles = index.get("styles", {})
 	radio_voices = index.get("radio", {})
 	mandown = index.get("mandown", {})
+	texts = index.get("texts", {})
 	ok = not lines.is_empty()
 
 func has(voice: String, key: String) -> bool:
@@ -97,6 +115,41 @@ func _clock() -> float:
 func _vol() -> float:
 	return linear_to_db(clampf(float(G.settings.get("voice_vol", 1.0)), 0.001, 1.0))
 
+# whose voices a man speaks in: his side's (Voice.style), but the third and fourth sides have their own
+# men, Australians and Scots, saying Alpha's and Bravo's lines (a four-side battle used to sound like two)
+func vstyle(s) -> String:
+	var st = Voice.style(s)
+	if st == "alpha" and s.team == 2 and styles.has("charlie"):
+		return "charlie"
+	if st == "bravo" and s.team == 3 and styles.has("delta"):
+		return "delta"
+	return st
+
+func voice_of(s) -> String:
+	var vs: Array = styles.get(vstyle(s), [])
+	return "" if vs.is_empty() else str(vs[s.id % vs.size()])
+
+# the words of a line (its key, or what the pack says it is)
+func words(voice: String, key: String) -> String:
+	var t = texts.get(voice, {})
+	return str(t[key]) if t is Dictionary and t.has(key) else key
+
+# one of the takes of a line: the line itself, or "key#0".."key#4"
+func _take(voice: String, key: String) -> String:
+	if has(voice, key):
+		return key
+	var vs = []
+	for k in range(6):
+		if has(voice, key + "#%d" % k):
+			vs.append(key + "#%d" % k)
+	return "" if vs.is_empty() else str(G.pick(vs))
+
+func _sub(who: String, voice: String, key: String) -> void:
+	if not bool(G.settings.get("subtitles", true)) or G.ui == null or not G.ui.has_method("subtitle"):
+		return
+	stats["subs"] += 1
+	G.ui.subtitle(who, words(voice, key), dur(voice, key))
+
 # ---------------------------------------------------------------- the soldiers' shouts
 # In a firefight a man shouts every few seconds and dozens are shouting: all of it out loud would be a
 # din (the wordless shout there used to be, forty times a minute, was the worst sound in the game). So a
@@ -123,7 +176,7 @@ func bark(s, text: String) -> void:
 	if s == null or not is_instance_valid(s) or s.zombie or s.state == "dead" or s.parts.size() < 3:
 		return
 	stats["shouts"] += 1
-	var st = Voice.style(s)
+	var st = vstyle(s)
 	var key = line_key(text)
 	if key.contains("{n}"):
 		key = str(mandown.get(st, ""))
@@ -240,6 +293,7 @@ func _ann_tick() -> void:
 	ann_player.play()
 	ann_next = now + dur(ANN, key) + 1.6
 	stats["ann"] += 1
+	_sub("Announcer", ANN, key)
 
 # what happens in a battle, as the announcer hears of it
 var first_blood = false
@@ -264,6 +318,16 @@ func reset() -> void:
 	ann_cd.clear()
 	chat_cd.clear()
 	squad_was.clear()
+	talk.clear()
+	talk_used.clear()
+	if talk_pl != null:
+		talk_pl.stop()
+	# (soon after the start: on most maps the shooting starts within a quarter of a minute, and after
+	# that a quiet spell near where you're watching is rare)
+	talk_next = _clock() + randf_range(3.0, 6.0)
+	cheer_t = -99.0
+	rout_t = -99.0
+	rout_said.clear()
 	chat_fill = _clock() + randf_range(25.0, 45.0)
 	if ann_player != null and ann_player.playing:
 		ann_player.stop()
@@ -289,6 +353,8 @@ func on_kill(s, attacker) -> void:
 		announce("streak", 1, 30.0)
 
 func on_vehicle(v) -> void:
+	if v.spec.get("air", false) or v.spec.get("tracked", false):
+		_cheer_kill(v)
 	if v.spec.get("air", false):
 		announce("air", 2, 12.0)
 	elif v.spec.get("tracked", false):
@@ -298,6 +364,7 @@ func on_vehicle(v) -> void:
 
 func on_end(t: int) -> void:
 	if t >= 0:
+		_cheer_win(t)
 		ann_q.clear()
 		announce("wins", 3, 999.0, t)
 	elif t == -1:
@@ -429,6 +496,7 @@ func _chat_tick() -> void:
 	chat_next = now + dur(voice, key) + randf_range(5.0, 9.0)
 	chat_fill = maxf(chat_fill, now + 25.0)
 	stats["chat"] += 1
+	_sub("Radio", voice, key)
 
 # a warning down the side of the commander's screen (CmdHud.alert), by its key
 func on_alert(key: String, text: String) -> void:
@@ -482,9 +550,224 @@ func _watch_squads() -> void:
 		if was == "Moving" and d in ["Holding", "In cover"]:
 			chatter("in_pos", 0.2, 1, 12.0)
 
+# ---------------------------------------------------------------- talk in the quiet
+# Two men of a side standing within a few steps of each other, near where you're listening, when neither
+# has seen the enemy for a while (or the nearest they know of is far off) and no shot has been heard for
+# twenty seconds: one says something,
+# the other answers. A shot, a man seeing the enemy, a man hit, and it stops mid-word. One exchange at a
+# time, half a minute or more between them, and the same one not twice in a battle.
+var talk_pl: AudioStreamPlayer3D
+var talk = {}                  # {"a", "b", "n", "step", "at", "since", "st"}
+var talk_next = 0.0
+var talk_used = {}             # style -> the exchanges had this battle
+var talk_t = 0.0
+
+func talk_on() -> bool:
+	return ok and G.started and not G.attract and not G.over and bool(G.settings.get("voices", true)) \
+		and float(G.settings.get("voice_vol", 1.0)) > 0.01
+
+func _calm(s) -> bool:
+	return s != null and is_instance_valid(s) and s.state == "alive" and not s.zombie and not s.broken and not s.is_player \
+		and s.vehicle == null and s.vis_t == null and s.supp < 0.15 \
+		and (not s.has_seen or G.sim_time - s.seen_t > 25.0 or G.dist2d(s.last_seen, s.pos) > 90.0)
+
+func _talk_line(s, key: String) -> void:
+	var voice = voice_of(s)
+	talk_pl.stream = stream(voice, key)
+	talk_pl.global_position = s.parts[2].global_position
+	talk_pl.volume_db = -7.0 + G.audio.world_trim + G.audio.fx_db() + _vol()
+	talk_pl.pitch_scale = 0.96 + fmod(absf(s.seed_) * 3.17, 1.0) * 0.08
+	talk_pl.attenuation_filter_cutoff_hz = 900.0 if G.audio.occluded(talk_pl.global_position) else 9000.0
+	talk_pl.play()
+	if G.fx != null and G.fx.has_method("bubble"):
+		G.fx.bubble(s, words(voice, key), dur(voice, key) + 0.8)
+
+func _talk_tick(dt: float) -> void:
+	var now = _clock()
+	if not talk.is_empty():
+		var a = talk["a"]
+		var b = talk["b"]
+		# (a shot heard since they started, or either of them with something better to do: not another word)
+		if not talk_on() or G.audio.last_shot > float(talk["since"]) or not _calm(a) or not _calm(b):
+			if talk_pl.playing:
+				talk_pl.stop()
+				stats["talk_cut"] += 1
+			talk.clear()
+			talk_next = now + randf_range(20.0, 35.0)
+			return
+		if talk_pl.playing or now < float(talk["at"]):
+			return
+		if int(talk["step"]) == 0:
+			talk["step"] = 1
+			_talk_line(b, "T|%db" % int(talk["n"]))
+			talk["at"] = now + 0.2
+		else:
+			talk.clear()
+			talk_next = now + randf_range(30.0, 50.0)
+		return
+	if now < talk_next or not talk_on():
+		return
+	talk_t -= dt
+	if talk_t > 0.0:
+		return
+	talk_t = 1.0
+	if now - G.audio.last_shot < 20.0 or G.game_time < 4.0:
+		return
+	# men near where you're listening who have nothing on their minds
+	var near = []
+	for s in G.soldiers:
+		if s.state == "alive" and not s.zombie and s.parts.size() >= 3 and G.audio.cam_dist(s.pos) < 28.0 and _calm(s):
+			near.append(s)
+			if near.size() >= 24:
+				break
+	for a in near:
+		if a.id % 2 != 0:
+			continue
+		var st = vstyle(a)
+		var vs: Array = styles.get(st, [])
+		if vs.size() < 2:
+			continue
+		for b in near:
+			if b == a or b.team != a.team or b.id % 2 != 1 or vstyle(b) != st or a.pos.distance_to(b.pos) > 6.0:
+				continue
+			var free = []
+			for n in range(12):
+				if has(str(vs[0]), "T|%da" % n) and has(str(vs[1]), "T|%db" % n) and not (n in talk_used.get(st, [])):
+					free.append(n)
+			if free.is_empty():
+				return
+			var n: int = G.pick(free)
+			if not talk_used.has(st):
+				talk_used[st] = []
+			talk_used[st].append(n)
+			talk = {"a": a, "b": b, "n": n, "step": 0, "at": 0.0, "since": now}
+			_talk_line(a, "T|%da" % n)
+			# (the answer comes a moment after the first man has finished)
+			talk["at"] = now + dur(str(vs[0]), "T|%da" % n) + randf_range(0.35, 0.75)
+			stats["talk"] += 1
+			return
+
+# ---------------------------------------------------------------- the sergeant answering you
+# Pick a squad and its sergeant says which it is; give an order and he says he's on it. Heard as if he
+# were beside you (not out in the battle: you'd seldom hear him from up there), and only one at a time.
+var cmd_player: AudioStreamPlayer
+var cmd_t = -99.0
+const CMD_KEYS = {"move": "move", "patrol": "move", "garrison": "move", "cover": "move", "amove": "attack", "charge": "attack",
+	"hold": "hold", "holdfire": "hold", "ambush": "hold", "fallback": "back", "free": "ack"}
+
+func _cmd_say(s, key: String) -> String:
+	if not ok or not G.started or G.attract or not bool(G.settings.get("voices", true)) or float(G.settings.get("voice_vol", 1.0)) <= 0.01:
+		return ""
+	if s == null or not is_instance_valid(s) or s.zombie:
+		return ""
+	var voice = voice_of(s)
+	var k = _take(voice, key)
+	if k == "":
+		return ""
+	cmd_player.stop()
+	cmd_player.stream = stream(voice, k)
+	cmd_player.volume_db = -6.0 + G.audio.fx_db() + _vol()
+	cmd_player.pitch_scale = 0.96 + fmod(absf(s.seed_) * 3.17, 1.0) * 0.08
+	cmd_player.play()
+	cmd_t = _clock()
+	stats["reply"] += 1
+	# (the net's own "Roger" on top of him would be two men answering one order)
+	chat_cd["ack"] = cmd_t + 8.0
+	for i in range(chat_q.size() - 1, -1, -1):
+		if chat_q[i][0] == "ack":
+			chat_q.remove_at(i)
+	return words(voice, k)
+
+# a squad picked: "Second squad." (n is its number; 0 or more than six: "Ready.", "Sir?")
+func reply_select(s, n: int) -> String:
+	if _clock() - cmd_t < 0.5:
+		return ""
+	return _cmd_say(s, "C|sq%d" % n if n >= 1 and n <= 6 and has(voice_of(s), "C|sq%d" % n) else "C|sel")
+
+# an order given (the kinds in PlayerCam.ACK): what he answered, or "" if there's no voice for it
+func reply(s, kind: String) -> String:
+	return _cmd_say(s, "C|" + str(CMD_KEYS.get(kind, "ack")))
+
+# ---------------------------------------------------------------- cheers and a rout
+var cheer_t = -99.0
+var rout_t = -99.0
+var rout_said = {}
+
+# an enemy tank (or an aircraft) brewed up: the nearest of the men who saw it go up whoop
+func _cheer_kill(v) -> void:
+	if G.attract or not G.started:
+		return
+	var now = _clock()
+	if now - cheer_t < 4.0:
+		return
+	var men = []
+	for s in G.soldiers:
+		if s.state == "alive" and not s.zombie and s.team >= 0 and s.team != v.team and not s.broken and s.pos.distance_to(v.pos) < 70.0 \
+				and G.audio.cam_dist(s.pos) < 50.0:
+			men.append(s)
+	if men.size() < 2:
+		return
+	men.sort_custom(func(x, y): return G.audio.cam_dist(x.pos) < G.audio.cam_dist(y.pos))
+	var c = Vector3.ZERO
+	var k = mini(4, men.size())
+	for i in range(k):
+		c += men[i].parts[2].global_position
+	cheer_t = now
+	stats["cheer"] += 1
+	G.audio.crowd("cheer", c / k, -3.0, randf_range(0.5, 0.9))
+	if G.fx != null and G.fx.has_method("bubble"):
+		G.fx.bubble(men[0], G.pick(["Yeah!", "Got him!", "Brewed up!", "Ha! Burn!"]), 1.6)
+
+# the battle won: the side that won cheers, from where its men are (or faintly from their way, if they're
+# nowhere near where you're watching)
+func _cheer_win(t: int) -> void:
+	if G.attract or not G.started:
+		return
+	var men = []
+	for s in G.soldiers:
+		if s.team == t and not s.zombie and s.state in ["alive", "riding", "down", "getup"]:
+			men.append(s)
+	if men.size() < 2:
+		return
+	men.sort_custom(func(x, y): return G.audio.cam_dist(x.pos) < G.audio.cam_dist(y.pos))
+	var c = Vector3.ZERO
+	var k = mini(6, men.size())
+	for i in range(k):
+		c += men[i].pos + Vector3(0, 1.5, 0)
+	c /= k
+	var vol = 0.0
+	if G.audio.cam_dist(c) > 60.0 and G.audio.ear_ok:
+		var dir: Vector3 = c - G.audio.ear_pos
+		c = G.audio.ear_pos + dir.normalized() * 40.0
+		vol = -5.0
+	stats["victory"] += 1
+	G.audio.crowd("victory", c, vol, 0.7)
+
+# a man breaking: if the men around him are going too, they shout to run
+func on_break(s) -> void:
+	if G.attract or not G.started or s.zombie or s.state != "alive":
+		return
+	var now = _clock()
+	var sq = s.squad["id"] if s.squad != null else -1
+	if now - rout_t < 6.0 or now < float(rout_said.get(sq, -99.0)) or G.audio.cam_dist(s.pos) > 55.0:
+		return
+	var n = 0
+	var c = Vector3.ZERO
+	for o in G.soldiers:
+		if o.team == s.team and o.broken and o.state == "alive" and not o.zombie and o.pos.distance_to(s.pos) < 12.0:
+			n += 1
+			c += o.parts[2].global_position
+	if n < 2:
+		return
+	rout_t = now
+	rout_said[sq] = now + 30.0
+	stats["rout"] += 1
+	G.audio.crowd("rout", c / n, -3.0, 0.0)
+
 func _process(dt: float) -> void:
 	if not ok:
 		return
+	_talk_tick(dt)
 	_ann_tick()
 	if G.started and not G.attract:
 		watch_t -= dt
@@ -500,13 +783,13 @@ func _process(dt: float) -> void:
 func sample(what: String, at: Vector3) -> void:
 	if not ok:
 		return
-	var st = G.pick(["alpha", "bravo", "mil"])
+	var st = G.pick(["alpha", "bravo", "charlie", "delta", "mil"] if what in ["shout", "talk", "reply"] else ["alpha", "bravo", "mil"])
 	var voice: String = G.pick(styles.get(st, [""]))
 	var keys = []
 	match what:
 		"shout", "officer":
 			for k in lines.get(voice, {}).keys():
-				if str(k).begins_with("R|") == (what == "officer"):
+				if str(k).begins_with("R|") == (what == "officer") and not str(k).begins_with("T|") and not str(k).begins_with("C|"):
 					keys.append(k)
 			if keys.is_empty():
 				return
@@ -522,6 +805,26 @@ func sample(what: String, at: Vector3) -> void:
 			ann_player.stream = stream(ANN, G.pick(keys))
 			ann_player.volume_db = 0.0 + G.audio.fx_db()
 			ann_player.play()
+		"talk", "reply":
+			for k in lines.get(voice, {}).keys():
+				if str(k).begins_with("T|" if what == "talk" else "C|"):
+					keys.append(k)
+			if keys.is_empty():
+				return
+			var k2: String = G.pick(keys)
+			if what == "talk":
+				talk_pl.stream = stream(voice, k2)
+				talk_pl.global_position = at
+				talk_pl.volume_db = -4.0 + G.audio.fx_db() + _vol()
+				talk_pl.pitch_scale = 1.0
+				talk_pl.play()
+			else:
+				cmd_player.stream = stream(voice, k2)
+				cmd_player.volume_db = -6.0 + G.audio.fx_db() + _vol()
+				cmd_player.pitch_scale = 1.0
+				cmd_player.play()
+		"cheer", "victory", "rout":
+			G.audio.play(G.audio.snd(what + str(randi() % int(G.audio.CROWD[what]))), at, 0.0 + _vol(), 1.0)
 		"chatter":
 			voice = str(radio_voices.get(st, ""))
 			keys = lines.get(voice, {}).keys()

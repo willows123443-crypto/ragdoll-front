@@ -2968,6 +2968,7 @@ func dead_tree(x: float, z: float) -> void:
 	var tc = add_col(x, ground_y(x, z), z, 0.4, h, 0.4, 1)
 	piece_start()
 	add_box(x, 0.0, z, 0.32, h, 0.32, c, {"rz": rnd(-0.08, 0.08), "collide": false})
+	tc.set_meta("crown0", piece.size())
 	for i in range(4):
 		add_box(x + rnd(-0.6, 0.6), h * rnd(0.5, 0.9), z + rnd(-0.6, 0.6), 0.12, rnd(1.0, 2.2), 0.12, c, {"rz": rnd(-1, 1), "rx": rnd(-1, 1), "collide": false})
 	piece_end(tc, c, 180.0)
@@ -3069,6 +3070,62 @@ func _crater_mat(c: Color) -> StandardMaterial3D:
 		crater_mats[k] = m
 	return crater_mats[k]
 
+# ---------------------------------------------------------------- tree bursts
+# A shell coming down through a tree goes off in the branches: see Combat.tree_burst. The tree it burst
+# in loses limbs (parts of its crown), and so do the trees standing round it; a tree that has lost its
+# whole crown stands as a bare trunk.
+
+# the standing tree whose crown is over a point (within reach of its trunk), or null
+func tree_over(p: Vector3, reach: float) -> WCol:
+	var best: WCol = null
+	var bd = reach
+	for c in cols_in_rect(p.x - reach, p.z - reach, p.x + reach, p.z + reach):
+		if not c.alive or not c.has_meta("tree") or not c.has_meta("crown0"):
+			continue
+		if int(c.get_meta("stripped", 0)) >= c.vis.size() - int(c.get_meta("crown0")):
+			continue
+		var d = Vector2((c.lo.x + c.hi.x) * 0.5 - p.x, (c.lo.z + c.hi.z) * 0.5 - p.z).length()
+		if d < bd:
+			bd = d
+			best = c
+	return best
+
+# n of a tree's limbs blown off (parts of its crown hidden, coming down as debris); how many went
+func strip_tree(c: WCol, n: int) -> int:
+	if not c.alive or not c.has_meta("crown0"):
+		return 0
+	var left = []
+	for i in range(int(c.get_meta("crown0")), c.vis.size()):
+		var r = c.vis[i]
+		if r[1] == -2:
+			if is_instance_valid(r[0]):
+				left.append(i)
+		elif r[0]["xforms"][r[1]].basis.determinant() != 0.0:
+			left.append(i)
+	left.shuffle()
+	var zero = Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -500, 0))
+	var done = 0
+	for i in left.slice(0, n):
+		var r = c.vis[i]
+		var at: Vector3
+		var col: Color = Color(0.27, 0.35, 0.18)
+		if r[1] == -2:
+			at = r[0].global_position
+			r[0].queue_free()
+		else:
+			var g = r[0]
+			at = g["xforms"][r[1]].origin
+			g["xforms"][r[1]] = zero
+			if g["mm"]:
+				g["mm"].set_instance_transform(r[1], zero)
+		# the limb coming down: a branch and a scatter of leaves
+		G.fx.debris(at, Vector3(randf_range(-2, 2), randf_range(0.5, 2.0), randf_range(-2, 2)), 0.12, c.color, Vector3(0.12, 0.12, randf_range(0.9, 1.5)))
+		for k in range(3):
+			G.fx.debris(at + Vector3(randf_range(-0.6, 0.6), randf_range(-0.3, 0.3), randf_range(-0.6, 0.6)), Vector3(randf_range(-1.5, 1.5), randf_range(0.0, 1.5), randf_range(-1.5, 1.5)), randf_range(0.15, 0.28), col)
+		done += 1
+	c.set_meta("stripped", int(c.get_meta("stripped", 0)) + done)
+	return done
+
 # what's left when a tree comes down: a splintered stump, and the trunk lying where it fell
 func _tree_down(c) -> void:
 	var x = (c.lo.x + c.hi.x) * 0.5
@@ -3077,6 +3134,9 @@ func _tree_down(c) -> void:
 	var dir: Vector3 = c.get_meta("fall") if c.has_meta("fall") else Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
 	var dead = c.has_meta("dead_tree")
 	var trunk = Color(0.24, 0.2, 0.16) if dead else Color(0.29, 0.23, 0.16)
+	# (shells bursting in it took most of its crown first: it comes down bare)
+	if c.has_meta("crown0") and int(c.get_meta("stripped", 0)) >= c.vis.size() - int(c.get_meta("crown0")) - 1:
+		dead = true
 	var sh = randf_range(0.35, 0.9)
 	# the tree doesn't vanish: it tips over and crashes down (in the direction it was pushed), and the
 	# trunk then lies there as a log that blocks wheeled vehicles until something blows it apart
@@ -3178,6 +3238,7 @@ func live_tree(x: float, z: float) -> void:
 		var a = rnd(0, TAU)
 		add_box(x + cos(a) * 0.5, h * rnd(0.55, 0.75), z + sin(a) * 0.5, 0.14, 1.3, 0.14, trunk, {"collide": false, "shape": "cyl", "rz": cos(a) * 0.9, "rx": -sin(a) * 0.9})
 	var leaf = [Color(0.27, 0.35, 0.18), Color(0.25, 0.32, 0.16), Color(0.32, 0.39, 0.23), Color(0.29, 0.37, 0.19)]
+	tc.set_meta("crown0", piece.size())
 	var nb = rng.randi_range(5, 7)
 	for i in range(nb):
 		var s = rnd(1.6, 2.6) if i > 0 else rnd(2.6, 3.2)
@@ -4669,6 +4730,7 @@ func snow_fir(x: float, z: float) -> void:
 	var tc = add_col(x, ground_y(x, z), z, 0.45, h, 0.45, 1)
 	piece_start()
 	add_box(x, 0.0, z, 0.38, h * 0.5, 0.38, trunk, {"collide": false, "shape": "cyl"})
+	tc.set_meta("crown0", piece.size())
 	var green = [Color(0.13, 0.22, 0.15), Color(0.15, 0.25, 0.17), Color(0.12, 0.2, 0.14)]
 	for k in range(3):
 		var w = (2.9 - k * 0.8) * rnd(0.9, 1.1)

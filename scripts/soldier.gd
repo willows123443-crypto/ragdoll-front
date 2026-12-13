@@ -78,7 +78,19 @@ var targets: Array = []
 var rids: Array = []
 var gun_node: Node3D
 var gun_loc = Transform3D()      # where the gun sits in the frame of his chest, eased (compute_muzzle)
+var gun_mid = Transform3D()      # (the first of the two easing stages)
+var gun_want_prev = Vector3.ZERO
+var gun_swing_t = 0.0
 var gun_loc_ok = false
+# The rifle up to aim as it's drawn: ready_ itself, except that it's let down only once ready_ has been off
+# for half a second. The AI sets ready_ afresh every tick, and a man walking at about the pace where he
+# stops aiming, or with a target slipping in and out of a smoke cloud, had it on and off and on again
+# several times a second - the gun jerking up and down with it (--jittertest put a third of the big jerks
+# down to that, "ready off" then "ready on").
+var ready_pose = false
+var ready_off_t = 0.0
+var ready_pose_f = -1
+var sprint_pose = false
 var gun_want_loc = Vector3.ZERO  # (where it's told to be, in that frame: --jittertest)
 var gun_body: RigidBody3D = null
 var gun_dir_p = Vector3.FORWARD
@@ -626,6 +638,7 @@ func has_helmet() -> bool:
 # or a blast close by sends it spinning (push and spin), and it clanks where it lands; he fights on
 # bareheaded.
 static var helmets_off = 0
+static var helmets_on = 0         # (put back on by a man who picked one up: Helmets)
 
 func drop_helmet(push: Vector3 = Vector3.ZERO, spin: float = 6.0, clank: bool = false) -> void:
 	if parts.size() < 3:
@@ -642,15 +655,20 @@ func drop_helmet(push: Vector3 = Vector3.ZERO, spin: float = 6.0, clank: bool = 
 	rb.collision_layer = G.L_DEBRIS
 	rb.collision_mask = G.L_WORLD | G.L_DEBRIS
 	rb.mass = 1.2
+	# (a squat block, not a ball: a sphere rolled on down any slope for ten metres or more; this tumbles,
+	# bounces and settles on its rim or its crown a few steps from the man)
+	rb.linear_damp = 0.4
+	rb.angular_damp = 1.2
 	var cs = CollisionShape3D.new()
-	var sp = SphereShape3D.new()
-	sp.radius = 0.15
+	var sp = BoxShape3D.new()
+	sp.size = Vector3(0.3, 0.15, 0.32)
 	cs.shape = sp
-	cs.position = Vector3(0, 0.1, 0)
+	cs.position = Vector3(0, 0.08, 0)
 	rb.add_child(cs)
 	G.fx.add_child(rb)
 	rb.global_transform = head.global_transform
 	for b in bits:
+		b.set_meta("hlocal", b.transform)
 		b.reparent(rb, true)
 		# (the man you play has his own head hidden from the camera: his helmet, once off, is seen like any)
 		if b is MeshInstance3D:
@@ -658,6 +676,7 @@ func drop_helmet(push: Vector3 = Vector3.ZERO, spin: float = 6.0, clank: bool = 
 	rb.linear_velocity = head.linear_velocity + push + Vector3(randf_range(-1.5, 1.5), randf_range(1.0, 2.5), randf_range(-1.5, 1.5))
 	rb.angular_velocity = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * spin * randf_range(0.8, 1.2)
 	G.fx.debris_list.append({"b": rb, "t": 150.0})
+	Helmets.dropped(rb, team)
 	if clank and team % 4 != 3:
 		rb.contact_monitor = true
 		rb.max_contacts_reported = 1
@@ -1357,7 +1376,21 @@ func _show_mag(on: bool) -> void:
 	if mag_mesh != null:
 		mag_mesh.visible = on
 
+func _ready_pose_tick() -> void:
+	if ready_pose_f == Engine.get_physics_frames():
+		return
+	ready_pose_f = Engine.get_physics_frames()
+	if ready_ or is_player:
+		ready_off_t = 0.0
+		ready_pose = ready_
+	else:
+		ready_off_t += G.DT
+		if ready_off_t > 0.5:
+			ready_pose = false
+
 func _arms_and_gun(spd: float, sprint: bool, uf: Vector3, ur: Vector3, aim: Vector3) -> void:
+	_ready_pose_tick()
+	var ready_ = ready_pose
 	if tool_mode != "" or (hammer != null and hammer.visible):
 		_tool_visuals()
 	if mag_mesh != null and mag_mesh.visible and reload_t <= 0.0:
@@ -1720,7 +1753,15 @@ func stand_pose() -> void:
 	P[2] = base + r * (lean * 0.05 + sway) + Vector3(0, pY, 0) + f * (-0.04 * c)
 	P[9] = base + r * (-0.11 + lean * 0.05 + sway) + Vector3(0, pY - 0.05 - maxf(0.0, sway) * 0.4, 0) + f * (-0.04 * c)
 	P[12] = base + r * (0.11 + lean * 0.05 + sway) + Vector3(0, pY - 0.05 - maxf(0.0, -sway) * 0.4, 0) + f * (-0.04 * c)
-	var sprint = not ready_ and spd > 4.6
+	# (the rifle carried across the chest at a run: on above 4.6 m/s, off again below 4 - and only once he
+	# has let his rifle down, as it's drawn: a man running at about that pace, or with ready_ flickering,
+	# swung it across and back several times a second)
+	_ready_pose_tick()
+	if ready_pose or spd < 4.0:
+		sprint_pose = false
+	elif spd > 4.6:
+		sprint_pose = true
+	var sprint = sprint_pose
 	var al = 0.06 + 0.3 * c + minf(spd, 6.0) * 0.028 + (0.12 if sprint else 0.0) + breath
 	if swim:
 		al = 1.05 + sin(t * 3.2) * 0.05
@@ -3185,12 +3226,23 @@ func compute_muzzle() -> void:
 		var loc_want: Transform3D = ch.affine_inverse() * want_xf
 		gun_want_loc = loc_want.origin
 		if gun_loc_ok and gun_loc.origin.distance_to(loc_want.origin) < 0.6:
-			var q0 = gun_loc.basis.get_rotation_quaternion()
-			var q1 = loc_want.basis.get_rotation_quaternion()
-			var ek = 0.7 if is_player else 0.35
-			gun_loc = Transform3D(Basis(q0.slerp(q1, ek)), gun_loc.origin.lerp(loc_want.origin, ek + 0.05))
+			# (in two stages, one easing after the other: a change of hold - up to aim, down to the carry,
+			# in to the shoulder - starts gently and settles, where one stage set off with a jerk: the first
+			# tick took 40% of the way at once)
+			# (and a change of hold - where the hands are wanted jumps more than a few centimetres in one tick -
+			# is made at the pace a man brings a rifle up, a third of a second, not in a twentieth)
+			if loc_want.origin.distance_to(gun_want_prev) > 0.06:
+				gun_swing_t = 0.3
+			gun_swing_t = maxf(0.0, gun_swing_t - G.DT)
+			var slow = gun_swing_t > 0.0 and not is_player
+			var ek = 0.7 if is_player else (0.24 if slow else 0.5)
+			gun_mid = Transform3D(Basis(gun_mid.basis.get_rotation_quaternion().slerp(loc_want.basis.get_rotation_quaternion(), ek)), gun_mid.origin.lerp(loc_want.origin, ek))
+			var ek2 = 0.85 if is_player else (0.32 if slow else 0.55)
+			gun_loc = Transform3D(Basis(gun_loc.basis.get_rotation_quaternion().slerp(gun_mid.basis.get_rotation_quaternion(), ek2)), gun_loc.origin.lerp(gun_mid.origin, ek2))
 		else:
 			gun_loc = loc_want
+			gun_mid = loc_want
+		gun_want_prev = loc_want.origin
 		gun_loc_ok = true
 		want_xf = ch * gun_loc
 		want_xf.basis = want_xf.basis.orthonormalized()

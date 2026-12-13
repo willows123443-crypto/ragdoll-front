@@ -1054,9 +1054,84 @@ static func step_strikes() -> void:
 					st["shelled_t"] = G.sim_time
 			arty = true
 			G.bal_add("boom: " + str(s.get("src", "artillery")))
-			boom(str(s.get("src", "artillery")), s["p"], ow if (ow != null and is_instance_valid(ow)) else null, s.get("power", 1.35))
+			var own = ow if (ow != null and is_instance_valid(ow)) else null
+			# coming down through a tree: it goes off up in the branches
+			var tree = G.world.tree_over(s["p"], 2.4)
+			if tree != null:
+				tree_burst(tree, s["p"], own, float(s.get("power", 1.35)), str(s.get("src", "artillery")))
+			else:
+				boom(str(s.get("src", "artillery")), s["p"], own, s.get("power", 1.35))
 			arty = false
 			strikes.remove_at(i)
+
+# ---------------------------------------------------------------- tree bursts
+# A shell that comes down through a tree's crown bursts there, eight or ten metres up, and the splinters
+# of wood and steel come down over everything below: a man flat in a fold of ground or behind a low wall,
+# safe from a shell on the ground, has nothing over him. (In the woods that is most shells: woods are
+# a bad place to be shelled.) The tree loses limbs, and so do the trees round it.
+static var tree_bursts = 0
+static var splinter_hits = 0
+
+static func tree_burst(tree, at: Vector3, owner_s, power: float, src: String) -> void:
+	tree_bursts += 1
+	G.bal_add("tree burst")
+	var tx = (tree.lo.x + tree.hi.x) * 0.5
+	var tz = (tree.lo.z + tree.hi.z) * 0.5
+	var h: float = tree.get_meta("tree")
+	# (in the crown, a little off the trunk on the side it came down)
+	var off = Vector2(at.x - tx, at.z - tz)
+	if off.length() > 1.4:
+		off = off.normalized() * 1.4
+	var p = Vector3(tx + off.x, tree.lo.y + maxf(2.6, h - 0.9), tz + off.y)
+	# limbs off: most from the tree it burst in, some from those round it
+	G.world.strip_tree(tree, randi_range(2, 3))
+	for c in G.world.cols_in_rect(p.x - 7.0, p.z - 7.0, p.x + 7.0, p.z + 7.0):
+		if c != tree and c.alive and c.has_meta("tree") and randf() < 0.7:
+			G.world.strip_tree(c, 1)
+	# (the trunk takes the burst's blast side-on, not the whole of it: three or four of them bring it down)
+	var thp = tree.hp
+	tree.hp = 1.0e6
+	boom(src + " (tree burst)", p, owner_s, power)
+	tree.hp = thp - 70.0 * power
+	if tree.alive and tree.hp <= 0.0:
+		G.world.destroy_col(tree)
+	splinters(p, power, owner_s)
+	# wood thrown out and down
+	for k in range(10):
+		var v = Vector3(randf_range(-6, 6), randf_range(-3, 3), randf_range(-6, 6))
+		G.fx.debris(p + v.normalized() * 0.5, v, randf_range(0.05, 0.1), Color(0.55, 0.43, 0.28), Vector3(0.05, 0.05, randf_range(0.3, 0.7)))
+
+# the splinters: everyone below within fifteen metres or so with open sky between him and the burst
+static func splinters(p: Vector3, power: float, owner_s) -> void:
+	var R = 15.0 * clampf(power, 0.6, 1.6)
+	var near = 7.0 * power
+	for s in G.soldiers.duplicate():
+		if s.state == "dead" or s.state == "riding" or s.hidden_in_vehicle or s.vehicle != null:
+			continue
+		var d = G.dist2d(s.pos, p)
+		if d > R:
+			continue
+		var c: Vector3 = s.chest()
+		# (the blast itself did for the men close under it)
+		if c.distance_to(p) < near:
+			continue
+		if G.blocked(p, c):
+			continue
+		if s.state != "dead":
+			s.supp = maxf(s.supp, 1.2)
+		if randf() > 0.75 * (1.0 - d / R) + 0.1:
+			continue
+		var dmg = randf_range(24.0, 52.0) * (1.0 - 0.45 * d / R)
+		s.hp -= dmg
+		Medical.wound(s, dmg * 0.6)
+		splinter_hits += 1
+		if s == G.player:
+			G.ui.damage_indicator(p)
+		if s.hp <= 0.0:
+			cause = "blast"
+			kill(s, owner_s if owner_s != s else null, false)
+		elif s.state == "alive":
+			s.stun = maxf(s.stun, 0.4)
 
 # ---------------------------------------------------------------- grenades and smoke
 const THROW_T = 1.35      # an AI throw from start to finish: pull the pin, wind back, let go, follow through

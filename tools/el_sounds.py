@@ -63,6 +63,18 @@ SPEC = {
     # loudness, 4 dB under it)
     "clank": dict(start="auto", auto_db=15, len=1.3, fout=0.6, like="rico", like_db=-4.0),
     "achieve": dict(start=0, len=2.4, fout=0.6),
+    # men cheering when an enemy tank goes up, a whole side cheering when it wins, and a breaking squad
+    # shouting to run (new sounds: as loud as a scream, a little under)
+    "cheer0": dict(start="auto", len=1.9, fout=0.5, like="scream0", like_db=-3.0),
+    "cheer1": dict(start="auto", len=1.9, fout=0.5, like="scream0", like_db=-3.0),
+    "cheer2": dict(start="auto", len=1.9, fout=0.5, like="scream0", like_db=-3.0),
+    "cheer3": dict(start="auto", len=1.9, fout=0.5, like="scream0", like_db=-3.0),
+    "victory0": dict(start="auto", len=6.5, fout=2.5, like="scream0", like_db=-2.0),
+    "victory1": dict(start="auto", len=6.5, fout=2.5, like="scream0", like_db=-2.0),
+    "victory2": dict(start="auto", len=5.5, fout=2.5, like="scream0", like_db=-2.0),
+    "rout0": dict(start="auto", len=2.2, fout=0.7, like="scream0", like_db=-3.0),
+    "rout1": dict(start="auto", len=2.2, fout=0.7, like="scream0", like_db=-3.0),
+    "rout2": dict(start="auto", len=2.2, fout=0.7, like="scream0", like_db=-3.0),
     # feet
     "step": dict(start="auto", auto_db=12, len=0.32, fout=0.15),
     "step_floor": dict(start="auto", len=0.4, fout=0.15),

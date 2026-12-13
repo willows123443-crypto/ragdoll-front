@@ -49,6 +49,10 @@ var build_team = 0
 var tip: Label
 var msg: Label
 var msg_t = 0.0
+# subtitles: what the announcer and the radio say, in a strip along the bottom (for playing with the sound off)
+var sub: Label = null
+var sub_t = 0.0
+var sub_until = 0          # (on the real clock, as the voice is: the battle may be running fast or slow)
 var cross: Control
 var hitmark: Label
 var hit_t = 0.0
@@ -1041,6 +1045,14 @@ func _build_center() -> void:
 	msg.add_theme_stylebox_override("normal", msb)
 	msg.visible = false
 	root.add_child(msg)
+	sub = _label("", 17, Color(1.0, 0.97, 0.88))
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var ssb = msb.duplicate()
+	ssb.bg_color = Color(0.0, 0.0, 0.0, 0.66)
+	sub.add_theme_stylebox_override("normal", ssb)
+	sub.visible = false
+	root.add_child(sub)
 	scope = TextureRect.new()
 	scope.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scope.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1127,6 +1139,30 @@ func damage_indicator(from: Vector3) -> void:
 	var rel = G.wrap_a(a - G.pc.cam_yaw)
 	dmg_list.append({"a": -rel, "t": 1.2})
 	G.pc.kick = minf(0.3, G.pc.kick + 0.1)
+
+# a line said by the announcer or over the radio, for as long as it's spoken (and a moment more)
+func subtitle(who: String, text: String, secs: float) -> void:
+	if sub == null or text == "":
+		return
+	sub.text = (who + ": " if who != "" else "") + text
+	sub.visible = true
+	sub.size.y = 0.0
+	sub_t = maxf(secs, 1.2) + 1.0
+	sub_until = Time.get_ticks_msec() + int(sub_t * 1000.0)
+	_place_sub()
+
+# along the bottom, clear of the dock, the order strip and the tip line when they're up
+func _place_sub() -> void:
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	var bottom = vs.y - 36.0
+	for c in [dock, order_card, tip]:
+		if c != null and is_instance_valid(c) and c.is_visible_in_tree() and (c != tip or tip.text != ""):
+			bottom = minf(bottom, c.global_position.y - 8.0)
+	var w = clampf(vs.x * 0.6, 320.0, 760.0)
+	var h = maxf(sub.get_combined_minimum_size().y, 30.0)
+	sub.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	sub.position = Vector2((vs.x - w) * 0.5, bottom - h)
+	sub.size = Vector2(w, h)
 
 func message(t: String) -> void:
 	BugBox.note("msg", t)
@@ -3484,6 +3520,14 @@ func update_hud(dt: float) -> void:
 		if msg_t <= 0.0:
 			msg.text = ""
 			msg.visible = false
+	if sub_t > 0.0:
+		sub_t = (sub_until - Time.get_ticks_msec()) / 1000.0
+		if sub_t <= 0.0 or not G.started or not bool(G.settings.get("subtitles", true)):
+			sub_t = 0.0
+			sub.visible = false
+		else:
+			_place_sub()
+			sub.modulate.a = clampf(sub_t * 2.0, 0.0, 1.0)
 
 # ---------------------------------------------------------------- after-action report
 func _build_report() -> void:
@@ -3785,7 +3829,7 @@ func _show_settings() -> void:
 	sens.custom_minimum_size = Vector2(220, 0)
 	sens.value_changed.connect(func(x): G.settings["sens"] = x)
 	_row(v, "Mouse sensitivity", sens)
-	for item in [["invert_y", "Invert mouse Y"], ["blood", "Blood and bullet holes"], ["callouts", "Show soldiers' shouts as text"], ["voices", "Soldiers say their shouts out loud"], ["announcer", "Announcer in sandbox battles"], ["radio_chatter", "Radio chatter when commanding from above"], ["grass", "Grass (next battle)"], ["fps", "Show frame rate and soldier count"], ["finish_cam", "Slow-motion finish when a battle ends"]]:
+	for item in [["invert_y", "Invert mouse Y"], ["blood", "Blood and bullet holes"], ["callouts", "Show soldiers' shouts as text"], ["voices", "Soldiers say their shouts out loud"], ["announcer", "Announcer in sandbox battles"], ["radio_chatter", "Radio chatter when commanding from above"], ["subtitles", "Subtitles for the announcer and the radio"], ["grass", "Grass (next battle)"], ["fps", "Show frame rate and soldier count"], ["finish_cam", "Slow-motion finish when a battle ends"]]:
 		var key = item[0]
 		var cb = CheckBox.new()
 		cb.button_pressed = G.settings[key]
@@ -3935,6 +3979,11 @@ func _show_sounds() -> void:
 		["An officer on the radio", func(): G.audio.speech.sample("officer", at.call())],
 		["The announcer", func(): G.audio.speech.sample("announcer", at.call())],
 		["Chatter on the net", func(): G.audio.speech.sample("chatter", at.call())],
+		["Two men talking", func(): G.audio.speech.sample("talk", at.call())],
+		["A sergeant answering", func(): G.audio.speech.sample("reply", at.call())],
+		["A cheer", func(): G.audio.speech.sample("cheer", at.call())],
+		["A side that's won", func(): G.audio.speech.sample("victory", at.call())],
+		["A squad running", func(): G.audio.speech.sample("rout", at.call())],
 	]
 	for it in list:
 		fl.add_child(_button("  %s  " % it[0], it[1]))

@@ -129,6 +129,8 @@ static func tick(s, dt: float) -> void:
 	if not s.broken and s.morale < BROKEN and s.task != "flee":
 		s.broken = true
 		Stats.rout(s)
+		if G.audio.speech != null:
+			G.audio.speech.on_break(s)
 		AI.release_cover(s)
 		s.route = null
 		s.task = "rout"

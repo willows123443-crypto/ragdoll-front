@@ -599,6 +599,10 @@ func select_squad(i: int, look: int = -1) -> void:
 	last_squad_key = i
 	if look != 1:
 		G.ui.message("Squad %d selected (%d men) · right-click to send them · press %d again (or double-click its card) to look at them" % [i + 1, selection.size(), i + 1])
+		if not (last_sel_said == i and Time.get_ticks_msec() - last_sel_ms < 2500):
+			_sel_reply(i + 1)
+		last_sel_said = i
+		last_sel_ms = Time.get_ticks_msec()
 
 # swing the view over to a place (and in a bit closer, if it was a long way up)
 func look_at_point(p: Vector3, closer: bool = false) -> void:
@@ -1671,9 +1675,13 @@ func _finish_select(add: bool) -> void:
 		G.ui.hide_info()
 	if not selection.is_empty():
 		G.ui.message("%d selected. Right-click the ground to send them there%s" % [selection.size(), " · double-click a man for his whole squad" if selection.size() == 1 else ""])
+		_sel_reply(0)
+		last_sel_said = -1
 
 var click_s = null
 var click_ms = 0
+var last_sel_said = -1
+var last_sel_ms = 0
 
 func _order_move(screen: Vector2) -> void:
 	var o = cam.project_ray_origin(screen)
@@ -1840,8 +1848,32 @@ func ack(kind: String) -> void:
 	if who == null:
 		return
 	ack_ms = Time.get_ticks_msec()
-	G.fx.callout(who, G.pick(ACK[kind]))
+	# the sergeant answers out loud (his words in his bubble); if there's no voice for it, he shouts
+	var said = G.audio.speech.reply(who, kind) if G.audio.speech != null else ""
+	if said != "":
+		G.fx.bubble(who, said, 1.8)
+	else:
+		G.fx.callout(who, G.pick(ACK[kind]))
 	G.audio.order_tick(true)
+
+# men picked: their sergeant answers ("Second squad.", or "Ready." for men picked by hand)
+func _sel_reply(n: int) -> void:
+	if G.audio.speech == null:
+		return
+	var who = null
+	for s in selection:
+		if is_instance_valid(s) and s.state == "alive" and not s.zombie and (who == null or Morale.is_leader(s)):
+			who = s
+	if who == null:
+		for s in selection:
+			if is_instance_valid(s) and s.state == "riding":
+				who = s
+				break
+	if who == null:
+		return
+	var said = G.audio.speech.reply_select(who, n)
+	if said != "" and who.state == "alive":
+		G.fx.bubble(who, said, 1.5)
 
 func _obey(s, to: Vector3) -> void:
 	if s.state != "alive" or s.is_player:

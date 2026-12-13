@@ -157,6 +157,51 @@ func _ready() -> void:
 	title.visible = true
 
 # ---------------------------------------------------------------- helpers
+# Bigger text on a small window leaves less room than some panels were laid out for: anything on the
+# screen bigger than the screen is shrunk to fit, keeping the edge it's pinned to (a bar along the
+# bottom stays on the bottom, a panel in the middle stays in the middle), then nudged back on if it
+# hangs off. Everything that fits is left alone.
+func _process(_dt: float) -> void:
+	if root == null:
+		return
+	var vs: Vector2 = root.get_viewport_rect().size
+	# (the battle setup is as tall as the screen allows; its rows scroll)
+	if menu != null and menu.visible:
+		var mh = minf(330.0, (vs.y - 12.0) * 0.5)
+		if absf(menu.offset_top + mh) > 0.5:
+			menu.offset_top = -mh
+			menu.offset_bottom = mh
+	for c in root.get_children():
+		if not (c is Control) or not c.visible:
+			continue
+		var sz: Vector2 = c.size
+		if sz.x < 8.0 or sz.y < 8.0:
+			continue
+		var k = minf(1.0, minf((vs.x - 8.0) / sz.x, (vs.y - 8.0) / sz.y))
+		if k >= 0.999 and c.scale.x >= 0.999:
+			# fits, but a panel in the middle that's grown wider than it was placed for hangs off one side:
+			# back to the middle
+			if (c.anchor_left == 0.5 or c.anchor_top == 0.5) and c.anchor_left == c.anchor_right and c.anchor_top == c.anchor_bottom:
+				var fix0 = Vector2.ZERO
+				if c.position.x < 0.0 or c.position.x + sz.x > vs.x:
+					fix0.x = (vs.x - sz.x) * 0.5 - c.position.x
+				if c.position.y < 0.0 or c.position.y + sz.y > vs.y:
+					fix0.y = (vs.y - sz.y) * 0.5 - c.position.y
+				if fix0.length() > 0.5:
+					c.position += fix0
+			continue
+		var ax = 0.0 if c.anchor_left < 0.25 else (1.0 if c.anchor_left > 0.75 else 0.5)
+		var ay = 0.0 if c.anchor_top < 0.25 else (1.0 if c.anchor_top > 0.75 else 0.5)
+		c.pivot_offset = Vector2(sz.x * ax, sz.y * ay)
+		c.scale = Vector2(k, k)
+		if k < 0.999:
+			# where it is drawn: from position + pivot*(1-k), sz*k across
+			var drawn = c.position + c.pivot_offset * (1.0 - k)
+			var w = sz * k
+			var fix = Vector2(clampf(drawn.x, 4.0, maxf(4.0, vs.x - w.x - 4.0)), clampf(drawn.y, 4.0, maxf(4.0, vs.y - w.y - 4.0))) - drawn
+			if fix.length() > 0.5:
+				c.position += fix
+
 func _place(c: Control, preset: int, x: float, y: float, w: float, h: float) -> void:
 	c.set_anchors_preset(preset)
 	c.offset_left = x
@@ -1261,7 +1306,15 @@ func _build_menu() -> void:
 	outer.add_child(d)
 	var cols = HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 24)
-	outer.add_child(cols)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# (in a scroll: with bigger text on a small window the panel is as tall as the screen and the
+	# rows scroll under the heading)
+	var cols_sc = ScrollContainer.new()
+	cols_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	cols_sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols_sc.add_child(cols)
+	outer.add_child(cols_sc)
 	# left: the battle you're setting up
 	var v = VBoxContainer.new()
 	v.add_theme_constant_override("separation", 7)
@@ -3151,6 +3204,7 @@ func _build_win() -> void:
 		else:
 			G.mode = "sandbox"
 		G.over = false
+		G.ceasefire = false
 		win.visible = false))
 	h.add_child(_button("Battle report", func(): show_report()))
 	h.add_child(_button("Main menu", func():
@@ -3780,7 +3834,10 @@ func _show_settings() -> void:
 	if settings_panel != null:
 		settings_panel.queue_free()
 	settings_panel = _panel(Color(0.1, 0.12, 0.14, 0.98))
-	_place(settings_panel, Control.PRESET_CENTER, -250, -345, 500, 690)
+	# (as tall as the screen allows: with bigger text there's less room, and the list scrolls)
+	var room_h = root.get_viewport_rect().size.y
+	var ph = minf(690.0, room_h - 20.0)
+	_place(settings_panel, Control.PRESET_CENTER, -250, -ph * 0.5, 500, ph)
 	# (the rows scroll between the heading and the buttons: on a 720-line screen the list ran off the bottom
 	# and took the Done button with it)
 	var outer = VBoxContainer.new()
@@ -3788,7 +3845,7 @@ func _show_settings() -> void:
 	outer.add_child(_label("Settings", 26))
 	var vs_sc = ScrollContainer.new()
 	vs_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vs_sc.custom_minimum_size = Vector2(480, 570)
+	vs_sc.custom_minimum_size = Vector2(480, clampf(ph - 120.0, 220.0, 570.0))
 	vs_sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(vs_sc)
 	var v = VBoxContainer.new()
@@ -4336,11 +4393,30 @@ func _radio_place() -> void:
 		return
 	radio_box.visible = not title.visible
 	var base = (dock.offset_top - 30.0) if (dock != null and dock.visible) else -150.0
+	# (above the soldier's panel when you're one of them, and to the right of his squad's names if
+	# those come down that far)
+	var roster_right = 0.0
+	if G.player != null and phud != null and phud.visible:
+		var vh = get_viewport().get_visible_rect().size.y
+		base = minf(base, phud.get_global_rect().position.y - vh - 6.0)
+		if G.player.squad != null:
+			roster_right = 16.0 + 300.0 + 10.0
+	# (and above the strip of orders when that's up and reaches across under it)
+	if order_card != null and order_card.visible:
+		var vw = get_viewport().get_visible_rect().size.x
+		if vw * 0.5 + order_card.offset_left < 12.0 + 420.0:
+			base = minf(base, order_card.offset_top - 6.0)
 	radio_box.offset_bottom = base
 	radio_box.offset_top = base - 180.0
 	# (the squad cards come down the left side: with eight or nine squads the last of them reached the
 	# radio's lines on a 720-line screen. The lines go to the right of the cards when that happens.)
 	var left = 12.0
+	if roster_right > 0.0:
+		var rows = G.player.squad["members"].filter(func(m): return is_instance_valid(m)).size()
+		var vh2 = get_viewport().get_visible_rect().size.y
+		var sq_bottom = clampf(phud.get_global_rect().position.y - (26.0 + rows * 17.0) - 6.0, 92.0, 280.0) + 10.0 + rows * 17.0
+		if sq_bottom > vh2 + base - 180.0:
+			left = roster_right
 	if squad_cards != null and is_instance_valid(squad_cards) and squad_cards.is_visible_in_tree():
 		var cr: Rect2 = squad_cards.get_global_rect()
 		var top_y = get_viewport().get_visible_rect().size.y + radio_box.offset_top

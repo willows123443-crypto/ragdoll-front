@@ -95,6 +95,8 @@ static func arty_ready(team: int) -> bool:
 	return team < 0 or team >= arty_next.size() or G.sim_time >= arty_next[team]
 
 static func fire_mission(team: int, target: Vector3, caller, shells: int, spread: float, power: float) -> void:
+	if G.ceasefire:
+		return
 	# (jammed: the target, or the man on the radio, within reach of an enemy jamming truck - nothing gets through)
 	var jm = Comms.jammer_near(team, target)
 	if jm == null and caller != null and is_instance_valid(caller):
@@ -352,6 +354,8 @@ static func can_afford(team: int, what: String) -> bool:
 	return points[team] >= COSTS[what]
 
 static func call_in(team: int, what: String, target: Vector3, relay: bool = false) -> bool:
+	if G.ceasefire:
+		return false
 	# commander mode: shells can't hurt an HQ (it's dug in too deep). The AI knows it and puts the
 	# barrage on the men defending it instead; you get told
 	if G.mode == "commander" and what == "artillery":

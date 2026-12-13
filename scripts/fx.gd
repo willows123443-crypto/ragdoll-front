@@ -1028,6 +1028,20 @@ func step(dt: float) -> void:
 				b.collision_mask = 0
 			elif d["age"] > 20.0:
 				d["t"] = 0.0      # stuck somewhere odd for this long: tidy it away rather than leave it hanging
+		elif d.get("still", false) and is_instance_valid(d["b"]):
+			# a piece that came to rest on a roof, a wall or a floor that has since been blown away: once a
+			# second, if it's up off the ground with nothing under it any more, let it fall again
+			d["chk"] = float(d.get("chk", randf())) - dt
+			if d["chk"] <= 0.0:
+				d["chk"] = 1.0
+				var b2: RigidBody3D = d["b"]
+				var p2 = b2.global_position
+				if p2.y - G.world.ground_y(p2.x, p2.z) > 0.4 and G.ray(p2 + Vector3(0, 0.1, 0), p2 - Vector3(0, 0.7, 0), G.L_WORLD).is_empty():
+					d["still"] = false
+					d["age"] = 0.0
+					b2.collision_mask = G.L_WORLD | G.L_DEBRIS | G.L_BODY
+					b2.freeze = false
+					b2.sleeping = false
 		if d["t"] <= 0.0 or not is_instance_valid(d["b"]):
 			if is_instance_valid(d["b"]):
 				d["b"].queue_free()

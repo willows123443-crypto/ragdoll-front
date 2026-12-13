@@ -208,14 +208,14 @@ static func fav_map() -> String:
 
 # ---------------------------------------------------------------- what's new
 # (shown once when the game has changed since you last opened it, and any time from the title screen)
-const VERSION = "2026.12.21"
+const VERSION = "2026.12.22"
 const NEWS = [
-	"Real engine sounds: tank diesels with track clatter, trucks, jeeps, motorbikes, helicopter rotors and planes. Rain you can hear, crickets and a far-off dog at night, wind in the trees, and fires that crackle",
-	"Bring the camera close to a tank and hear its crew (\"Gunner, tank, two o'clock!\" \"On the way!\"). Pilots talk on the radio as air strikes and gunships come in",
-	"In commander mode your officer calls each order (\"Second squad, move up!\") before the sergeant answers. In a quiet spell men shout taunts across the lines, and the other side shouts back",
-	"Wait for go: turn it on in the order strip, give several squads their orders, then press Enter (or GO!) to send them all in at once",
-	"The announcer reads Learn to command aloud. A new setting makes all the text and buttons bigger. After a battle the camera drifts over the field before the result: the wrecks, the wounded and the medics",
-	"Earlier: Charlie and Delta voices, chat in quiet spells, sergeants who answer, subtitles, and shells bursting in the trees",
+	"More of the men's shouts are spoken out loud: abandoned vehicles, scouting, belts and reloads, and most of what the militia says. \"He's that house\" is now \"He's in that house\"",
+	"When a battle ends there's a cease-fire: nobody shoots, the men stay where they are and the medics see to the wounded. \"Keep fighting\" starts it again",
+	"Squads march to a far-off flag when nobody's in sight instead of creeping cover to cover, and storm a house they outnumber the defenders of. Nobody fires a flamethrower or a pistol at men 200 m away any more",
+	"Bigger text works on small windows: the battle setup and settings scroll, panels shrink to fit, and the squad cards and radio lines move out of each other's way",
+	"Rubble that landed on a roof or a floor falls when that's blown away, instead of hanging in the air",
+	"Earlier: real engine and weather sounds, tank crews and pilots talking, your officer's orders, taunts across the lines, Wait for go, bigger text and the aftermath",
 ]
 
 static func news_due() -> bool:

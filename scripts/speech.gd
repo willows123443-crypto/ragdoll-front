@@ -204,7 +204,7 @@ func bark(s, text: String) -> void:
 	var k2 = ("R|" + key) if radio else key
 	if not has(voice, k2):
 		stats["no_line"] += 1
-		if missed.size() < 300:
+		if missed.size() < 2000:
 			missed[st + "|" + key] = int(missed.get(st + "|" + key, 0)) + 1
 		return
 	var p: Vector3 = s.parts[2].global_position

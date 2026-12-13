@@ -1139,6 +1139,8 @@ func _weapons(dt: float) -> void:
 			Combat.bright = tracer_n % 4 == 0
 			Combat.shot_base = _gun_dir()
 			Combat.shot_spread = spread
+			if AI.shot_log != null and not controller.is_player and want != null:
+				AI.shot_log.append([team, "mg on " + kind, G.dist2d(want, pos), true, "vehicle", controller.cls])
 			Combat.fire_ray(controller, muzzle(), Combat.spread_dir(_gun_dir(), spread), W, true, [body.get_rid()])
 			Combat.shot_base = Vector3.ZERO
 			Combat.bright = false
@@ -1336,7 +1338,7 @@ func _mortar(g, dt: float, want, shoot: bool) -> void:
 	if g.is_player:
 		if shoot and want != null:
 			target = want
-	elif cannon_cd > 0.0:
+	elif cannon_cd > 0.0 or G.ceasefire:
 		return
 	else:
 		cannon_cd = 1.0      # look for a target about once a second
@@ -1485,6 +1487,8 @@ func _mortar_load(g, dt: float) -> void:
 
 # what should an AI gunner shoot at? returns [point, use_cannon] or null
 func _ai_gun_target(g):
+	if G.ceasefire:
+		return null
 	var best = null
 	var bd = 1e9
 	# enemy vehicles first for the cannon
@@ -4049,7 +4053,7 @@ var rocket_cd = 4.0
 
 func _gunship_rockets(dt: float) -> void:
 	rocket_cd -= dt
-	if rocket_cd > 0.0:
+	if rocket_cd > 0.0 or G.ceasefire:
 		return
 	var p = null
 	var d = driver()

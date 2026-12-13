@@ -705,6 +705,8 @@ static func _held(s, point: Vector3) -> bool:
 	return not sprung
 
 static var react_fix = true       # (--flanktest --old=1 switches the new reactions off, to compare)
+static var MARCH = true           # (--moveprobe --march=0: the old cover-to-cover all the way, to compare)
+static var shot_log = null        # (--rangetest: every AI shot: [side, gun, range, at a man he can see, how]
 static var pace_dbg = false       # (--pacetest: who sent each man where)
 static func go_to(s, point: Vector3, speed: float) -> void:
 	if pace_dbg:
@@ -1516,6 +1518,14 @@ static func _falling_back(s) -> bool:
 
 static func decide(s) -> void:
 	s.decide_t = randf_range(1.6, 2.6)
+	# the battle's over: everyone stays where he is, the medics (and anyone helping a wounded man along or
+	# carrying one) carry on
+	if G.ceasefire and not s.is_player and s.vehicle == null and s.cls != "medic" and not (s.task in ["medic", "drag", "help_walk", "stretcher", "carry"]):
+		if s.task in ["charge", "flee", "rout", "retreat", "withdraw", "regroup", "board", "raze", "post", "recrew"]:
+			s.task = null
+		stop_move(s)
+		s.target = null
+		return
 	# the floor he was keeping watch from (or its stairs or ladder) has been blown away: forget that spot
 	if s.cover != null and s.cover.upper and not G.world.cp_ok(s.cover):
 		s.cover.ban = G.sim_time + 600.0
@@ -1875,7 +1885,7 @@ static func decide(s) -> void:
 		s.hand_t = null
 	# grenades at enemies hiding behind cover
 	s.nade_cd -= 2.0
-	if s.grenades > 0 and s.nade_cd <= 0.0 and known and s.target != null and is_instance_valid(s.target) and s.target.state != "dead" and s.intel.has(s.target) and dT > 11.0 and dT < 30.0 and (s.target.in_cover or s.vis_t == null) \
+	if s.grenades > 0 and s.nade_cd <= 0.0 and not G.ceasefire and known and s.target != null and is_instance_valid(s.target) and s.target.state != "dead" and s.intel.has(s.target) and dT > 11.0 and dT < 30.0 and (s.target.in_cover or s.vis_t == null) \
 			and not (int(s.get_meta("hold_fire", 0)) > 0 and _held(s, s.target.pos)):
 		if randf() < 0.35:
 			var e = s.intel[s.target]
@@ -2056,6 +2066,32 @@ static func decide(s) -> void:
 				if randf() < 0.4:
 					G.fx.callout(s, G.pick(["Nothing here. Moving up.", "All quiet, rejoining the push.", "Position's clear, let's go."]))
 		return
+	# nobody seen for a good while, by him or his squad leader, and the flag still a long way off: the squad
+	# marches there, spread out, instead of hopping from cover to cover across empty ground and waiting half
+	# the squad at each hop. (On the valley both sides spent the first minute and a half covering 60-70 m
+	# of the 160 to the nearest flag, and nobody fired a shot.) Cover-to-cover starts again within 60 m of
+	# the flag, or the moment anyone sees anything.
+	if MARCH and Obj.uses_points() and not Obj.points.is_empty() and s.order == null and not s.is_player and not s.broken and s.vis_t == null and s.supp < 0.3 \
+			and s.hurt_t <= 0.0 and (not s.has_seen or G.sim_time - s.seen_t > 25.0) and not (s.task in ["post", "garrison", "loader", "medic", "drag", "help_walk", "stretcher", "board", "scout", "salvage", "recrew", "defend", "raze", "flank"]) \
+			and s.cls != "sniper" and s.cls != "spotter" and not ClassAI.busy(s):
+		var lq = s.squad
+		var ldr = Squad.leader_of(lq) if lq != null else null
+		var lq_quiet = ldr == null or not is_instance_valid(ldr) or not ldr.has_seen or G.sim_time - ldr.seen_t > 25.0
+		var goal: Vector3 = objective_for(s)
+		var dg = G.dist2d(s.pos, goal)
+		if lq_quiet and dg > 70.0:
+			var fwd = G.flat(goal - s.pos).normalized()
+			var side = Vector3(-fwd.z, 0, fwd.x)
+			# (each man his own lane, a few metres apart, so they don't walk in single file)
+			var lane = (float((Squad.index_of(s) if lq != null else s.id) % 6) - 2.5) * 3.0
+			var step = s.pos + fwd * minf(32.0, dg - 55.0) + side * lane * 0.5
+			if s.cover != null:
+				release_cover(s)
+			s.task = "march"
+			s.prone_t = false
+			go_to(s, step, 3.4)
+			Squad.events["march"] = int(Squad.events.get("march", 0)) + 1
+			return
 	# capture mode: keep pushing onto the objective when nobody is in sight
 	var holding_house = s.task == "garrison" and s.cover != null and G.dist2d(s.cover.p, objective_for(s)) < 26.0
 	if Obj.uses_points() and not Obj.points.is_empty() and s.vis_t == null and s.supp < 0.7 and s.task != "post" and not holding_house and G.dist2d(s.pos, objective_for(s)) < 60.0:
@@ -2976,6 +3012,10 @@ static func aim_and_fire(s) -> void:
 			s.finish_reload()
 	s.fire_cd -= G.DT
 	s.nf_t = G.sim_time
+	if G.ceasefire and not s.is_player:
+		s.burst = 0
+		s.nf_why = "cease-fire"
+		return
 	if s.swim or s.dragging != null or (s.task == "medic" and s.patient != null and is_instance_valid(s.patient) and G.dist2d(s.patient.pos, s.pos) < 1.3):
 		s.burst = 0
 		s.nf_why = "hands busy"
@@ -3273,6 +3313,8 @@ static func aim_and_fire(s) -> void:
 						# (the point he aimed at and looked round for his own men: a rifle grenade is lobbed onto it)
 						s.set_meta("aim_pt", point)
 						s.set_meta("aim_pt_t", G.sim_time)
+						if shot_log != null:
+							shot_log.append([s.team, str(W["id"]), dist, tgt != null and s.vis_t == tgt, fire_mode if fire_mode != "" else ("aimed" if tgt != null or veh_t != null else "area"), s.cls])
 						Combat.fire_weapon(s, s.muzzle, dir, spread)
 						if tgt == null and veh_t == null and s.task == "raze" and s.has_meta("raze_st") and not W["rocket"]:
 							Build.raze_damage(s.get_meta("raze_st"), W["dmg"] * 0.5 * W["pellets"])
@@ -3295,8 +3337,15 @@ static func aim_and_fire(s) -> void:
 				if s.burst_cd <= 0.0:
 					s.nf_why = "between bursts (chose none)"
 					var far = W["id"] != "sniper" and s.pos.distance_to(point) > W["range"][1] * 1.4
+					# (far past what the gun can do there's no shot at all: a flamethrower, a shotgun, a pistol
+					# or a sub-machine gun past its range, anything at more than twice it. A battle on the
+					# valley had flamers and pistols firing at men 150-250 m off.)
+					var hopeless = W["id"] != "sniper" and (s.pos.distance_to(point) > W["range"][1] * 2.2 or (far and (W["id"] in ["flamer", "shotgun", "pistol", "smg", "silenced"] or W.get("flame", false))))
 					if W["rocket"] and tgt == null and veh_t == null and s.task != "raze":
 						s.burst = 0
+					elif hopeless and not s.is_player:
+						s.burst = 0
+						s.nf_why = "between bursts (out of range)"
 					elif far:
 						s.burst = randi_range(1, 3) if randf() < 0.35 else 0
 					else:
@@ -3784,7 +3833,13 @@ static func _call_spot(s, p: Vector3) -> void:
 	elif not G.world.cover_near(p, 3.0).is_empty():
 		where = G.pick(["that cover", "behind that wall", "that hedge"])
 	if randf() < 0.6:
-		G.fx.callout(s, G.pick(["Fire from %s!" % where, "Contact, %s!" % where, "He's %s, keep firing!" % where, "Keep their heads down, %s!" % where]))
+		# ("he's" wants the little word in front: he's IN that house, BEHIND that cover)
+		var at = where
+		if where in ["that house", "the window", "the building"]:
+			at = "in that house"
+		elif where in ["that cover", "that hedge"]:
+			at = "behind that cover"
+		G.fx.callout(s, G.pick(["Fire from %s!" % where, "Contact, %s!" % where, "He's %s, keep firing!" % at, "Keep their heads down, %s!" % where]))
 	# the men round him who have nothing in their sights put rounds there too
 	if s.squad != null:
 		for m in s.squad["members"]:

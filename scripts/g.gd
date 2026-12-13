@@ -90,6 +90,7 @@ var win_team = -2
 func bal_add(k: String, n: int = 1) -> void:
 	bal[k] = bal.get(k, 0) + n
 var over = false
+var ceasefire = false   # the battle's over (not against the dead): nobody fires, the medics carry on
 var game_time = 0.0
 var view_range = 150.0
 var path_budget = 0

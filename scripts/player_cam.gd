@@ -178,6 +178,14 @@ func possess(s) -> void:
 	if s.dragging != null:
 		s.dragging.dragger = null
 		s.dragging = null
+	# (whatever he was in the middle of is dropped: helping a wounded mate along - the mate is let go, and
+	# can ask someone else - or on his way into a vehicle)
+	if s.has_meta("helping"):
+		var hw = s.get_meta("helping")
+		if hw != null and is_instance_valid(hw) and hw.has_meta("helper"):
+			hw.remove_meta("helper")
+		s.remove_meta("helping")
+	s.board_target = null
 	s.hand_t = null
 	cam_yaw = s.aim_yaw
 	cam_pitch = 0.0

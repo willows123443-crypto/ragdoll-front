@@ -213,6 +213,13 @@ func _process_all(dt: float) -> void:
 	var show = G.started and G.player == null and not G.ui.menu_open() and not G.editor.active and not G.over and Hive.on == ""
 	var qs = G.pc.my_squads() if show else []
 	visible = show and not qs.is_empty()
+	# beside the Menu button, unless that would run under the scores at the top (a narrow screen, or
+	# bigger text): then under the Menu button
+	if visible and G.ui.top_bar != null and is_instance_valid(G.ui.top_bar):
+		var tb: Rect2 = G.ui.top_bar.get_global_rect()
+		var want = Vector2(118, 12) if 118.0 + CW + 8.0 < tb.position.x else Vector2(12, 64)
+		if position != want:
+			position = want
 	if not visible:
 		return
 	t -= dt

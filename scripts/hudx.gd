@@ -27,7 +27,13 @@ func _draw_all() -> void:
 		_minimap(Rect2(vs.x - MS - 12.0, vs.y - MS - 12.0, MS, MS))
 	if G.player != null and is_instance_valid(G.player):
 		_compass(Vector2(vs.x * 0.5, 128.0), G.pc.cam_yaw)
-		_squad(Vector2(16.0, 280.0), G.player)
+		# (the squad's names on the left, clear of the soldier panel below: with bigger text on a small
+		# window there's less room between them)
+		var sq_y = 280.0
+		if G.ui.phud != null and G.ui.phud.visible and G.player.squad != null:
+			var rows = G.player.squad["members"].filter(func(m): return is_instance_valid(m)).size()
+			sq_y = clampf(G.ui.phud.get_global_rect().position.y - (26.0 + rows * 17.0) - 6.0, 92.0, 280.0)
+		_squad(Vector2(16.0, sq_y), G.player)
 		_mag(vs * 0.5, G.player)
 		if G.pc.wheel_open:
 			_wheel(vs * 0.5)

@@ -34,7 +34,10 @@ static func shot(s) -> void:
 		s.rec["shots"] += 1
 		teams[s.team]["shots"] += 1
 
+static var hit_log = null    # (--rangetest: [side, gun, range] of every hit)
 static func hit(attacker, victim, dmg: float) -> void:
+	if hit_log != null and _ok(attacker) and attacker.team != victim.team and not attacker.zombie:
+		hit_log.append([attacker.team, str(attacker.wid), G.dist2d(attacker.pos, victim.pos), Stats.cause])
 	if _ok(attacker) and attacker.team != victim.team:
 		attacker.rec["hits"] += 1
 		attacker.rec["dmg"] += dmg

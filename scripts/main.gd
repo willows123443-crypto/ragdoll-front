@@ -23,12 +23,14 @@ var tick_n = 0
 # over 1200 wide.
 # The "Text and buttons size" setting scales all of it up from there (1 to 1.5), as far as the window has
 # room for: past about 1150 x 650 of the interface's own size, panels would start running off the edges.
+var room_min = Vector2(900, 500)     # the least room (in UI units) bigger text may leave; past 1150x650 panels are shrunk to fit (UI._process)
+
 func _fit_ui() -> void:
 	var s = Vector2(get_window().size)
 	var k = clampf(minf(s.x / 1280.0, s.y / 720.0), 0.5, 1.0)
 	var ts = clampf(float(G.settings.get("text_scale", 1.0)), 1.0, 1.5)
 	if ts > 1.0:
-		k = maxf(k, minf(k * ts, minf(s.x / 1150.0, s.y / 650.0)))
+		k = maxf(k, minf(k * ts, minf(s.x / room_min.x, s.y / room_min.y)))
 	if absf(get_window().content_scale_factor - k) > 0.005:
 		get_window().content_scale_factor = k
 
@@ -275,6 +277,18 @@ func _ready() -> void:
 			_voice_test()
 		if a == "--voicetest2":
 			_voice_test2()
+		if a == "--linesample":
+			_line_sample()
+		if a == "--ceasetest":
+			_cease_test()
+		if a == "--walktest":
+			_walk_test()
+		if a == "--rangetest":
+			_range_test()
+		if a == "--mgtest":
+			_mg_test()
+		if a == "--moveprobe":
+			_move_probe()
 		if a == "--helmettest":
 			_helmet_test()
 		if a == "--treetest":
@@ -666,6 +680,7 @@ func _clear() -> void:
 	G.cap_owner = -1
 	G.cap_prog = 0.0
 	G.over = false
+	G.ceasefire = false
 	G.game_time = 0.0
 	G.orders = []
 	for t in range(4):
@@ -1412,6 +1427,12 @@ func end_game(t: int) -> void:
 	if G.user_args().has("--enddbg"):
 		print("ENDGAME team ", t, " at ", G.sim_time, " ", get_stack())
 	G.over = true
+	# a cease-fire, through the aftermath and the result: the shooting stops, the medics see to the wounded.
+	# Not against the dead (they don't stop) - nor in a sandbox with nothing to win.
+	G.ceasefire = not (G.mode in ["horde", "hive"] or Modes.horde_endless) and G.soldiers.all(func(s): return not s.zombie or s.state == "dead")
+	if G.ceasefire:
+		for s in G.soldiers:
+			s.decide_t = minf(s.decide_t, randf_range(0.0, 0.4))
 	if G.player != null:
 		G.pc.leave_soldier()
 	if _finish_ok():
@@ -4501,9 +4522,16 @@ func _inv_test() -> void:
 			var db = d["b"]
 			if is_instance_valid(db) and d.get("still", false) and not d.has("iv"):
 				var dp: Vector3 = db.global_position
+				# (the game lets a piece fall again within a second of what held it up going: only one still
+				# hanging three seconds after it was first seen like that counts)
 				if dp.y - G.world.ground_y(dp.x, dp.z) > 0.6 and G.ray(dp + Vector3(0, 0.1, 0), dp - Vector3(0, 0.8, 0), G.L_WORLD).is_empty():
-					d["iv"] = true
-					note.call("rubble: at rest in the air", "(%.0f, %.1f, %.0f) t=%.0f" % [dp.x, dp.y, dp.z, t])
+					if not d.has("iv_t"):
+						d["iv_t"] = t
+					elif t - float(d["iv_t"]) >= 3.0:
+						d["iv"] = true
+						note.call("rubble: at rest in the air", "(%.0f, %.1f, %.0f) t=%.0f" % [dp.x, dp.y, dp.z, t])
+				else:
+					d.erase("iv_t")
 		for i in range(G.fx.clod_xf.size()):
 			if G.fx.clod_xf[i] != null:
 				var cp3: Vector3 = G.fx.clod_xf[i].origin
@@ -6272,9 +6300,48 @@ func _zwall_test() -> void:
 # normal size and the largest, and the commander's order strip at the largest.
 func _text_shot(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
-	get_window().size = Vector2i(1920, 1080)
+	var wsz = _arg("win", "1920x1080").split("x")
+	get_window().size = Vector2i(int(wsz[0]), int(wsz[1]))
 	await _wait(1.0)
 	stop_attract()
+	if _arg("all", "") != "":
+		# every screen at the given size: the menu, the setup, the settings, the commander, a soldier, the result
+		var ts = float(_arg("all", "1.5"))
+		if _arg("room", "") != "":
+			var rm = _arg("room", "").split("x")
+			room_min = Vector2(float(rm[0]), float(rm[1]))
+		G.settings["text_scale"] = ts
+		_fit_ui()
+		await _wait(0.5)
+		print("TEXTSHOT window %s, size %.1f: ui scale %.2f, room %s" % [str(get_window().size), ts, get_window().content_scale_factor, str((Vector2(get_window().size) / get_window().content_scale_factor).round())])
+		await _snap(dir, "a_menu")
+		G.ui._show_settings()
+		await _wait(0.5)
+		await _snap(dir, "b_settings")
+		G.ui.settings_panel.visible = false
+		G.ui.show_menu()
+		G.ui._open_setup()
+		await _wait(0.5)
+		await _snap(dir, "c_setup")
+		G.ui.title.visible = false
+		start_game({"map": "town", "mode": "commander", "size": 8, "limit": 999, "reinforce": false, "armor": "none", "teams": 2})
+		await _wait(2.0)
+		G.pc.set_rts(true)
+		var mine = G.soldiers.filter(func(s): return s.team == 0 and s.state == "alive")
+		G.pc.selection = mine.slice(0, 6)
+		await _wait(1.0)
+		await _snap(dir, "d_commander")
+		G.pc.set_rts(false)
+		G.pc.possess(mine[0])
+		await _wait(1.0)
+		await _snap(dir, "e_soldier")
+		G.pc.leave_soldier()
+		G.ui.show_win(0)
+		await _wait(0.5)
+		await _snap(dir, "f_result")
+		G.settings["text_scale"] = 1.0
+		get_tree().quit()
+		return
 	for ts in [1.0, 1.5]:
 		G.settings["text_scale"] = ts
 		_fit_ui()
@@ -9213,6 +9280,328 @@ func _voice_test() -> void:
 	for l in out:
 		print("VOICETEST " + l)
 	print("VOICETEST RESULT: %s (%d problems)" % ["PASS" if bad == 0 else "FAIL", bad])
+	get_tree().quit()
+
+# --moveprobe [--map=valley --mode=capture --secs=90 --ai=1]: what the men of each side are doing in the
+# first minute or two of a battle, every 15 s: how far they've come from their spawn, how fast they're
+# going, how many are on the move and what they're doing (task), and how far the flags are.
+func _move_probe() -> void:
+	await _wait(0.5)
+	if _arg("ai", "1") == "1":
+		G.settings["ai_side"] = true
+	AI.MARCH = _arg("march", "1") == "1"
+	stop_attract()
+	G.ui.title.visible = false
+	start_game({"map": _arg("map", "valley"), "mode": _arg("mode", "capture"), "size": 10, "limit": 100, "reinforce": true, "armor": "heavy", "reinf_mode": "truck", "teams": 2})
+	var t0 = G.sim_time
+	var last = {}
+	for s in G.soldiers:
+		last[s] = s.pos
+	print("MOVEPROBE %s/%s: spawns %s %s, flags %s, ai runs [%s, %s]" % [_arg("map", "valley"), _arg("mode", "capture"), str(G.world.spawn[0].round()), str(G.world.spawn[1].round()), str(Obj.points.map(func(p): return Vector2(p["p"].x, p["p"].z).round())), G.ai_runs(0), G.ai_runs(1)])
+	while G.sim_time - t0 < float(_arg("secs", "90")):
+		await _wait(15.0)
+		for team in [0, 1]:
+			var men = G.soldiers.filter(func(s): return s.team == team and s.state == "alive" and s.vehicle == null)
+			var tasks = {}
+			var moving = 0
+			var adv = 0.0
+			var spd = 0.0
+			var mt_null = 0
+			var whys = {}
+			for s in men:
+				tasks[str(s.task)] = int(tasks.get(str(s.task), 0)) + 1
+				if s.vel.length() > 0.5:
+					moving += 1
+				if s.move_target == null:
+					mt_null += 1
+				adv += G.dist2d(s.pos, G.world.spawn[team])
+				spd += G.dist2d(s.pos, last.get(s, s.pos)) / 15.0
+				last[s] = s.pos
+				if s.task == "hold":
+					var ok = "no order" if s.order == null else (str(s.order.get("mode", "?")) + "/" + str(s.order.get("tag", "")) + ("/arrived" if s.order.has("arrived") else "") + ("/%.0fm" % G.dist2d(s.pos, s.order["point"]) if s.order.get("point") != null else ""))
+					whys[ok] = int(whys.get(ok, 0)) + 1
+			var n = maxf(1.0, men.size())
+			print("MOVEPROBE t%3.0f side %d: %d men, %.0f m from spawn on average, %.1f m/s, %d moving, %d with nowhere to go | tasks %s | flags %s | holding because %s" % [G.sim_time - t0, team, men.size(), adv / n, spd / n, moving, mt_null, str(tasks), str(Obj.points.map(func(p): return p["owner"])), str(whys)])
+	get_tree().quit()
+
+# --mgtest: one gun against one man of the other side standing in the open (told to hold his fire, kept
+# alive), on the open field, at 30, 60 and 100 m: a machine-gun nest, a jeep's gun, an infantry MG and a
+# rifleman. Rounds fired and hits in 10 s each.
+func _mg_test() -> void:
+	await _wait(0.5)
+	stop_attract()
+	G.ui.title.visible = false
+	start_game({"map": "field", "mode": "sandbox", "size": 0, "limit": 999999, "reinforce": false, "armor": "none", "teams": 2})
+	await _wait(1.0)
+	for s in G.soldiers.duplicate():
+		s.hp = 0.0
+		Combat.kill(s, null, false)
+	for v in G.vehicles.duplicate():
+		v.destroy(null) if v.has_method("destroy") else null
+	await _wait(2.0)
+	AI.shot_log = []
+	Stats.hit_log = []
+	var base: Vector3 = _free_spot(G.world.capture + Vector3(-40, 0, 0))
+	for what in ["nest", "jeep", "lmg", "rifle"]:
+		for r in [30.0, 60.0, 100.0]:
+			var tp: Vector3 = _free_spot(base + Vector3(r, 0, 0))
+			var man = spawn_soldier(0, tp.x, tp.z, "rifle")
+			man.set_meta("hold_fire", 1)
+			var gun = null
+			var shooter = null
+			if what in ["nest", "jeep"]:
+				gun = spawn_vehicle(what, 1, base, PI * 0.5, true)
+			else:
+				shooter = spawn_soldier(1, base.x, base.z, what)
+			var s0 = AI.shot_log.size()
+			var h0 = Stats.hit_log.size()
+			var t0 = G.sim_time
+			while G.sim_time - t0 < 10.0:
+				await _wait(0.25)
+				if is_instance_valid(man):
+					man.hp = 100.0
+					man.supp = 0.0
+			var hits = Stats.hit_log.slice(h0).filter(func(h): return h[0] == 1).size()
+			print("MGTEST %-6s at %3.0f m: %4d rounds, %3d hits (%.0f%%) | target %s, %.0f m off now" % [what, r, AI.shot_log.size() - s0, hits, 100.0 * hits / maxf(1.0, AI.shot_log.size() - s0), man.state if is_instance_valid(man) else "gone", G.dist2d(man.pos, base) if is_instance_valid(man) else -1.0])
+			for o in [man, shooter]:
+				if o != null and is_instance_valid(o):
+					o.hp = 0.0
+					Combat.kill(o, null, false)
+			if gun != null and is_instance_valid(gun):
+				for c in gun.seats:
+					if c != null and is_instance_valid(c):
+						c.hp = 0.0
+						Combat.kill(c, null, false)
+				gun.queue_free() if not gun.has_method("remove") else gun.remove()
+			await _wait(1.0)
+	get_tree().quit()
+
+# --rangetest [--map=valley --mode=frontline --secs=120]: how far off the men are when they fire, and
+# when they hit: every AI shot by side, gun and range (and whether at a man in sight or at a spot), and
+# every hit by the range it was made at.
+func _range_test() -> void:
+	await _wait(0.5)
+	G.settings["ai_side"] = true
+	stop_attract()
+	G.ui.title.visible = false
+	AI.shot_log = []
+	Stats.hit_log = []
+	Tactics.STORM_FAR = _arg("storm", "1") == "1"
+	start_game({"map": _arg("map", "valley"), "mode": _arg("mode", "frontline"), "size": int(_arg("size", "2")), "limit": 999999, "reinforce": true, "armor": _arg("armor", "normal"), "teams": 2})
+	if _arg("calls", "") == "1":
+		# (what the automatic test does: armour called in by both sides)
+		await _wait(12.0)
+		for t in range(2):
+			Support.points[t] = 200
+		Support.call_in(0, "gunship", G.world.capture)
+		Support.call_in(1, "armoredcar", G.world.capture)
+		Support.call_in(1, "halftrack", G.world.capture)
+		Support.call_in(0, "motorbike", G.world.capture)
+	var secs = float(_arg("secs", "120"))
+	var t0 = G.sim_time
+	var first = -1.0
+	while G.sim_time - t0 < secs:
+		await _wait(1.0)
+		if first < 0.0 and not AI.shot_log.is_empty():
+			first = G.sim_time - t0
+	var bands = [0.0, 30.0, 60.0, 100.0, 150.0, 250.0, 9999.0]
+	var bn = func(d): 
+		for i in range(bands.size() - 1):
+			if d < bands[i + 1]:
+				return i
+		return bands.size() - 2
+	print("RANGETEST %s/%s %.0f s: first shot at %.0f s, %d AI shots, %d hits" % [_arg("map", "valley"), _arg("mode", "frontline"), secs, first, AI.shot_log.size(), Stats.hit_log.size()])
+	for team in [0, 1]:
+		var guns = {}
+		for sh in AI.shot_log:
+			if sh[0] != team:
+				continue
+			var k = "%s/%s" % [sh[1], sh[4]]
+			if not guns.has(k):
+				guns[k] = [0, 0, 0, 0, 0, 0]
+			guns[k][bn.call(sh[2])] += 1
+		var hits = {}
+		for h in Stats.hit_log:
+			if h[0] != team:
+				continue
+			if not hits.has(h[1]):
+				hits[h[1]] = [0, 0, 0, 0, 0, 0]
+			hits[h[1]][bn.call(h[2])] += 1
+		print("RANGETEST side %d shots by gun/how, ranges <30 30-60 60-100 100-150 150-250 250+:" % team)
+		var ks = guns.keys()
+		ks.sort_custom(func(a, b): return guns[a].reduce(func(x, y): return x + y) > guns[b].reduce(func(x, y): return x + y))
+		for k in ks:
+			print("RANGETEST   %-22s %s" % [k, str(guns[k])])
+		for k in hits:
+			print("RANGETEST   hits %-16s %s" % [k, str(hits[k])])
+	print("RANGETEST squad events %s | tactics %s | dead %d v %d" % [str(Squad.events), str(Tactics.events), Stats.teams[0].get("deaths", -1), Stats.teams[1].get("deaths", -1)])
+	get_tree().quit()
+
+# --walktest [--map= --mode= --rounds=3]: the player test's "walk as the soldier", for every man of side 0
+# on his feet in turn, a few times through a battle: take him over, hold W for 2.5 s facing the way the
+# camera comes up, and how far he goes. Anyone who goes less than 2 m is printed with what might be
+# holding him (a wall ahead, his stance, a wound, a building, a ladder, what he was doing).
+func _walk_test() -> void:
+	await _wait(0.5)
+	G.settings["ai_side"] = true
+	stop_attract()
+	G.ui.title.visible = false
+	seed(int(_arg("seed", "5")))
+	start_game({"map": _arg("map", "town"), "mode": _arg("mode", "capture"), "size": 2, "limit": 999999, "reinforce": true, "armor": "normal", "teams": 2})
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if _arg("case", "") == "help":
+		# a man helping a wounded mate along, taken over
+		var hp0: Vector3 = _free_spot(G.world.rally_point(0) + Vector3(0, 0, 12))
+		var wd = spawn_soldier(0, hp0.x, hp0.z, "rifle")
+		var hl = spawn_soldier(0, hp0.x + 3.0, hp0.z, "rifle")
+		await _wait(0.5)
+		wd.set_meta("leg_wound", true)
+		wd.remove_meta("help_ask_t")
+		var tries_h = 0
+		while hl.task != "help_walk" and tries_h < 40:
+			AI._help_walk(wd)
+			tries_h += 1
+			await _wait(0.25)
+		print("WALKTEST help: helper task %s after %d tries" % [str(hl.task), tries_h])
+		await _wait(2.0)
+		G.pc.possess(hl)
+		await _wait(0.5)
+		var p0h = hl.pos
+		_pt_key(KEY_W, true)
+		for k in range(10):
+			await _wait(0.25)
+			print("WALKTEST   %.2f s: moved %.1f m, want %s vel %s task %s metas %s" % [k * 0.25, G.dist2d(hl.pos, p0h), str(hl.want.round()), str(hl.vel.round()), str(hl.task), str(hl.get_meta_list())])
+		_pt_key(KEY_W, false)
+		get_tree().quit()
+		return
+	var tries = 0
+	var stuck = 0
+	for r in range(int(_arg("rounds", "3"))):
+		await _wait(20.0)
+		var men = G.soldiers.filter(func(s): return s.team == 0 and s.state == "alive" and s.vehicle == null)
+		for u in men:
+			if not is_instance_valid(u) or u.state != "alive" or u.vehicle != null:
+				continue
+			var before = {"task": str(u.task), "prone": u.prone, "crouch": u.crouch, "cover": u.cover != null, "in_bld": Doors.building_at(u.pos) >= 0, "ladder": u.get("ladder") != null if "ladder" in u else false, "supp": u.supp, "leg": u.has_meta("leg_wound"), "carry": u.carrying != null, "drag": u.dragging != null, "grab": u.grab_t}
+			G.pc.possess(u)
+			await _wait(0.6)
+			if G.player != u:
+				continue
+			var p0 = u.pos
+			var at = u.pos + Vector3(0, 0.9, 0)
+			var fwd = Vector3(sin(G.pc.cam_yaw), 0, cos(G.pc.cam_yaw))
+			var wall = G.ray(at, at + fwd * 2.0, G.L_WORLD)
+			_pt_key(KEY_W, true)
+			await _wait(2.5)
+			_pt_key(KEY_W, false)
+			var d = G.dist2d(u.pos, p0)
+			tries += 1
+			if d < 2.0:
+				stuck += 1
+				# (and turned round, the other way: can he walk at all?)
+				G.pc.cam_yaw += PI
+				var p1 = u.pos
+				_pt_key(KEY_W, true)
+				await _wait(2.5)
+				_pt_key(KEY_W, false)
+				print("WALKTEST   turned round he went %.1f m" % G.dist2d(u.pos, p1))
+				print("WALKTEST %.1f m: %s %s at (%.0f, %.1f up, %.0f) ground below %.1f | wall ahead %s | state %s prone %s/%s crouch %.1f | before %s | now want %s vel %s" % [d, u.cls, u.sname, u.pos.x, u.pos.y, u.pos.z, G.world.ground_y(u.pos.x, u.pos.z),
+					"%.1f m" % at.distance_to(wall.position) if not wall.is_empty() else "no", u.state, u.prone, u.p_prone, u.crouch, str(before), str(u.want.round()), str(u.vel.round())])
+			if is_instance_valid(u) and G.player == u:
+				G.pc.leave_soldier()
+			await _wait(0.3)
+	print("WALKTEST RESULT: %d of %d walked less than 2 m" % [stuck, tries])
+	get_tree().quit()
+
+# --ceasetest: a battle ended part way (as if won): in the 20 s after, how many shots, grenades, shells and
+# fire missions, how far the men walk, and do the medics still treat the wounded. Then "Keep fighting":
+# does the shooting start again.
+func _cease_test() -> void:
+	await _wait(0.5)
+	G.settings["ai_side"] = true
+	stop_attract()
+	G.ui.title.visible = false
+	start_game({"map": _arg("map", "town"), "mode": "capture", "size": int(_arg("size", "3")), "limit": 999999, "reinforce": true, "armor": "normal", "teams": 2})
+	await _wait(float(_arg("after", "35")))
+	var shots0 = Stats.teams[0]["shots"] + Stats.teams[1]["shots"]
+	var b0 = int(Combat.last_boom["t"] * 1000.0)
+	print("CEASETEST before: %d shots in %.0f s, alive %d" % [shots0, G.sim_time, G.soldiers.filter(func(s): return s.state == "alive").size()])
+	end_game(0)
+	await _wait(1.0)
+	var shots1 = Stats.teams[0]["shots"] + Stats.teams[1]["shots"]
+	var pos0 = {}
+	for s in G.soldiers:
+		if s.state == "alive" and s.vehicle == null:
+			pos0[s] = s.pos
+	var booms = 0
+	var treated = 0
+	var lb = Combat.last_boom["t"]
+	var hurt0 = G.soldiers.filter(func(s): return s.state in ["wounded", "down"]).size()
+	for k in range(20):
+		await _wait(1.0)
+		if Combat.last_boom["t"] != lb:
+			booms += 1
+			lb = Combat.last_boom["t"]
+		treated += G.soldiers.filter(func(s): return s.state == "alive" and s.task == "medic").size()
+	var shots2 = Stats.teams[0]["shots"] + Stats.teams[1]["shots"]
+	var walked = 0.0
+	var walkers = 0
+	for s in pos0:
+		if is_instance_valid(s) and s.state == "alive":
+			var d = G.dist2d(s.pos, pos0[s])
+			if d > 3.0 and s.cls != "medic":
+				walkers += 1
+				print("CEASETEST   moved %.0f m: %s %s, task %s, broken %s, order %s, why %s" % [d, s.cls, s.state, str(s.task), s.broken, str(s.order), str(s.get_meta("go_why", ""))])
+			walked = maxf(walked, d if s.cls != "medic" else 0.0)
+	var causes = {}
+	for rb in Combat.recent_booms:
+		if float(rb[0]) > G.sim_time - 21.0:
+			causes[str(rb[2])] = int(causes.get(str(rb[2]), 0)) + 1
+	print("CEASETEST   what went off after: %s" % str(causes))
+	print("CEASETEST cease-fire %s: %d shots in the 20 s after (and %d in the second it began), %d seconds with a new explosion, wounded %d, medic-seconds at work %d, men (not medics) who moved more than 3 m %d of %d, furthest %.0f m" % [G.ceasefire, shots2 - shots1, shots1 - shots0, booms, hurt0, treated, walkers, pos0.size(), walked])
+	# Keep fighting
+	G.mode = "sandbox"
+	G.over = false
+	G.ceasefire = false
+	await _wait(20.0)
+	var shots3 = Stats.teams[0]["shots"] + Stats.teams[1]["shots"]
+	print("CEASETEST after Keep fighting: %d shots in 20 s" % (shots3 - shots2))
+	var ok = shots2 - shots1 <= 2 and booms <= 2 and shots3 - shots2 > 10 and walkers <= 2
+	print("CEASETEST RESULT: %s" % ("PASS" if ok else "FAIL"))
+	get_tree().quit()
+
+# --linesample [--mins=3] [--out=FILE]: which of the men's shouts have no recording. Several kinds of battle
+# left to run with the words over heads off (so every shout goes to the voices, however far off), and at
+# the end each line said with no recording, by side, with how often: written to FILE as JSON.
+func _line_sample() -> void:
+	await _wait(0.5)
+	var mins = float(_arg("mins", "3"))
+	var out = _arg("out", "/tmp/linesample.json")
+	G.settings["ai_side"] = true
+	G.settings["callouts"] = false
+	stop_attract()
+	G.ui.title.visible = false
+	var sp = G.audio.speech
+	var said = {}
+	var L = [{"map": "town", "mode": "capture"}, {"map": "field", "mode": "capture", "teams": 4 if _arg("fac", "") == "" else 2}, {"map": "valley", "mode": "assault"},
+		{"map": "city", "mode": "destroy", "armor": "heavy"}, {"map": "town", "mode": "horde"}, {"map": "river", "mode": "frontline"},
+		{"map": "factory", "mode": "siege"}, {"map": "office", "mode": "capture"}, {"map": "forest", "mode": "general", "night": true}]
+	for b in L:
+		var o = {"map": b["map"], "mode": b["mode"], "size": 1, "limit": 999999, "reinforce": true, "armor": b.get("armor", "normal"), "teams": b.get("teams", 2),
+			"factions": (_arg("fac", "army,army") + ",army,army").split(",")}
+		if b.get("night", false):
+			G.time_over = "night"
+		start_game(o)
+		var t0 = G.sim_time
+		var n0 = sp.stats["shouts"]
+		while G.sim_time - t0 < mins * 60.0 and not G.over:
+			await _wait(1.0)
+		G.time_over = ""
+		print("LINESAMPLE %s/%s: %d shouts, %d with no recording so far (%d different)" % [b["map"], b["mode"], sp.stats["shouts"] - n0, sp.stats["no_line"], sp.missed.size()])
+	var f = FileAccess.open(out, FileAccess.WRITE)
+	f.store_string(JSON.stringify(sp.missed, " "))
+	f.close()
+	print("LINESAMPLE done: %d shouts, %d spoken or too far, %d with no recording, %d different lines -> %s" % [sp.stats["shouts"], sp.stats["shouts"] - sp.stats["no_line"], sp.stats["no_line"], sp.missed.size(), out])
 	get_tree().quit()
 
 # --voicetest2: the second lot. Your officer's orders before the sergeant's answer; held orders and GO;
@@ -12282,19 +12671,33 @@ func _play_test() -> void:
 			u.mag -= 1
 			shot = G.sim_time - float(u.fired_t) < 1.0
 	_pt("shoot as the soldier", shot, "magazine %d -> %d" % [mag0, int(u.mag) if u != null else -1])
-	# (facing open ground: a man with a wall or sandbags right in front of him can't walk forward through it)
+	# (facing open ground: a man with a wall, sandbags or a lorry right in front of him can't walk forward
+	# through it - nor through a mate standing there)
 	if u != null:
 		for k in range(8):
 			var a = G.pc.cam_yaw + k * TAU / 8.0
 			var at = u.pos + Vector3(0, 0.9, 0)
-			if G.ray(at, at + Vector3(sin(a), 0, cos(a)) * 6.0, G.L_WORLD).is_empty():
+			var dirk = Vector3(sin(a), 0, cos(a))
+			var mate_ahead = G.soldiers.any(func(o): return o != u and o.state != "dead" and absf(o.pos.y - u.pos.y) < 1.0 and (o.pos - u.pos).dot(dirk) > 0.0 and (o.pos - u.pos).dot(dirk) < 6.0 and ((o.pos - u.pos) - dirk * (o.pos - u.pos).dot(dirk)).length() < 0.9)
+			if G.ray(at, at + dirk * 6.0, G.L_WORLD | G.L_VEH).is_empty() and not mate_ahead:
 				G.pc.cam_yaw = a
 				break
 	_pt_key(KEY_W, true)
 	var p0 = u.pos if u != null else Vector3.ZERO
-	await _wait(2.5)
+	var trace = []
+	for k in range(5):
+		await _wait(0.5)
+		if u != null:
+			trace.append("%.1f m want %s vel %s%s%s" % [G.dist2d(u.pos, p0), str(u.want.round()), str(u.vel.round()), " VAULT" if u.vault != null else "", " CLIMB" if u.climb != null else ""])
 	_pt_key(KEY_W, false)
-	_pt("walk as the soldier", u != null and G.dist2d(u.pos, p0) > 2.0, "%.1f m" % (G.dist2d(u.pos, p0) if u != null else 0.0))
+	var walked = G.dist2d(u.pos, p0) if u != null else 0.0
+	var why = ""
+	if u != null and walked <= 2.0:
+		var vn = 1e9
+		for v in G.vehicles:
+			vn = minf(vn, G.dist2d(v.pos, u.pos))
+		why = " | %s %s, %.1f m up from the ground below, leg wound %s, nearest vehicle %.0f m, state %s, keys W %s | %s" % [u.cls, u.sname, u.pos.y - G.world.ground_y(u.pos.x, u.pos.z), u.has_meta("leg_wound"), vn, u.state, Keys.held(KEY_W), " / ".join(trace)]
+	_pt("walk as the soldier", u != null and walked > 2.0, "%.1f m%s" % [walked, why])
 	G.pc.leave_soldier()
 	await _wait(0.5)
 	_pt("let go of him", G.player == null)

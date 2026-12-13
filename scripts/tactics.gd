@@ -13,6 +13,7 @@ extends RefCounted
 const DANGER_LIFE = 150.0
 
 static var danger: Array = [[], [], [], []]       # per team: {"p", "w", "t"}
+static var STORM_FAR = true    # (--rangetest --storm=0: only houses within 45 m are stormed, as before)
 static var events = {"pinned": 0, "help": 0, "stack": 0, "danger_smoke": 0, "doorwatch": 0, "screen": 0, "cover_smoke": 0, "duck": 0, "bail": 0, "road_smoke": 0}
 
 static func reset() -> void:
@@ -340,6 +341,37 @@ static func _stack_up(q, L) -> void:
 		if t != null and is_instance_valid(t) and t.state != "dead" and Doors.building_at(t.pos) >= 0 and G.dist2d(t.pos, m.pos) < 45.0 and G.dist2d(t.pos, m.pos) > 8.0:
 			tp = t.pos
 			break
+	# Farther off (up to 90 m): a house a few of them are holding, that the squad knows about and has the
+	# numbers for - two of ours for every one of theirs known in it, nobody pinned - is stormed too, not
+	# just shot at from across the street until one side runs out of men. (In twenty test battles a squad
+	# went into a house once: the fights were at 40-100 m and the stack-up only looked at 45.)
+	var far_go = false
+	if tp == null and STORM_FAR:
+		var alive = q["members"].filter(func(m): return is_instance_valid(m) and m.state == "alive" and not m.is_player and m.vehicle == null)
+		var pinned = alive.filter(func(m): return m.supp > 0.7).size()
+		if alive.size() >= 4 and pinned * 3 < alive.size():
+			var seen_in = {}
+			for m in alive:
+				for e in m.intel:
+					var k = m.intel[e]
+					if not is_instance_valid(e) or e.state == "dead" or G.sim_time - float(k["t"]) > 15.0:
+						continue
+					var bi0 = Doors.building_at(k["p"])
+					if bi0 >= 0 and G.dist2d(k["p"], L.pos) < 90.0 and G.dist2d(k["p"], L.pos) > 20.0:
+						if not seen_in.has(bi0):
+							seen_in[bi0] = {}
+						seen_in[bi0][e] = k["p"]
+			var best_b = -1
+			var best_d = 1e9
+			for bi1 in seen_in:
+				var n_in = seen_in[bi1].size()
+				var some: Vector3 = seen_in[bi1].values()[0]
+				var dd = G.dist2d(some, L.pos)
+				if n_in * 2 <= alive.size() and dd < best_d:
+					best_d = dd
+					best_b = bi1
+					tp = some
+			far_go = tp != null
 	if tp == null:
 		return
 	var bi = Doors.building_at(tp)
@@ -351,7 +383,7 @@ static func _stack_up(q, L) -> void:
 			if dd < bd:
 				bd = dd
 				door = d
-	if door == null or bd > 60.0:
+	if door == null or bd > (100.0 if far_go else 60.0):
 		return
 	q["stack_cd"] = G.sim_time + 40.0
 	var at: Vector3 = door["c"] + door["n"] * 1.6
@@ -377,7 +409,15 @@ static func _stack_up(q, L) -> void:
 		men.append(m)
 	if men.is_empty():
 		return
-	q["stack"] = {"men": men, "at": at, "in": door["c"] - door["n"] * 3.2, "t": G.sim_time + 12.0}
+	# (from farther off, the rest of the squad keeps the windows busy while they go, and they're given
+	# the time it takes to get there)
+	var run_t = 12.0 + (maxf(0.0, G.dist2d(at, L.pos) - 30.0) / 4.0 if far_go else 0.0)
+	if far_go:
+		events["storm"] = int(events.get("storm", 0)) + 1
+		for m in q["members"]:
+			if is_instance_valid(m) and m.state == "alive" and not (m in men) and not m.is_player:
+				m.set_meta("cover_fire_t", G.sim_time + run_t)
+	q["stack"] = {"men": men, "at": at, "in": door["c"] - door["n"] * 3.2, "t": G.sim_time + run_t}
 	q["breach_door"] = door
 	q["breach_b"] = bi
 	events["stack"] += 1

@@ -3829,7 +3829,23 @@ func _show_settings() -> void:
 	sens.custom_minimum_size = Vector2(220, 0)
 	sens.value_changed.connect(func(x): G.settings["sens"] = x)
 	_row(v, "Mouse sensitivity", sens)
-	for item in [["invert_y", "Invert mouse Y"], ["blood", "Blood and bullet holes"], ["callouts", "Show soldiers' shouts as text"], ["voices", "Soldiers say their shouts out loud"], ["announcer", "Announcer in sandbox battles"], ["radio_chatter", "Radio chatter when commanding from above"], ["subtitles", "Subtitles for the announcer and the radio"], ["grass", "Grass (next battle)"], ["fps", "Show frame rate and soldier count"], ["finish_cam", "Slow-motion finish when a battle ends"]]:
+	var tsz = HSlider.new()
+	tsz.min_value = 1.0
+	tsz.max_value = 1.5
+	tsz.step = 0.1
+	tsz.value = float(G.settings.get("text_scale", 1.0))
+	tsz.custom_minimum_size = Vector2(220, 0)
+	tsz.tooltip_text = "Make all the text and buttons bigger (as far as the window has room)"
+	# (put in place once the slider is let go: resizing everything while it's being dragged moves it from
+	# under the pointer)
+	tsz.value_changed.connect(func(x):
+		G.settings["text_scale"] = x
+		get_tree().create_timer(0.6).timeout.connect(func():
+			if absf(float(G.settings.get("text_scale", 1.0)) - x) < 0.001 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+				G.main._fit_ui()))
+	tsz.drag_ended.connect(func(_c): G.main._fit_ui())
+	_row(v, "Text and buttons size", tsz)
+	for item in [["invert_y", "Invert mouse Y"], ["blood", "Blood and bullet holes"], ["callouts", "Show soldiers' shouts as text"], ["voices", "Soldiers say their shouts out loud"], ["announcer", "Announcer in sandbox battles"], ["radio_chatter", "Radio chatter when commanding from above"], ["subtitles", "Subtitles for the announcer and the radio"], ["grass", "Grass (next battle)"], ["fps", "Show frame rate and soldier count"], ["finish_cam", "Slow-motion finish when a battle ends"], ["aftermath", "Aftermath: a look over the field before the result"]]:
 		var key = item[0]
 		var cb = CheckBox.new()
 		cb.button_pressed = G.settings[key]
@@ -4055,9 +4071,39 @@ func _build_order_card() -> void:
 	order_card.visible = false
 	root.add_child(order_card)
 
+var go_btn: Button = null
+
 func _order_card_tick() -> void:
 	if order_card == null:
 		_build_order_card()
+	# GO: sends every squad that's waiting for the word (Enter does the same)
+	if go_btn == null:
+		go_btn = Button.new()
+		go_btn.focus_mode = Control.FOCUS_NONE
+		go_btn.add_theme_font_size_override("font_size", 18)
+		go_btn.add_theme_stylebox_override("normal", _dock_style(Color(0.35, 0.22, 0.08, 0.96), Color(1.0, 0.8, 0.3)))
+		go_btn.add_theme_stylebox_override("hover", _dock_style(Color(0.45, 0.3, 0.1, 1.0), Color(1.0, 0.9, 0.45)))
+		go_btn.add_theme_stylebox_override("pressed", _dock_style(Color(0.5, 0.35, 0.12, 1.0), Color(1.0, 0.9, 0.45)))
+		go_btn.tooltip_text = "Send every squad that's waiting for the word, all at once (Enter)"
+		go_btn.pressed.connect(func(): G.pc.go_all())
+		go_btn.visible = false
+		root.add_child(go_btn)
+	var gw = G.started and G.player == null and not G.pc.held.is_empty() and not menu_open()
+	go_btn.visible = gw
+	if gw:
+		var nh = 0
+		for s in G.pc.held:
+			if is_instance_valid(s) and s.state == "alive":
+				nh += 1
+		go_btn.text = "  GO!  (%d waiting · Enter)  " % nh
+		var vs: Vector2 = get_viewport().get_visible_rect().size
+		var bs: Vector2 = go_btn.get_combined_minimum_size()
+		var top = vs.y - 120.0
+		if dock != null and dock.visible:
+			top = dock.global_position.y - bs.y - 10.0
+		if order_card != null and order_card.visible:
+			top = minf(top, order_card.global_position.y - bs.y - 8.0)
+		go_btn.position = Vector2(vs.x - bs.x - 18.0, top)
 	var sel = G.pc.selection.filter(func(x): return is_instance_valid(x) and x.state != "dead")
 	var show = G.started and G.player == null and not sel.is_empty() and not menu_open() and not G.editor.active and dock != null and dock.visible
 	order_card.visible = show
@@ -4077,7 +4123,7 @@ func _order_card_tick() -> void:
 	for k in tally:
 		if active == "" or tally[k] > tally[active]:
 			active = k
-	var sig = str(sel.size()) + str(riding) + str(smokes) + str(on_foot.size()) + G.pc._sel_summary() + active
+	var sig = str(sel.size()) + str(riding) + str(smokes) + str(on_foot.size()) + G.pc._sel_summary() + active + str(G.pc.plan_mode)
 	if sig != order_sig:
 		order_sig = sig
 		order_title.text = G.pc._sel_short() + "  >"
@@ -4115,6 +4161,8 @@ func _order_card_tick() -> void:
 				items.append(["build", "Build…"])
 			if on_foot.size() >= 3:
 				items += [["f:wedge", "Wedge"], ["f:line", "Line"], ["f:column", "Column"]]
+		if not on_foot.is_empty():
+			items.append(["plan", "Wait for go: on" if G.pc.plan_mode else "Wait for go"])
 		items.append(["clear", "Deselect"])
 		for it in items:
 			var id: String = it[0]
@@ -4126,8 +4174,9 @@ func _order_card_tick() -> void:
 			b.tooltip_text = {"hold": "Hold here", "cover": "Take cover nearby", "charge": "Charge!", "fallback": "Fall back", "smoke": "Throw a smoke screen",
 				"vstop": "Stop where they are", "vback": "Back to the rally point", "vfree": "Drive freely", "vsmoke": "Pop smoke", "dismount": "Get out", "vtow": "Hitch up the nearest field gun or broken-down vehicle and tow it (press again to unhitch)",
 				"free": "Act freely", "holdfire": "Hold fire: shoot only if shot at, or at an enemy within 15 m (press again to let them fire)", "ambush": "Ambush: lie low here and hold fire until the enemy is within 30 m",
+				"plan": "Wait for go: orders you give are held (the men wait where they are) until you press Enter or GO, and then every held squad sets off at once. Press again to turn it off",
 				"patrol": "Patrol: then right-click the far end of a beat to walk up and down. Right-clicking a building sends the selected men in to man its windows", "build": "Pick something to build", "clear": "Deselect", "amove": "Move, but stop and fight anything on the way (or Ctrl + right-click)"}.get(id, it[1])
-			var acc = id == active
+			var acc = id == active or (id == "plan" and G.pc.plan_mode)
 			b.add_theme_stylebox_override("normal", _dock_style(Color(0.16, 0.18, 0.2, 0.96), Color(0.95, 0.75, 0.25) if acc else Color(0.3, 0.33, 0.36)))
 			b.add_theme_stylebox_override("hover", _dock_style(Color(0.26, 0.29, 0.32, 1.0), Color(1.0, 0.85, 0.35)))
 			b.add_theme_stylebox_override("pressed", _dock_style(Color(0.3, 0.27, 0.15, 1.0), Color(1.0, 0.85, 0.35)))
@@ -4141,6 +4190,9 @@ func _order_card_tick() -> void:
 					message("Pick a structure, place it, then right-click it with soldiers selected (Shift to queue more)")
 				elif id.begins_with("f:"):
 					G.pc.set_formation(id.substr(2))
+				elif id == "plan":
+					G.pc.toggle_plan()
+					order_sig = ""
 				elif id == "amove":
 					G.pc.amove_next = true
 					message("Attack-move: right-click where to go (or hold Ctrl when you right-click)")

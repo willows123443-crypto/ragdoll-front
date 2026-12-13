@@ -32,6 +32,9 @@ OUT_SR = 16000
 STYLES = {"alpha": ["jacob", "vane"], "bravo": ["jase", "peter"], "mil": ["russel", "connery"],
           "charlie": ["maurice", "danny"], "delta": ["paisley", "jamie"]}
 RADIO_VOICES = {"alpha": "radio_alpha", "bravo": "radio_bravo", "mil": "radio_mil"}
+# the pilots on the radio (P| lines) and the officer giving your orders (O| lines), by side
+PILOTS = {"alpha": "christian", "charlie": "christian", "bravo": "edward", "delta": "edward"}
+OFFICERS = {"alpha": "tommy", "charlie": "tommy", "bravo": "steve", "delta": "steve", "mil": "connery"}
 # a soldier's name in a line ("Grant's hit!") is heard as his side's man-down call
 MANDOWN = {"alpha": "Man down!", "bravo": "We've got a casualty!", "mil": "Brother down!",
            "charlie": "Man down!", "delta": "We've got a casualty!"}
@@ -85,6 +88,14 @@ def radio(x, rng):
     return np.concatenate([on, y, off])
 
 
+def intercom(x, rng):
+    """a tank's intercom heard from outside the hull: narrower and drier than the field set, no squelch"""
+    y = bp(x, 300.0, 3400.0)
+    y = np.tanh(y * 2.2 / (np.abs(y).max() + 1e-9)) * 0.75
+    y = bp(y, 260.0, 3600.0, 2)
+    return y + bp(rng.standard_normal(len(y)), 700.0, 3000.0, 2) * 0.008
+
+
 def mp3(x):
     """one line as a small MP3 (16 kHz mono, 24 kbps), and its length in seconds as played"""
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as t:
@@ -117,6 +128,11 @@ def main():
             if e["text"] != key:
                 texts.setdefault(voice, {})[key] = e["text"]
             x = hp(read_wav(os.path.join(d, e["clip"] + ".wav")), 90.0)
+            # (tank crews over the intercom, pilots over the radio)
+            if key.startswith("K|"):
+                x = intercom(x, rng)
+            elif key.startswith("P|"):
+                x = radio(x, rng)
             versions = [(key, radio(x, rng) if is_radio else x)]
             if not is_radio and key in RADIO_LINES:
                 versions.append(("R|" + key, radio(x, rng)))
@@ -126,7 +142,8 @@ def main():
                 data += b
                 count += 1
         lines[voice] = out
-    index = {"lines": lines, "styles": STYLES, "radio": RADIO_VOICES, "mandown": MANDOWN, "rate": OUT_SR, "texts": texts}
+    index = {"lines": lines, "styles": STYLES, "radio": RADIO_VOICES, "mandown": MANDOWN, "rate": OUT_SR, "texts": texts,
+             "pilots": PILOTS, "officers": OFFICERS}
     js = json.dumps(index, separators=(",", ":")).encode()
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     with open(os.path.join(root, "sounds", "voices.pak"), "wb") as f:

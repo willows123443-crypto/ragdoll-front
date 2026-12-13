@@ -1,3 +1,4 @@
+class_name Speech
 extends Node
 # Spoken words, made with ElevenLabs (tools/make_voices.py builds sounds/voices.pak from them):
 #  - the soldiers' shouts. A man says out loud what is written over his head ("Reloading!", "Grenade!",
@@ -23,6 +24,8 @@ var lines = {}            # voice -> {line: [offset, bytes, seconds]}
 var styles = {}           # "alpha" / "bravo" / "charlie" / "delta" / "mil" -> [voice, voice]
 var texts = {}            # voice -> {key: the words}, for a line whose key isn't its own words (subtitles, talk)
 var radio_voices = {}     # style -> the voice heard on the commander's net
+var pilots = {}           # style -> the pilot's voice (P| lines, over the radio)
+var officers = {}         # style -> your officer's voice (O| lines: "Second squad," "Move up!")
 var mandown = {}          # style -> what a man shouts when a mate goes down (said in place of a name)
 var data = PackedByteArray()
 var cache = {}
@@ -34,7 +37,8 @@ var re_name: RegEx
 var dists = []
 var missed = {}           # (the lines asked for that the pack hasn't got, for the tests)
 var stats = {"shouts": 0, "spoken": 0, "no_line": 0, "radio": 0, "far": 0, "busy": 0, "ann": 0, "chat": 0,
-	"talk": 0, "talk_cut": 0, "reply": 0, "cheer": 0, "victory": 0, "rout": 0, "subs": 0}
+	"talk": 0, "talk_cut": 0, "reply": 0, "cheer": 0, "victory": 0, "rout": 0, "subs": 0,
+	"pilot": 0, "officer": 0, "crew": 0, "taunt": 0, "narrated": 0}
 
 func _ready() -> void:
 	re_num = RegEx.create_from_string("\\d+")
@@ -61,6 +65,16 @@ func _ready() -> void:
 	add_child(talk_pl)
 	cmd_player = AudioStreamPlayer.new()
 	add_child(cmd_player)
+	taunt_pl = AudioStreamPlayer3D.new()
+	taunt_pl.bus = G.audio.world_bus
+	taunt_pl.unit_size = 16.0
+	taunt_pl.max_distance = 220.0
+	add_child(taunt_pl)
+	crew_pl = AudioStreamPlayer3D.new()
+	crew_pl.bus = G.audio.world_bus
+	crew_pl.unit_size = 8.0
+	crew_pl.max_distance = 45.0
+	add_child(crew_pl)
 
 func _load() -> void:
 	var f = FileAccess.open("res://sounds/voices.pak", FileAccess.READ)
@@ -79,6 +93,8 @@ func _load() -> void:
 	radio_voices = index.get("radio", {})
 	mandown = index.get("mandown", {})
 	texts = index.get("texts", {})
+	pilots = index.get("pilots", {})
+	officers = index.get("officers", {})
 	ok = not lines.is_empty()
 
 func has(voice: String, key: String) -> bool:
@@ -481,13 +497,14 @@ func _chat_tick() -> void:
 	var kind: String = chat_q[best][0]
 	chat_q.remove_at(best)
 	var voice = _chat_voice()
-	var vs = []
-	for k in range(4):
-		if has(voice, kind + "#%d" % k):
-			vs.append(kind + "#%d" % k)
-	if vs.is_empty():
+	var who = "Radio"
+	if kind.begins_with("P|"):
+		# a pilot of ours
+		voice = str(pilots.get("alpha", ""))
+		who = "Pilot"
+	var key = _take(voice, kind)
+	if key == "":
 		return
-	var key: String = G.pick(vs)
 	G.audio.radio_click(false)
 	chat_player.stream = stream(voice, key)
 	chat_player.volume_db = -8.0 + G.audio.fx_db() + _vol()
@@ -496,7 +513,17 @@ func _chat_tick() -> void:
 	chat_next = now + dur(voice, key) + randf_range(5.0, 9.0)
 	chat_fill = maxf(chat_fill, now + 25.0)
 	stats["chat"] += 1
-	_sub("Radio", voice, key)
+	if who == "Pilot":
+		stats["pilot"] += 1
+		chat_next = now + dur(voice, key) + 1.0
+	_sub(who, voice, key)
+
+# a pilot of ours on the net, from the commander's view: "Rolling in hot." "Off target." (team 0's air
+# support only; the militia has none)
+func pilot(team: int, kind: String, delay: float = 0.0) -> void:
+	if team != 0 or Faction.militia(0) or pilots.is_empty():
+		return
+	chatter("P|" + kind, delay, 4, 3.0)
 
 # a warning down the side of the commander's screen (CmdHud.alert), by its key
 func on_alert(key: String, text: String) -> void:
@@ -688,6 +715,74 @@ func reply_select(s, n: int) -> String:
 func reply(s, kind: String) -> String:
 	return _cmd_say(s, "C|" + str(CMD_KEYS.get(kind, "ack")))
 
+# You give the order out loud first - your officer: "Second squad," "move up!" - and then the sergeant
+# answers. n: the squad's number (1-6), 0 for men picked by hand ("You men,"), -1 for all of them.
+const OFF_KEYS = {"move": "move", "patrol": "patrol", "garrison": "garrison", "cover": "cover", "amove": "attack", "charge": "charge",
+	"hold": "hold", "holdfire": "holdfire", "ambush": "ambush", "fallback": "back", "free": "free", "wait": "wait", "go": "go"}
+var cmd_q: Array = []          # [voice, key], played one after another on cmd_player
+var cmd_next = 0.0
+
+func officer_voice(s) -> String:
+	return str(officers.get(vstyle(s), "")) if s != null and is_instance_valid(s) else ""
+
+func order_and_reply(s, kind: String, n: int) -> String:
+	if not ok or not G.started or G.attract or not bool(G.settings.get("voices", true)) or float(G.settings.get("voice_vol", 1.0)) <= 0.01:
+		return ""
+	if s == null or not is_instance_valid(s) or s.zombie:
+		return ""
+	var ov = officer_voice(s)
+	var ok_key = _take(ov, "O|" + str(OFF_KEYS.get(kind, "move")))
+	var sv = voice_of(s)
+	var rk = _take(sv, "C|" + str(CMD_KEYS.get(kind, "ack")))
+	cmd_q.clear()
+	cmd_player.stop()
+	if ok_key != "" and kind != "go":
+		var nk = "O|sq%d" % n if n >= 1 and n <= 6 else ("O|all" if n < 0 else "O|you")
+		if has(ov, nk):
+			cmd_q.append([ov, nk, 0.06])
+		cmd_q.append([ov, ok_key, 0.35])
+		stats["officer"] += 1
+	elif ok_key != "":
+		cmd_q.append([ov, ok_key, 0.35])
+		stats["officer"] += 1
+	if rk != "":
+		cmd_q.append([sv, rk, 0.0])
+		stats["reply"] += 1
+		chat_cd["ack"] = _clock() + 8.0
+		for i in range(chat_q.size() - 1, -1, -1):
+			if chat_q[i][0] == "ack":
+				chat_q.remove_at(i)
+	cmd_next = 0.0
+	cmd_t = _clock()
+	return words(sv, rk) if rk != "" else ""
+
+# your officer alone (held orders: "Wait for my signal.", and the "Go! Go! Go!" that sends them)
+func officer_says(s, kind: String) -> void:
+	if not ok or not G.started or G.attract or not bool(G.settings.get("voices", true)):
+		return
+	var ov = officer_voice(s)
+	var k = _take(ov, "O|" + str(OFF_KEYS.get(kind, kind)))
+	if k == "":
+		return
+	cmd_q.clear()
+	cmd_player.stop()
+	cmd_q.append([ov, k, 0.2])
+	cmd_next = 0.0
+	stats["officer"] += 1
+
+func _cmd_tick() -> void:
+	if cmd_q.is_empty() or cmd_player.playing:
+		return
+	var now = _clock()
+	if now < cmd_next:
+		return
+	var it = cmd_q.pop_front()
+	cmd_player.stream = stream(str(it[0]), str(it[1]))
+	cmd_player.volume_db = -6.0 + G.audio.fx_db() + _vol()
+	cmd_player.pitch_scale = 1.0
+	cmd_player.play()
+	cmd_next = now + dur(str(it[0]), str(it[1])) + float(it[2])
+
 # ---------------------------------------------------------------- cheers and a rout
 var cheer_t = -99.0
 var rout_t = -99.0
@@ -764,10 +859,197 @@ func on_break(s) -> void:
 	stats["rout"] += 1
 	G.audio.crowd("rout", c / n, -3.0, 0.0)
 
+# ---------------------------------------------------------------- tank crews
+# Close to a tank (within 32 m of where you're listening), you hear its crew over the intercom: the
+# commander calling a target and the gunner answering ("Gunner, tank, two o'clock!" "Identified!"), the
+# shot ("Fire!" "On the way!"), the loader ("Load AP!" "Up!"), the driver's orders as she moves off, backs
+# up or stops, and the bad moments ("We're hit!", "Fire in the engine!", "Bail out!"). The commander speaks
+# in his side's first voice, the crew in its second. The militia's old tanks have no intercom lines.
+const TANKS = ["tank", "oldtank"]
+var crew_pl: AudioStreamPlayer3D
+var crew_q: Array = []          # [voice, key, vehicle]
+var crew_next = 0.0
+var crew_v = null               # the tank whose crew you're hearing (the nearest)
+var crew_move = {}              # that tank: "state" (stopped / fwd / back), "t" (since when)
+
+func _crew_voices(v) -> Array:
+	if v == null or not is_instance_valid(v) or v.dead or not (v.kind in TANKS):
+		return []
+	var who = v.driver()
+	if who == null:
+		for s in v.seats:
+			if s != null and is_instance_valid(s):
+				who = s
+				break
+	if who == null:
+		return []
+	var vs: Array = styles.get(vstyle(who), [])
+	if vs.size() < 2 or not has(str(vs[0]), "K|fire#0"):
+		return []
+	return vs
+
+# the commander says one thing and the crew answers (either may be ""); urgent: said even if the crew has
+# just spoken
+func crew(v, cmd_key: String, crew_key: String = "", urgent: bool = false) -> void:
+	if not talk_on() or v == null or not is_instance_valid(v) or G.audio.cam_dist(v.pos) > 32.0:
+		return
+	var vs = _crew_voices(v)
+	if vs.is_empty():
+		return
+	var now = _clock()
+	if not urgent and (now < crew_next or crew_pl.playing or not crew_q.is_empty()):
+		return
+	if urgent:
+		crew_q.clear()
+		crew_pl.stop()
+	if cmd_key != "":
+		var k = _take(str(vs[0]), cmd_key)
+		if k != "":
+			crew_q.append([str(vs[0]), k, v])
+	if crew_key != "":
+		var k2 = _take(str(vs[1]), crew_key)
+		if k2 != "":
+			crew_q.append([str(vs[1]), k2, v])
+	crew_next = now + randf_range(5.0, 8.0)
+
+func _crew_tick() -> void:
+	if crew_q.is_empty() or crew_pl.playing:
+		return
+	var it = crew_q.pop_front()
+	var v = it[2]
+	if v == null or not is_instance_valid(v):
+		crew_q.clear()
+		return
+	crew_pl.stream = stream(str(it[0]), str(it[1]))
+	crew_pl.global_position = v.pos + Vector3(0, 1.8, 0)
+	crew_pl.volume_db = -3.0 + G.audio.world_trim + G.audio.fx_db() + _vol()
+	crew_pl.play()
+	stats["crew"] += 1
+
+# once a second: the tank nearest you, and its driver's orders as it moves off, backs up or stops
+func _crew_watch() -> void:
+	var best = null
+	var bd = 32.0
+	for v in G.vehicles:
+		if not v.dead and v.kind in TANKS and v.driver() != null:
+			var d = G.audio.cam_dist(v.pos)
+			if d < bd:
+				bd = d
+				best = v
+	if best != crew_v:
+		crew_v = best
+		crew_move = {"state": "", "t": G.sim_time}
+	if best == null:
+		return
+	var sp: float = best.speed
+	var st = "fwd" if sp > 1.2 else ("back" if sp < -0.8 else ("stop" if absf(sp) < 0.25 else str(crew_move.get("state", ""))))
+	if st != str(crew_move.get("state", "")):
+		var was = str(crew_move.get("state", ""))
+		var held = G.sim_time - float(crew_move.get("t", 0.0))
+		crew_move = {"state": st, "t": G.sim_time}
+		if was != "" and held > 2.5:
+			match st:
+				"fwd":
+					crew(best, "K|move", "K|drv#0")
+				"back":
+					crew(best, "K|back", "K|drv#1")
+				"stop":
+					if was == "fwd":
+						crew(best, "K|stop", "")
+
+# ---------------------------------------------------------------- taunts across the lines
+# In a quiet spell (no shot heard for a dozen seconds) a man near you who knows where the enemy is, but
+# can't see him to shoot, shouts something across at them ("Is that all you've got?"), and one of theirs
+# near where he thinks they are shouts back. A minute or more between them.
+var taunt_t = 0.0
+var taunt_next = 0.0
+var taunt_q = {}                # the answer to come: {"b", "key", "at"}
+var taunt_pl: AudioStreamPlayer3D
+
+func _shout_line(s, key: String) -> void:
+	var voice = voice_of(s)
+	taunt_pl.stream = stream(voice, key)
+	taunt_pl.global_position = s.parts[2].global_position
+	taunt_pl.volume_db = -2.0 + G.audio.world_trim + G.audio.fx_db() + _vol()
+	taunt_pl.pitch_scale = 0.96 + fmod(absf(s.seed_) * 3.17, 1.0) * 0.08
+	taunt_pl.attenuation_filter_cutoff_hz = 1500.0 if G.audio.occluded(taunt_pl.global_position) else 9000.0
+	taunt_pl.play()
+	if G.fx != null and G.fx.has_method("bubble"):
+		G.fx.bubble(s, words(voice, key), dur(voice, key) + 0.8)
+
+func _taunt_tick(dt: float) -> void:
+	var now = _clock()
+	if not taunt_q.is_empty():
+		var b = taunt_q["b"]
+		if now >= float(taunt_q["at"]) and not taunt_pl.playing:
+			if b != null and is_instance_valid(b) and b.state == "alive" and G.audio.last_shot < float(taunt_q["since"]):
+				_shout_line(b, str(taunt_q["key"]))
+				stats["taunt"] += 1
+			taunt_q.clear()
+		return
+	if now < taunt_next or not talk_on() or not talk.is_empty():
+		return
+	taunt_t -= dt
+	if taunt_t > 0.0:
+		return
+	taunt_t = 1.0
+	if now - G.audio.last_shot < 12.0:
+		return
+	for a in G.soldiers:
+		if a.state != "alive" or a.zombie or a.is_player or a.vehicle != null or a.broken or a.vis_t != null or a.supp > 0.2:
+			continue
+		if not a.has_seen or G.sim_time - a.seen_t > 60.0 or G.audio.cam_dist(a.pos) > 35.0:
+			continue
+		var dl = G.dist2d(a.last_seen, a.pos)
+		if dl < 25.0 or dl > 110.0:
+			continue
+		var va = voice_of(a)
+		var ka = _take(va, "X|t")
+		if ka == "":
+			continue
+		# one of theirs near where he thinks they are, to answer
+		var b = null
+		var bb = 30.0
+		for o in G.soldiers_near(a.last_seen):
+			if o.team != a.team and o.team >= 0 and o.state == "alive" and not o.zombie and not o.is_player and o.vehicle == null:
+				var d = G.dist2d(o.pos, a.last_seen)
+				if d < bb:
+					bb = d
+					b = o
+		if b == null:
+			continue
+		var kb = _take(voice_of(b), "X|r")
+		if kb == "":
+			continue
+		_shout_line(a, ka)
+		stats["taunt"] += 1
+		taunt_q = {"b": b, "key": kb, "at": now + dur(va, ka) + randf_range(0.6, 1.2), "since": now}
+		taunt_next = now + randf_range(60.0, 100.0)
+		return
+
+# ---------------------------------------------------------------- the narrator
+# Learn to command: each step read out by the announcer as it comes up.
+func narrate(step: int) -> void:
+	if not ok or not bool(G.settings.get("voices", true)) or float(G.settings.get("voice_vol", 1.0)) <= 0.01:
+		return
+	var k = "N|%d" % step
+	if not has(ANN, k):
+		return
+	ann_q.clear()
+	ann_player.stop()
+	ann_player.stream = stream(ANN, k)
+	ann_player.volume_db = -2.0 + G.audio.fx_db() + _vol()
+	ann_player.play()
+	ann_next = _clock() + dur(ANN, k) + 1.0
+	stats["narrated"] += 1
+
 func _process(dt: float) -> void:
 	if not ok:
 		return
 	_talk_tick(dt)
+	_taunt_tick(dt)
+	_cmd_tick()
+	_crew_tick()
 	_ann_tick()
 	if G.started and not G.attract:
 		watch_t -= dt
@@ -777,6 +1059,8 @@ func _process(dt: float) -> void:
 				_watch_battle()
 			if chat_on():
 				_watch_squads()
+			if talk_on():
+				_crew_watch()
 	_chat_tick()
 
 # for the sound check in the settings: one of each, whatever the battle is doing

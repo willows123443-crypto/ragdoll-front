@@ -1202,6 +1202,9 @@ func _key(k: int) -> void:
 				rts_yaw = free_yaw
 			G.ui.message("Commander view: WASD pans, wheel zooms, Q/E turn, click selects a squad, right-click sends it · V to leave" if rts else "Free camera")
 			return
+		if (k == KEY_ENTER or k == KEY_KP_ENTER) and rts and G.started:
+			go_all()
+			return
 		if k >= KEY_1 and k <= KEY_9 and rts:
 			var gi = k - KEY_1
 			if Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META):
@@ -1682,6 +1685,12 @@ var click_s = null
 var click_ms = 0
 var last_sel_said = -1
 var last_sel_ms = 0
+# Attack together: with "Wait for go" on, an order you give is held - the men stay where they are, a ring
+# marks where they're going - until you press Enter (or GO), and then every held squad sets off at once.
+var plan_mode = false
+var held = {}                   # soldier -> the order he carries out on Go
+var held_marks: Array = []
+const HOLDABLE = ["move", "amove", "patrol", "charge", "garrison", "fallback"]
 
 func _order_move(screen: Vector2) -> void:
 	var o = cam.project_ray_origin(screen)
@@ -1838,6 +1847,7 @@ func _garrison(p: Vector3) -> bool:
 	ack("garrison")
 	return true
 func ack(kind: String) -> void:
+	var holding = plan_mode and kind in HOLDABLE and _hold_orders()
 	if not ACK.has(kind) or Time.get_ticks_msec() - ack_ms < 1100:
 		return
 	var who = null
@@ -1848,13 +1858,123 @@ func ack(kind: String) -> void:
 	if who == null:
 		return
 	ack_ms = Time.get_ticks_msec()
-	# the sergeant answers out loud (his words in his bubble); if there's no voice for it, he shouts
-	var said = G.audio.speech.reply(who, kind) if G.audio.speech != null else ""
+	# you give the order out loud ("Second squad, move up!"), the sergeant answers (his words in his
+	# bubble); if there's no voice for it, he shouts
+	var said = G.audio.speech.order_and_reply(who, "wait" if holding else kind, _sel_number()) if G.audio.speech != null else ""
 	if said != "":
 		G.fx.bubble(who, said, 1.8)
 	else:
 		G.fx.callout(who, G.pick(ACK[kind]))
 	G.audio.order_tick(true)
+
+# the squad the selection is (its number, 1-6), 0 for men picked from here and there, -1 for every squad
+func _sel_number() -> int:
+	var qs = my_squads()
+	var hit = {}
+	for s in selection:
+		if not is_instance_valid(s):
+			continue
+		for i in range(qs.size()):
+			if s in qs[i]["members"]:
+				hit[i] = true
+				break
+	if hit.size() == 1:
+		return int(hit.keys()[0]) + 1
+	if hit.size() > 1 and hit.size() >= qs.size():
+		return -1
+	return 0
+
+# ---- attack together
+func toggle_plan() -> void:
+	plan_mode = not plan_mode
+	G.ui.message("Wait for go: orders you give now are held until you press Enter (or GO), then everyone goes at once" if plan_mode
+		else ("Orders go out straight away again (%d men still waiting for Enter)" % held.size() if not held.is_empty() else "Orders go out straight away again"))
+
+func _hold_orders() -> bool:
+	var n = 0
+	var pts = []
+	for s in selection:
+		if not is_instance_valid(s) or s.state != "alive" or s.order == null:
+			continue
+		held[s] = s.order.duplicate(true)
+		var p = s.order.get("point")
+		if p is Vector3:
+			pts.append(p)
+		s.order = {"mode": "hold", "point": s.pos, "tag": "wait"}
+		AI.stop_move(s)
+		s.decide_t = 0.0
+		n += 1
+	if n == 0:
+		return false
+	# a ring where they'll go, till they go
+	if not pts.is_empty():
+		var c = Vector3.ZERO
+		for p in pts:
+			c += p
+		c /= pts.size()
+		held_marks.append(_held_mark(c))
+	G.ui.message("Held: %d men waiting for the word. Give the others their orders, then press Enter (or GO) to send them all at once" % held.size())
+	return true
+
+func _held_mark(p: Vector3) -> Node3D:
+	var n = Node3D.new()
+	G.fx.add_child(n)
+	n.global_position = Vector3(p.x, G.world.ground_y(p.x, p.z) + 0.15, p.z)
+	var r = MeshInstance3D.new()
+	var tm = TorusMesh.new()
+	tm.inner_radius = 2.2
+	tm.outer_radius = 2.5
+	tm.rings = 32
+	tm.ring_segments = 6
+	r.mesh = tm
+	r.scale = Vector3(1, 0.15, 1)
+	var m = StandardMaterial3D.new()
+	m.albedo_color = Color(1.0, 0.86, 0.3, 0.55)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.no_depth_test = true
+	r.material_override = m
+	n.add_child(r)
+	var l = Label3D.new()
+	l.text = "WAITING"
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.font_size = 40
+	l.pixel_size = 0.02
+	l.modulate = Color(1.0, 0.9, 0.5)
+	l.outline_size = 8
+	l.position = Vector3(0, 2.2, 0)
+	n.add_child(l)
+	return n
+
+func go_all() -> void:
+	if held.is_empty():
+		G.ui.message("Nobody's waiting for the word (turn on Wait for go, then give orders)")
+		return
+	var who = null
+	var n = 0
+	for s in held.keys():
+		if is_instance_valid(s) and s.state == "alive":
+			s.order = held[s]
+			s.decide_t = 0.0
+			var p = s.order.get("point")
+			if p is Vector3 and s.order.get("mode", "") == "move":
+				_obey(s, p)
+			n += 1
+			if who == null or Morale.is_leader(s):
+				who = s
+	clear_held()
+	if who != null and G.audio.speech != null:
+		G.audio.speech.officer_says(who, "go")
+	G.audio.order_tick(true)
+	G.ui.message("Go! %d men set off together" % n)
+
+func clear_held() -> void:
+	held.clear()
+	for m in held_marks:
+		if is_instance_valid(m):
+			m.queue_free()
+	held_marks.clear()
 
 # men picked: their sergeant answers ("Second squad.", or "Ready." for men picked by hand)
 func _sel_reply(n: int) -> void:

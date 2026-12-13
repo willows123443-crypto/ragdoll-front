@@ -123,8 +123,8 @@ static func plane_step(v, dt: float) -> void:
 		v._weapons(dt)
 	v.engine_t -= dt
 	if v.engine_t <= 0.0:
-		v.engine_t = 0.25
-		G.audio.engine(v.pos, 1.0, true)
+		v.engine_t = 0.2
+		G.audio.air_engine(v.get_instance_id(), v.pos, "plane")
 	if v.life_t > 0.0:
 		v.life_t -= dt
 		if v.life_t <= 0.0:

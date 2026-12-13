@@ -214,6 +214,9 @@ static func _next() -> void:
 	SessionLog.tutorial_step(STEPS[step_i][0])
 	body.text = STEPS[step_i][1]
 	G.audio.order_tick(true)
+	# (read out too, by the announcer)
+	if G.audio.speech != null:
+		G.audio.speech.narrate(step_i)
 	match step_i:
 		0:
 			_marker(null, Color.WHITE)

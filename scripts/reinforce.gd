@@ -400,6 +400,8 @@ static func paradrop(t: int, n: int) -> void:
 	planes.append({"node": node, "from": start, "to": end_, "t": 0.0, "team": t, "zone": zone, "left": n, "drop_t": 0.0})
 	G.audio.engine(start, 1.0, true)
 	G.ui.radio(t, "Paratroopers inbound, watch the skies")
+	G.audio.speech.pilot(t, "para#0", 6.0)
+	G.audio.speech.pilot(t, "para#1", 14.0)
 
 static func _step_planes(dt: float) -> void:
 	for i in range(planes.size() - 1, -1, -1):
@@ -420,8 +422,7 @@ static func _step_planes(dt: float) -> void:
 			p["sq"] = AI.batch_end()
 			if s != null:
 				s.start_chute(Vector3(x, at.y - 3.0, at.z))
-		if int(p["t"] * 40.0) % 3 == 0 and randf() < 0.1:
-			G.audio.engine(at, 1.0, true)
+		G.audio.air_engine(p["node"].get_instance_id(), at, "plane")
 		if p["t"] >= 1.0:
 			p["node"].queue_free()
 			planes.remove_at(i)

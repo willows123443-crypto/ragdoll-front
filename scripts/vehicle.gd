@@ -937,6 +937,12 @@ func _weapons(dt: float) -> void:
 			want = t[0]
 			use_cannon = t[1]
 			shoot = true
+			# (a new target for the cannon: the commander calls it, the gunner answers)
+			if use_cannon and kind in Speech.TANKS:
+				var lt = get_meta("crew_tgt", Vector3(1e9, 0, 0))
+				if (want as Vector3).distance_to(lt) > 12.0:
+					set_meta("crew_tgt", want)
+					G.audio.speech.crew(self, "K|tank" if ai_ammo == "ap" else "K|inf", "K|ident" if ai_ammo == "ap" else "")
 	if kind == "mortar" and load_t > 0.0:
 		_mortar_load(controller, dt)
 		return
@@ -1035,9 +1041,16 @@ func _weapons(dt: float) -> void:
 				G.ui.message("Loading %s" % ("armour-piercing" if want_ammo == "ap" else "high explosive"))
 			elif randf() < 0.5:
 				G.fx.callout(controller, G.pick(["Load AP!", "Armour-piercing, up!", "AP! Tank!"]) if want_ammo == "ap" else G.pick(["Load HE!", "High explosive!", "HE, infantry!"]))
+			if not controller.is_player and kind in Speech.TANKS:
+				G.audio.speech.crew(self, "K|ap" if want_ammo == "ap" else "K|he", "K|up")
 			return
 		if cannon_cd <= 0.0:
 			cannon_cd = 5.5 if heavy else 4.5
+			if not controller.is_player and kind in Speech.TANKS:
+				if randf() < 0.5:
+					G.audio.speech.crew(self, "K|fire", "K|otw")
+				else:
+					G.audio.speech.crew(self, "", "K|otw")
 			var rnd = loaded if kind == "tank" else ""
 			if rnd != "":
 				Tactics.events[rnd + "_shot"] = int(Tactics.events.get(rnd + "_shot", 0)) + 1
@@ -1669,6 +1682,10 @@ func take_damage(amount: float, attacker, at: Vector3) -> void:
 		if not burning and randf() < (0.2 if local.z > spec["len"] * 0.15 else 0.08):
 			burning = true
 			G.ui.radio(team, "%s on fire!" % spec["name"])
+			if kind in Speech.TANKS:
+				G.audio.speech.crew(self, "K|hit", "K|fire2", true)
+		elif kind in Speech.TANKS and not dead:
+			G.audio.speech.crew(self, "K|hit", "K|hit2", true)
 	if amount >= 150.0 and (spec["tracked"] or kind == "armoredcar" or kind == "halftrack") and G.sim_time > smoke_cd and not dead:
 		VehExt.pop_smoke(self, at)
 	if amount >= 60.0 and not spec.get("plane", false):
@@ -1691,6 +1708,15 @@ func destroy(attacker) -> void:
 	Career.vehicle_destroyed(self, attacker)
 	if not G.attract:
 		G.audio.speech.on_vehicle(self)
+		# the tank that did it: "Target! Cease fire." "Target destroyed!"
+		var by = null
+		if attacker != null and is_instance_valid(attacker):
+			if attacker is Vehicle:
+				by = attacker
+			elif "vehicle" in attacker:
+				by = attacker.vehicle
+		if by != null and is_instance_valid(by) and by.kind in Speech.TANKS and by.team != team:
+			G.audio.speech.crew(by, "K|kill", "K|kill2", true)
 	dead = true
 	hp = 0.0
 	burning = false
@@ -3675,6 +3701,8 @@ func _burn_tick(dt: float) -> void:
 	burn_t += dt
 	if not bailed and (hp < spec["hp"] * 0.4 or (spec["tracked"] and burn_t > 3.0)):
 		bailed = true
+		if kind in Speech.TANKS:
+			G.audio.speech.crew(self, "K|bail", "K|bail2", true)
 		_note_crew()
 		for i in range(seats.size()):
 			var s = seats[i]
@@ -3915,12 +3943,14 @@ func _air_step(dt: float) -> void:
 	_crew_tick(dt)
 	engine_t -= dt
 	if engine_t <= 0.0:
-		engine_t = 0.3
-		G.audio.engine(pos, 1.0, true)
+		engine_t = 0.25
+		G.audio.air_engine(get_instance_id(), pos, "heli")
 	if life_t > 0.0:
 		life_t -= dt
 		if life_t <= 0.0 and mission == null:
 			mission = {"type": "leave", "exit": Reinforce.entry_point(team) + Vector3(0, 0, 0) * 1.0, "stage": 3, "wait": 0.0, "drop": pos}
+			if kind == "gunship":
+				G.audio.speech.pilot(team, "ship#1")
 
 # an open, flat patch for a helicopter to set down on, near the wanted spot
 static func find_lz(want: Vector3) -> Vector3:

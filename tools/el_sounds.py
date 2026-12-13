@@ -13,6 +13,7 @@ SPEC: name -> dict of
   fin     fade in (s), fout fade out (s)
   swell   (a, b): gain ramps from a to b across the clip (a shell coming closer)
   loop    True: kept whole, its end crossfaded into its start so it repeats without a seam
+  rate    stored at this sample rate instead (long loops with nothing much up top: smaller)
   min_cut (a, b): start at the quietest point between a and b (to cut off a first round of a burst)
 """
 import os, subprocess
@@ -65,6 +66,20 @@ SPEC = {
     "achieve": dict(start=0, len=2.4, fout=0.6),
     # men cheering when an enemy tank goes up, a whole side cheering when it wins, and a breaking squad
     # shouting to run (new sounds: as loud as a scream, a little under)
+    # engines, made as seamless loops: a tank (diesel and track clatter), a truck, a jeep, a motorbike, a
+    # helicopter's rotor, a propeller plane; played under each vehicle near you, pitched with its speed
+    "eng_tank": dict(loop=True, rate=16000, like="wind", like_db=8.0),
+    "eng_truck": dict(loop=True, rate=16000, like="wind", like_db=6.0),
+    "eng_jeep": dict(loop=True, rate=16000, like="wind", like_db=5.0),
+    "eng_bike": dict(loop=True, rate=16000, like="wind", like_db=5.0),
+    "eng_heli": dict(loop=True, rate=16000, like="wind", like_db=9.0),
+    "eng_plane": dict(loop=True, rate=16000, like="wind", like_db=9.0),
+    # the weather and the night: rain, crickets, wind in the trees (loops), a far-off dog; and fire
+    "amb_rain": dict(loop=True, rate=16000, like="wind", like_db=2.0),
+    "amb_night": dict(loop=True, rate=16000, like="wind", like_db=-2.0),
+    "amb_forest": dict(loop=True, rate=16000, like="wind", like_db=0.0),
+    "amb_dog": dict(start="auto", len=4.0, fout=0.5, like="scream0", like_db=-12.0),
+    "fire": dict(loop=True, rate=16000, like="wind", like_db=3.0),
     "cheer0": dict(start="auto", len=1.9, fout=0.5, like="scream0", like_db=-3.0),
     "cheer1": dict(start="auto", len=1.9, fout=0.5, like="scream0", like_db=-3.0),
     "cheer2": dict(start="auto", len=1.9, fout=0.5, like="scream0", like_db=-3.0),
@@ -332,7 +347,14 @@ def apply(OUT, folder=None):
             # recording's crack is six or eight times its body, the synthesized ones' two and a half
             hard = name.startswith("gun_") or name in ("boom", "far_boom", "slam", "rocket")
             x = match(x, np.asarray(old), most_db=12.0 if hard else 8.0, release=0.025 if hard else 0.05)
-        OUT[name] = (x, SR, bool(s.get("loop", False)))
+        rate = SR
+        if s.get("rate"):
+            # (a long loop that needs no top end, kept at a lower rate: half the size in the pack)
+            from math import gcd
+            rate = int(s["rate"])
+            g = gcd(rate, SR)
+            x = sg.resample_poly(x, rate // g, SR // g)
+        OUT[name] = (x, rate, bool(s.get("loop", False)))
         done.append(name)
     # the slap back off a wall is the new rifle's own bang, dulled: an echo should sound like what made it
     if "gun_rifle" in done and "slap" in OUT:

@@ -421,22 +421,27 @@ static func call_in(team: int, what: String, target: Vector3, relay: bool = fals
 				arty_next[team] = maxf(arty_next[team], G.sim_time + ARTY_GAP * 0.7)
 			_air_strike(team, target)
 			G.ui.radio(team, "Air strike inbound on %s" % AI.grid_ref(target))
+			G.audio.speech.pilot(team, "in", 2.0)
 		"recon":
 			_recon(team)
+			G.audio.speech.pilot(team, "recon", 1.5)
 		"paradrop":
 			Reinforce.paradrop(team, 6)
 		"heli":
 			Reinforce.heli(team, 6)
+			G.audio.speech.pilot(team, "heli", 1.0)
 		"fighter", "bomber":
 			var ep = Reinforce.entry_point(team)
 			var pv = G.main.spawn_vehicle(what, team, ep, atan2(G.world.capture.x - ep.x, G.world.capture.z - ep.z))
 			pv.life_t = 90.0
 			G.ui.radio(team, "%s on station for ninety seconds" % NAMES[what].split(" (")[0])
+			G.audio.speech.pilot(team, "in", 2.0)
 		"gunship":
 			var e = Reinforce.entry_point(team)
 			var v = G.main.spawn_vehicle("gunship", team, e, atan2(G.world.capture.x - e.x, G.world.capture.z - e.z))
 			v.life_t = 70.0
 			G.ui.radio(team, "Gunship on station for seventy seconds")
+			G.audio.speech.pilot(team, "ship#0", 2.0)
 		_:
 			deliver(team, what)
 	return true
@@ -477,14 +482,14 @@ static func _step_recons(dt: float) -> void:
 		var nxt: Vector3 = r["c"] + Vector3(cos(a + 0.1) * 85.0, 90.0, sin(a + 0.1) * 85.0)
 		r["node"].global_position = at
 		r["node"].look_at(nxt, Vector3.UP)
-		if randf() < 0.05:
-			G.audio.engine(at, 0.6, false)
+		G.audio.air_engine(r["node"].get_instance_id(), at, "plane")
 		var down = VehExt.aa_vs_plane(at, r["team"], dt * 2.5)
 		if down or r["t"] > 30.0:
 			if down:
 				G.fx.explosion(at, 1.2)
 				G.audio.boom(at)
 				G.ui.radio(r["team"], "Recon plane shot down!")
+				G.audio.speech.pilot(r["team"], "down")
 			else:
 				G.ui.radio(r["team"], "Recon plane heading home")
 			r["node"].queue_free()
@@ -518,18 +523,20 @@ static func _step_planes(dt: float) -> void:
 		p["t"] += dt * 95.0 / p["from"].distance_to(p["to"])
 		var at: Vector3 = p["from"].lerp(p["to"], p["t"])
 		p["node"].global_position = at
-		if randf() < 0.15:
-			G.audio.engine(at, 1.0, true)
+		G.audio.air_engine(p["node"].get_instance_id(), at, "plane")
 		# enemy AA can bring the strike plane down before it drops
 		if not p["dropped"] and VehExt.aa_vs_plane(at, p.get("team", -1), dt):
 			G.fx.explosion(at, 2.0)
 			G.audio.boom(at)
 			G.ui.radio(p.get("team", 0), "Strike aircraft shot down!")
+			G.audio.speech.pilot(p.get("team", 0), "down")
 			p["node"].queue_free()
 			planes.remove_at(i)
 			continue
 		if not p["dropped"] and p["t"] > 0.42:
 			p["dropped"] = true
+			G.audio.speech.pilot(p.get("team", 0), "drop")
+			G.audio.speech.pilot(p.get("team", 0), "off", 5.0)
 			for k in range(5):
 				var hit = p["target"] + p["dir"] * (k - 2) * 9.0
 				Combat.shell_at(hit, 2.0, 1.2 + k * 0.15, null, 1.9)

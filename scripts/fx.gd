@@ -903,8 +903,8 @@ func _ambient_planes(dt: float) -> void:
 		p["n"].global_position += p["v"] * dt
 		p["e"] = p.get("e", 0.0) - dt
 		if p["e"] <= 0.0:
-			p["e"] = 0.3
-			G.audio.engine(p["n"].global_position, 0.8, true)
+			p["e"] = 0.2
+			G.audio.air_engine(p["n"].get_instance_id(), p["n"].global_position, "plane")
 
 # ---------------------------------------------------------------- rain (campaign storms)
 var rain: CPUParticles3D = null
@@ -1286,6 +1286,7 @@ var flame_pool: Array = []
 var flame_i = 0
 
 func flame_puff(pos: Vector3, vel: Vector3, size: float) -> void:
+	G.audio.fire_at(pos)
 	if flame_pool.is_empty():
 		flame_mat = billboard_mat(Color(1, 1, 1, 1), true)
 		for k in range(40):

@@ -41,6 +41,11 @@ You don't need to install anything else. Every mesh, texture and sound is genera
 - **Doors and windows:** soldiers kick doors open, glass shatters when shot, and grenades get lobbed in through windows
 - **Huge battles:** 100 a side or more; far-off soldiers are simplified so the battle keeps running (Settings: how close full detail starts, the most soldiers at once, and an on-screen frame rate and soldier count)
 - **Spoken callouts:** soldiers near you shout "Contact!", "Reloading!", "Man down!" out loud in real recorded-sounding voices (made with ElevenLabs), two voices a side; officers passing orders on sound as if over a field radio (Settings can turn it off)
+- **Sounds of the battlefield (made with ElevenLabs):** every kind of vehicle has its own engine (tank diesel and tracks, truck, jeep, motorbike, helicopter rotor, plane); rain, crickets and a far-off dog at night, wind in the trees on forest maps, and fires that crackle on wrecks and buildings
+- **More voices:** tank crews talk when the camera is close ("Gunner, tank, two o'clock!" "On the way!"), pilots call in on the radio ("Rolling in hot." "Off target."), your officer calls each order before the sergeant answers, men shout taunts across the lines in quiet spells and get an answer, and the announcer reads Learn to command aloud
+- **Wait for go:** in commander mode, turn on "Wait for go" in the order strip, give several squads their orders, then press Enter or GO! to launch them all at once
+- **Aftermath:** when a battle ends the camera drifts over the field for a few seconds before the result: a burning wreck, the wounded and the medics with them (Settings can turn it off; any key skips it)
+- **Bigger text:** a setting scales up all the text and buttons
 - **Night fighting:** only the point man shows a light, soldiers creep forward crouched, leaders fire flares and everyone shoots at muzzle flashes
 - **Air war:** fighters and dive bombers you can fly, AA guns, helicopter transports and gunships
 - **Logistics:** fuel, towing, bridge layers, supply trucks that restock FOBs, ammo boxes you can carry, upgrades (concrete walls, pillboxes, huts), camo nets and rebuilding

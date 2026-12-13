@@ -21,9 +21,14 @@ var tick_n = 0
 # The interface is laid out for a window of 1280 x 720 or more. In a smaller one (a small browser window, a
 # phone held sideways) it is drawn smaller instead of running off the edges: the campaign screen alone is
 # over 1200 wide.
+# The "Text and buttons size" setting scales all of it up from there (1 to 1.5), as far as the window has
+# room for: past about 1150 x 650 of the interface's own size, panels would start running off the edges.
 func _fit_ui() -> void:
 	var s = Vector2(get_window().size)
 	var k = clampf(minf(s.x / 1280.0, s.y / 720.0), 0.5, 1.0)
+	var ts = clampf(float(G.settings.get("text_scale", 1.0)), 1.0, 1.5)
+	if ts > 1.0:
+		k = maxf(k, minf(k * ts, minf(s.x / 1150.0, s.y / 650.0)))
 	if absf(get_window().content_scale_factor - k) > 0.005:
 		get_window().content_scale_factor = k
 
@@ -166,6 +171,8 @@ func _ready() -> void:
 			_react_test()
 		if a.begins_with("--menushot="):
 			_menu_shot(a.substr(11))
+		if a.begins_with("--textshot="):
+			_text_shot(a.substr(11))
 		if a == "--zwalltest":
 			_zwall_test()
 		if a == "--yardtest":
@@ -266,6 +273,8 @@ func _ready() -> void:
 			_title_panels_test()
 		if a == "--voicetest":
 			_voice_test()
+		if a == "--voicetest2":
+			_voice_test2()
 		if a == "--helmettest":
 			_helmet_test()
 		if a == "--treetest":
@@ -707,6 +716,8 @@ func start_game(o: Dictionary) -> void:
 	SessionLog.battle_started(o)
 	G.audio.speech.reset()
 	Helmets.clear()
+	G.pc.clear_held()
+	G.pc.plan_mode = false
 	apply_graphics()
 	shadow_ups = 0
 	shadow_low_t = 0.0
@@ -1406,6 +1417,9 @@ func end_game(t: int) -> void:
 	if _finish_ok():
 		_finish_start(t)
 		return
+	if _after_ok():
+		_after_start(t)
+		return
 	_finish_end(t)
 
 # ---------------------------------------------------------------- the slow-motion finish
@@ -1426,6 +1440,7 @@ func _finish_ok() -> bool:
 
 func _finish_start(t: int) -> void:
 	finish_team = t
+	finish_skipped = false
 	finish_left = 4.5
 	finish_ms = Time.get_ticks_msec()
 	var cap = "The field is %s" % ("ours" if t == 0 else "theirs")
@@ -1469,14 +1484,201 @@ func _finish_stop() -> void:
 	if finish_left > -50.0:
 		finish_left = -99.0
 		Engine.time_scale = 1.0
+		if _after_ok() and not finish_skipped:
+			_after_start(finish_team)
+			return
 		G.ui.finish_bars(false, "")
 		_finish_end(finish_team)
 
+var finish_skipped = false
+
 func _input(ev: InputEvent) -> void:
-	if finish_left > 0.0 and ((ev is InputEventKey and ev.pressed) or (ev is InputEventMouseButton and ev.pressed)):
+	var press = (ev is InputEventKey and ev.pressed) or (ev is InputEventMouseButton and ev.pressed)
+	if finish_left > 0.0 and press:
+		# (a key or a click skips the slow motion and the aftermath both)
+		finish_skipped = true
 		finish_left = 0.0
 		_finish_stop()
 		get_viewport().set_input_as_handled()
+	elif after_left > 0.0 and press:
+		after_left = 0.0
+		_after_stop()
+		get_viewport().set_input_as_handled()
+
+# ---------------------------------------------------------------- the aftermath
+# After the slow-motion finish (or straight away, if that's off), before the result comes up: the camera
+# drifts for a few seconds over what the battle left - a wreck still burning, the wounded and the medics
+# working on them, where the last shell came down - with the smoke still hanging and the wounded crying
+# out. The battle is still running under it (the medics carry on). Any key or click skips it. Settings:
+# "Aftermath before the result".
+var AFTER_T = 9.0
+var after_left = 0.0
+var after_pts: Array = []        # [where, what it is]
+var after_ms = 0
+var after_team = 0
+var after_moan = 0.0
+var after_cam0 = Transform3D()
+var after_step = 0.0             # (tests: a fixed step a frame, in place of the clock)
+
+func _after_ok() -> bool:
+	var testing = not G.user_args().is_empty() and _arg("finishshot", "") == ""
+	return bool(G.settings.get("aftermath", true)) and not testing and DisplayServer.get_name() != "headless" and not G.editor.active and not G.attract
+
+func _after_points(t: int) -> Array:
+	var out = []
+	# a wreck, burning if there is one, near where the fighting was
+	var hot: Vector3 = Combat.last_kill["p"] if G.sim_time - float(Combat.last_kill["t"]) < 60.0 else G.world.capture
+	var best = null
+	var bs = -1e9
+	for v in G.vehicles:
+		if v.spec.get("air", false) or v.spec.get("static", false):
+			continue
+		if not (v.dead or v.burning):
+			continue
+		var sc = (30.0 if v.burning or v.dead else 0.0) - G.dist2d(v.pos, hot) * 0.2
+		if sc > bs:
+			bs = sc
+			best = v
+	if best != null:
+		var whose = G.TEAM_NAMES[best.team] + "'s " if best.team >= 0 and best.team < G.TEAM_NAMES.size() else "A "
+		out.append([best.pos + Vector3(0, 1.0, 0), whose + str(best.spec["name"]).to_lower() + (", burning" if best.burning else ", knocked out")])
+	# the wounded, and a medic with them if there is one
+	var hurt = G.soldiers.filter(func(s): return s.state in ["wounded", "down"] and not s.zombie)
+	var hb = null
+	var hn = 0
+	for s in hurt:
+		var n = 0
+		for o in hurt:
+			if G.dist2d(o.pos, s.pos) < 12.0:
+				n += 1
+		if n > hn:
+			hn = n
+			hb = s
+	if hb != null:
+		var medic = false
+		for o in G.soldiers_near(hb.pos):
+			if o.state == "alive" and o.cls == "medic" and G.dist2d(o.pos, hb.pos) < 12.0:
+				medic = true
+		out.append([hb.pos + Vector3(0, 0.6, 0), "A medic at work" if medic else ("The wounded, waiting for the medics" if hn > 1 else "One of the wounded")])
+	# where the last shell came down; or, with little else to see, the ground they fought over
+	var lb = Combat.last_boom
+	if G.sim_time - float(lb["t"]) < 90.0:
+		out.append([lb["p"] + Vector3(0, 0.8, 0), "Where the last shell came down"])
+	if out.size() < 2:
+		out.append([G.world.capture + Vector3(0, 0.8, 0), "The ground they fought over"])
+	# (the ones far apart from each other only; and ground under each)
+	var keep = []
+	for p in out:
+		var ok = true
+		for q in keep:
+			if G.dist2d(q[0], p[0]) < 10.0:
+				ok = false
+		if ok:
+			p[0].y = maxf(p[0].y, G.world.ground_y(p[0].x, p[0].z) + 0.6)
+			p.append(_after_angle(p[0], keep.size()))
+			keep.append(p)
+	return keep
+
+# the side to drift round it from: the first of eight where nothing (a wall, sandbags, a house) stands
+# between the camera and the thing, all the way through its drift
+func _after_angle(p: Vector3, i: int) -> float:
+	for k in range(8):
+		var a0 = 0.7 + i * 2.1 + k * TAU / 8.0
+		var clear = true
+		for f in [0.0, 0.5, 1.0]:
+			var a = a0 + f * 0.45
+			var r = lerpf(13.0, 11.0, f)
+			var from = p + Vector3(cos(a) * r, lerpf(6.5, 5.0, f), sin(a) * r)
+			from.y = maxf(from.y, G.world.ground_y(from.x, from.z) + 1.5)
+			var hit = G.ray(from, p, G.L_WORLD)
+			if not hit.is_empty() and (hit.position as Vector3).distance_to(p) > 1.5:
+				clear = false
+				break
+		if clear:
+			return a0
+	return 0.7 + i * 2.1
+
+func _after_start(t: int) -> void:
+	after_pts = _after_points(t)
+	if after_pts.is_empty():
+		G.ui.finish_bars(false, "")
+		_finish_end(t)
+		return
+	after_team = t
+	AFTER_T = clampf(after_pts.size() * 3.2, 6.0, 9.6)
+	after_left = AFTER_T
+	after_ms = Time.get_ticks_msec()
+	after_moan = 0.8
+	var cam = get_viewport().get_camera_3d()
+	after_cam0 = cam.global_transform if cam != null else Transform3D()
+	G.ui.finish_bars(true, after_pts[0][1])
+	if not RenderingServer.frame_pre_draw.is_connected(_after_cam):
+		RenderingServer.frame_pre_draw.connect(_after_cam)
+
+# the camera for stop i at time k (0..1) of its share: drifting round it, a little above
+func _after_view(i: int, k: float) -> Array:
+	var p: Vector3 = after_pts[i][0]
+	var a = float(after_pts[i][2]) + k * 0.45
+	var from = p + Vector3(cos(a) * lerpf(13.0, 11.0, k), lerpf(6.5, 5.0, k), sin(a) * lerpf(13.0, 11.0, k))
+	from.y = maxf(from.y, G.world.ground_y(from.x, from.z) + 1.5)
+	return [from, p]
+
+func _after_cam() -> void:
+	if after_left <= 0.0:
+		return
+	var now = Time.get_ticks_msec()
+	var real = (now - after_ms) / 1000.0 if after_step <= 0.0 else after_step
+	after_ms = now
+	after_left -= real
+	var n = after_pts.size()
+	var el = clampf(AFTER_T - after_left, 0.0, AFTER_T)
+	var seg = AFTER_T / n
+	var i = mini(n - 1, int(el / seg))
+	var k = (el - i * seg) / seg
+	var v = _after_view(i, k)
+	# (eased in from where the last view was, over the first second of each stop)
+	var e = clampf((el - i * seg) / 1.2, 0.0, 1.0)
+	e = e * e * (3.0 - 2.0 * e)
+	var from: Vector3 = v[0]
+	var at: Vector3 = v[1]
+	if e < 1.0:
+		var pf: Vector3
+		var pa: Vector3
+		if i == 0:
+			pf = after_cam0.origin
+			pa = after_cam0.origin - after_cam0.basis.z * 20.0
+		else:
+			var pv = _after_view(i - 1, 1.0)
+			pf = pv[0]
+			pa = pv[1]
+		from = pf.lerp(from, e)
+		at = pa.lerp(at, e)
+	var cam = get_viewport().get_camera_3d()
+	if cam != null:
+		cam.global_position = from
+		cam.look_at(at, Vector3.UP)
+		cam.force_update_transform()
+	if G.ui.fin_label != null and not G.ui.fin_label.text.begins_with(after_pts[i][1]):
+		G.ui.finish_bars(true, after_pts[i][1])
+	# the wounded near what you're looking at cry out now and then
+	after_moan -= real
+	if after_moan <= 0.0:
+		after_moan = randf_range(1.0, 2.0)
+		var hurt = G.soldiers_near(at).filter(func(s): return s.state in ["wounded", "down"] and not s.zombie and G.dist2d(s.pos, at) < 25.0)
+		if not hurt.is_empty():
+			var s = G.pick(hurt)
+			if randf() < 0.3 and G.audio.speech != null:
+				G.audio.speech.bark(s, G.pick(["Medic!", "Help!", "I'm hit!"]))
+			else:
+				G.audio.voice(s, "pain")
+	if after_left <= 0.0:
+		_after_stop()
+
+func _after_stop() -> void:
+	if after_left > -50.0:
+		after_left = -99.0
+		G.ui.finish_bars(false, "")
+		_finish_end(after_team)
 
 func _finish_end(t: int) -> void:
 	G.ui.show_win(t)
@@ -5036,8 +5238,20 @@ func _finish_shot(dir: String) -> void:
 		if s.team == 1 and s.state == "alive":
 			victim = s
 			break
+	after_step = 1.0 / 30.0
 	victim.hp = 0.0
 	Combat.kill(victim, null, false)
+	# (and something for the aftermath to look at: a burning wreck, two of ours wounded with a medic)
+	var wp: Vector3 = _free_spot(victim.pos + Vector3(12, 0, 0))
+	var wk = spawn_vehicle("truck", 1, wp, 0.0, false)
+	wk.burning = true
+	var hp0: Vector3 = _free_spot(victim.pos + Vector3(-14, 0, 6))
+	for i in range(2):
+		var h = spawn_soldier(0, hp0.x + i * 1.2, hp0.z, "rifle")
+		h.set_meta("frozen_ai", true)
+		h.make_wounded()
+	var md = spawn_soldier(0, hp0.x + 2.0, hp0.z + 1.5, "smg")
+	md.set_class("medic")
 	await _wait(0.2)
 	end_game(0)
 	print("FINISHSHOT started: left %.1f s, time scale %.2f, win panel up %s, focus %.0f m from the man who fell" % [finish_left, Engine.time_scale, G.ui.win.visible, G.dist2d(finish_p, victim.pos)])
@@ -5050,6 +5264,20 @@ func _finish_shot(dir: String) -> void:
 		await get_tree().process_frame
 	await get_tree().process_frame
 	print("FINISHSHOT ended after %d frames: time scale %.2f, win panel up %s, bars shown %s" % [guard, Engine.time_scale, G.ui.win.visible, G.ui.fin_bars[0].visible])
+	# the aftermath, if it's on: pictures at each stop, then the result
+	print("FINISHSHOT aftermath: %s, %.1f s, stops %s" % [after_left > 0.0, after_left, str(after_pts.map(func(p): return p[1]))])
+	var shots = 0
+	guard = 0
+	while after_left > 0.0 and guard < 1200:
+		guard += 1
+		var el = AFTER_T - after_left
+		if after_pts.size() > 0 and shots < after_pts.size() and el > (shots + 0.6) * AFTER_T / after_pts.size():
+			await _snap(dir, "after_%d" % shots)
+			print("FINISHSHOT   stop %d at %.1f s: \"%s\", camera at %s" % [shots, el, G.ui.fin_label.text, str(get_viewport().get_camera_3d().global_position.round())])
+			shots += 1
+		await get_tree().process_frame
+	await get_tree().process_frame
+	print("FINISHSHOT aftermath over after %d frames: win panel up %s, bars shown %s, moans %d" % [guard, G.ui.win.visible, G.ui.fin_bars[0].visible, G.audio.speech.stats["shouts"]])
 	await _snap(dir, "finish_result")
 	get_tree().quit()
 
@@ -6040,6 +6268,29 @@ func _zwall_test() -> void:
 
 # --menushot=DIR: the battle setup screen with the zombie mode chosen and with the sandbox chosen, and the
 # dock in a zombie battle (its two tabs)
+# --textshot=DIR: the "Text and buttons size" setting, in a 1920x1080 window: the battle setup at the
+# normal size and the largest, and the commander's order strip at the largest.
+func _text_shot(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	get_window().size = Vector2i(1920, 1080)
+	await _wait(1.0)
+	stop_attract()
+	for ts in [1.0, 1.5]:
+		G.settings["text_scale"] = ts
+		_fit_ui()
+		G.ui._open_setup()
+		await _wait(0.5)
+		await _snap(dir, "setup_%d" % int(ts * 10))
+		print("TEXTSHOT size %.1f: window %s, ui scale %.2f, setup panel %s" % [ts, str(get_window().size), get_window().content_scale_factor, str(G.ui.setup.size.round()) if "setup" in G.ui and G.ui.setup is Control else "?"])
+	G.ui.title.visible = false
+	start_game({"map": "town", "mode": "commander", "size": 8, "limit": 999, "reinforce": false, "armor": "none", "teams": 2})
+	await _wait(2.0)
+	G.pc.set_rts(true)
+	await _wait(1.0)
+	await _snap(dir, "commander_15")
+	G.settings["text_scale"] = 1.0
+	get_tree().quit()
+
 func _menu_shot(dir: String) -> void:
 	await _wait(1.0)
 	stop_attract()
@@ -8962,6 +9213,151 @@ func _voice_test() -> void:
 	for l in out:
 		print("VOICETEST " + l)
 	print("VOICETEST RESULT: %s (%d problems)" % ["PASS" if bad == 0 else "FAIL", bad])
+	get_tree().quit()
+
+# --voicetest2: the second lot. Your officer's orders before the sergeant's answer; held orders and GO;
+# pilots on the net; a tank crew talking; a taunt shouted across and answered; the tutorial narrated; the
+# recorded engines, an aircraft, a fire, rain and the trees.
+func _voice_test2() -> void:
+	await _wait(0.5)
+	var sp = G.audio.speech
+	var out = []
+	var bad = 0
+	stop_attract()
+	G.ui.title.visible = false
+	G.pc.force_free = true
+	start_game({"map": "forest", "mode": "commander", "size": 0, "limit": 999, "reinforce": false, "armor": "none", "teams": 2})
+	await _wait(1.0)
+	for k in sp.stats.keys():
+		sp.stats[k] = 0
+	out.append("pilots %s, officers %s" % [str(sp.pilots), str(sp.officers)])
+	var p0: Vector3 = _free_spot(G.world.rally_point(0) + Vector3(0, 0, 10))
+	var men = []
+	AI.batch_begin()
+	for i in range(4):
+		men.append(spawn_soldier(0, p0.x + i * 1.5, p0.z, "rifle"))
+	AI.batch_end()
+	await _look(p0 + Vector3(-8, 6, -8), p0)
+	await _wait(0.5)
+	# 1. an order: officer, then sergeant
+	G.pc.set_rts(true)
+	G.pc.selection = men.duplicate()
+	for s in men:
+		s.order = {"mode": "move", "point": p0 + Vector3(20, 0, 0)}
+	G.pc.ack_ms = -99999
+	G.pc.ack("move")
+	var q0 = sp.cmd_q.size()
+	await _wait(3.5)
+	out.append("an order: %d lines queued (officer's number %d), officer %d, sergeant %d" % [q0, G.pc._sel_number(), sp.stats["officer"], sp.stats["reply"]])
+	if sp.stats["officer"] < 1 or sp.stats["reply"] < 1 or q0 < 3:
+		bad += 1
+		out.append("  FAIL: expected the officer's two lines and the sergeant's answer")
+	# 2. held orders and GO
+	G.pc.plan_mode = true
+	for s in men:
+		s.order = {"mode": "move", "point": p0 + Vector3(0, 0, 25)}
+	G.pc.ack_ms = -99999
+	G.pc.ack("move")
+	var waiting = men.filter(func(s): return s.order != null and s.order.get("tag", "") == "wait").size()
+	out.append("held: %d men waiting, %d held orders, %d markers" % [waiting, G.pc.held.size(), G.pc.held_marks.size()])
+	G.pc.go_all()
+	var going = men.filter(func(s): return s.order != null and s.order.get("mode", "") == "move" and G.dist2d(s.order["point"], p0 + Vector3(0, 0, 25)) < 1.0).size()
+	out.append("  after GO: %d men on their way, held now %d" % [going, G.pc.held.size()])
+	if waiting != 4 or going != 4 or not G.pc.held.is_empty():
+		bad += 1
+		out.append("  FAIL: held orders")
+	G.pc.plan_mode = false
+	await _wait(2.5)
+	# 3. a pilot on the net
+	var c0 = sp.stats["pilot"]
+	sp.chat_next = 0.0
+	sp.pilot(0, "in")
+	await _wait(3.0)
+	out.append("pilot lines: %d (chat on %s)" % [sp.stats["pilot"] - c0, sp.chat_on()])
+	if sp.stats["pilot"] - c0 < 1:
+		bad += 1
+	# 5. a taunt across: one of ours who knows where they are, one of theirs there
+	var a = men[0]
+	for s in men:
+		s.set_meta("frozen_ai", true)
+		AI.stop_move(s)
+	G.pc.set_rts(false)
+	await _look(a.pos + Vector3(-6, 4, -6), a.pos)
+	var e_at: Vector3 = _free_spot(a.pos + Vector3(0, 0, 60))
+	var foe = spawn_soldier(1, e_at.x, e_at.z, "rifle")
+	foe.set_meta("frozen_ai", true)
+	a.has_seen = true
+	a.seen_t = G.sim_time
+	a.last_seen = foe.pos
+	a.vis_t = null
+	a.supp = 0.0
+	G.audio.last_shot = -99.0
+	sp.taunt_next = 0.0
+	sp.talk.clear()
+	var w0 = G.sim_time
+	while sp.stats["taunt"] < 2 and G.sim_time - w0 < 12.0:
+		a.vis_t = null
+		a.has_seen = true
+		a.seen_t = G.sim_time
+		a.last_seen = foe.pos
+		G.audio.last_shot = -99.0
+		await get_tree().process_frame
+	out.append("taunts: %d (a shout and the answer; %.0f m off, ear %.0f m)" % [sp.stats["taunt"], G.dist2d(a.pos, foe.pos), G.audio.cam_dist(a.pos)])
+	if sp.stats["taunt"] < 2:
+		out.append("  why: talk_on %s talk %d next %.1f now %.1f shot %.1f state %s player %s veh %s broken %s vis %s supp %.2f seen %s/%.1f dl %.0f take %s/%s q %s" % [sp.talk_on(), sp.talk.size(), sp.taunt_next, sp._clock(), G.audio.last_shot, a.state, a.is_player, a.vehicle, a.broken, a.vis_t, a.supp, a.has_seen, G.sim_time - a.seen_t, G.dist2d(a.last_seen, a.pos), sp._take(sp.voice_of(a), "X|t"), sp._take(sp.voice_of(foe), "X|r"), str(sp.taunt_q)])
+	if sp.stats["taunt"] < 2:
+		bad += 1
+	# 4. a tank crew
+	var tk = spawn_vehicle("tank", 0, _free_spot(p0 + Vector3(6, 0, 6)), 0.0, true)
+	await _wait(1.0)
+	sp.crew_next = 0.0
+	var c1 = sp.stats["crew"]
+	sp.crew(tk, "K|tank", "K|ident", true)
+	var w1 = G.sim_time
+	while sp.stats["crew"] - c1 < 2 and G.sim_time - w1 < 9.0:
+		await _wait(0.25)
+	out.append("tank crew lines: %d (voices %s)" % [sp.stats["crew"] - c1, str(sp._crew_voices(tk))])
+	if sp.stats["crew"] - c1 < 2:
+		bad += 1
+	# 6. the narrator
+	sp.narrate(2)
+	await _wait(0.3)
+	out.append("narrated: %d, playing %s" % [sp.stats["narrated"], sp.ann_player.playing])
+	if sp.stats["narrated"] < 1:
+		bad += 1
+	# 7. engines, an aircraft, a fire, rain, the trees
+	G.pc.set_rts(true)
+	await _wait(0.5)
+	var ep: Vector3 = G.audio.ear_pos
+	var jp = spawn_vehicle("jeep", 0, _free_spot(ep + Vector3(-6, 0, 4)), 0.0, true)
+	G.audio.air_engine(12345, p0 + Vector3(0, 60, 0), "heli")
+	G.fx.flame_puff(ep + Vector3(3, 0.5, 3), Vector3.UP, 0.5)
+	Weather.kind = "rain"
+	for k in range(30):
+		G.audio.air_engine(12345, p0 + Vector3(k * 2.0, 60, 0), "heli")
+		if k % 5 == 0:
+			G.fx.flame_puff(ep + Vector3(3, 0.5, 3), Vector3.UP, 0.5)
+		await _wait(0.1)
+	await _wait(2.5)
+	Weather.kind = "clear"
+	# night: the crickets, and the dog (made to bark now)
+	G.time_over = "night"
+	G.audio.dog_t = 0.0
+	await _wait(3.0)
+	G.time_over = ""
+	var L = G.audio.stats_loops
+	out.append("loops: engines %d, aircraft %d, fires %d, rain %.2f, trees %.2f (%d trees near), night %.2f, dogs %d" % [L["ground"], L["air"], L["fire"], L["rain"], L["forest"], G.audio.trees_near, L["night"], L["dogs"]])
+	if L["ground"] < 1 or L["air"] < 1 or L["fire"] < 1 or L["rain"] < 0.5 or L["night"] < 0.3 or L["dogs"] < 1:
+		bad += 1
+		out.append("  FAIL: a loop didn't play")
+	out.append("pack: %s" % str(["eng_tank", "eng_heli", "eng_plane", "amb_rain", "amb_night", "amb_forest", "amb_dog", "fire"].map(func(n): return G.audio.pack.has(n))))
+	for n in ["eng_tank", "eng_truck", "eng_jeep", "eng_bike", "eng_heli", "eng_plane", "amb_rain", "amb_night", "amb_forest", "amb_dog", "fire"]:
+		if not G.audio.pack.has(n):
+			bad += 1
+	out.append("stats %s" % str(sp.stats))
+	for l in out:
+		print("VOICETEST2 " + l)
+	print("VOICETEST2 RESULT: %s (%d problems)" % ["PASS" if bad == 0 else "FAIL", bad])
 	get_tree().quit()
 
 # --helmettest: a man's helmet knocked off and landing a couple of metres away: does he (or a mate) go

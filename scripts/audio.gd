@@ -835,85 +835,158 @@ func splash(pos: Vector3, deep: bool) -> void:
 	if cam_dist(pos) < 18.0:
 		play(s_splash, pos, -10.0 if deep else -15.0, randf_range(0.7, 1.1) if deep else randf_range(1.0, 1.4))
 
-# engines: short rumbles re-triggered while driving, pitched up with speed
-# the few vehicles nearest the camera get a continuous engine note instead of the short rumbles: the
-# revs climb through each gear and drop at the change, tracks clatter with speed, and a gearbox whine
-# when it's backing up
-var eng_loops: Array = []
+# ---------------------------------------------------------------- engines, weather, fires
+# Every vehicle near you has its own engine running under it, recorded with ElevenLabs (a seamless loop
+# each): a tank's diesel and its tracks, a truck, a jeep, a motorbike. The revs climb through each gear
+# and drop at the change. Aircraft have theirs too - a helicopter's rotor, a propeller plane - pitched up
+# coming towards you and down going away. Burning wrecks, hedges and pools of fuel crackle. Rain falls
+# when it rains, crickets sing at night with a dog barking far off now and then, and the wind moves in
+# the trees when you're among them.
+const ENG_SLOTS = 6
+const AIR_SLOTS = 3
+const FIRE_SLOTS = 2
+var eng_pl: Array = []              # {"p": AudioStreamPlayer3D, "v": the vehicle or null, "kind": loop name}
+var air_pl: Array = []              # {"p", "key", "kind"}
+var fire_pl: Array = []             # {"p", "cell"}
+var air_seen = {}                   # key -> [pos, kind, clock, last pos, last clock]
+var fire_seen = {}                  # cell -> [pos, clock]
 var eng_assigned: Array = []
-var s_eng_loop: AudioStreamWAV = null
-var s_whine: AudioStreamWAV = null
+var amb_pl = {}                     # "amb_rain" / "amb_night" / "amb_forest" -> AudioStreamPlayer
+var amb_k = {}
+var dog_t = 30.0
+var trees_near = 0
+var trees_t = 0.0
+var stats_loops = {"ground": 0, "air": 0, "fire": 0, "rain": 0.0, "night": 0.0, "forest": 0.0, "dogs": 0}
 
-func _make_engine_loops() -> void:
-	var n = RATE
-	var out = PackedFloat32Array()
-	out.resize(n)
-	var lp = 0.0
-	for i in range(n):
-		var t = float(i) / RATE
-		lp += (randf() * 2.0 - 1.0 - lp) * 0.08
-		# whole numbers of cycles in one second, so the loop joins without a click
-		var v = sin(TAU * 42.0 * t) * 0.35 + sin(TAU * 84.0 * t) * 0.2 + sin(TAU * 126.0 * t) * 0.1 + lp * 0.45
-		v *= 0.75 + 0.25 * sin(TAU * 14.0 * t)
-		var edge = minf(1.0, minf(t, 1.0 - t) * 200.0)
-		out[i] = v * 0.6 * lerpf(1.0, 1.0, edge)
-	s_eng_loop = _wav(out)
-	s_eng_loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	s_eng_loop.loop_begin = 0
-	s_eng_loop.loop_end = n
-	var w = PackedFloat32Array()
-	w.resize(n)
-	for i in range(n):
-		var t = float(i) / RATE
-		w[i] = (sin(TAU * 620.0 * t) * 0.6 + sin(TAU * 1240.0 * t) * 0.25) * 0.3
-	s_whine = _wav(w)
-	s_whine.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	s_whine.loop_begin = 0
-	s_whine.loop_end = n
-	for i in range(4):
-		var pair = []
-		for k in range(2):
-			var p = AudioStreamPlayer3D.new()
-			p.bus = world_bus
+func _make_loops() -> void:
+	for i in range(ENG_SLOTS + AIR_SLOTS + FIRE_SLOTS):
+		var p = AudioStreamPlayer3D.new()
+		p.bus = world_bus
+		if i < ENG_SLOTS:
 			p.unit_size = 10.0
 			p.max_distance = 110.0
-			p.stream = s_eng_loop if k == 0 else s_whine
-			p.volume_db = -80.0
-			add_child(p)
-			pair.append(p)
-		eng_loops.append(pair)
+			eng_pl.append({"p": p, "v": null, "kind": ""})
+		elif i < ENG_SLOTS + AIR_SLOTS:
+			p.unit_size = 34.0
+			p.max_distance = 520.0
+			air_pl.append({"p": p, "key": -1, "kind": ""})
+		else:
+			p.unit_size = 7.0
+			p.max_distance = 60.0
+			p.stream = snd("fire")
+			fire_pl.append({"p": p, "cell": null})
+		p.volume_db = -80.0
+		add_child(p)
+	for n in ["amb_rain", "amb_night", "amb_forest"]:
+		var q = AudioStreamPlayer.new()
+		q.bus = world_bus
+		q.stream = snd(n)
+		q.volume_db = -80.0
+		add_child(q)
+		amb_pl[n] = q
+		amb_k[n] = 0.0
+
+static func eng_kind(v) -> String:
+	if v.spec["tracked"]:
+		return "eng_tank"
+	match v.kind:
+		"motorbike", "dinghy":
+			return "eng_bike"
+		"jeep", "technical", "techaa", "armoredcar":
+			return "eng_jeep"
+	return "eng_truck"
+
+# an aircraft's engine, called every frame or so while it flies (key: anything that stays the same for it)
+func air_engine(key: int, pos: Vector3, kind: String) -> void:
+	var now = _clock()
+	var e = air_seen.get(key)
+	if e == null:
+		air_seen[key] = [pos, kind, now, pos, now]
+	else:
+		if now - float(e[4]) > 0.2:
+			e[3] = e[0]
+			e[4] = e[2]
+		e[0] = pos
+		e[2] = now
+
+# a flame somewhere (Fx.flame_puff): the fire there crackles
+func fire_at(pos: Vector3) -> void:
+	fire_seen[Vector2i(int(floor(pos.x / 3.0)), int(floor(pos.z / 3.0)))] = [pos, _clock()]
+
+func _stop_loops() -> void:
+	for sl in eng_pl + air_pl + fire_pl:
+		if sl["p"].playing:
+			sl["p"].stop()
+	for sl in eng_pl:
+		sl["v"] = null
+	for sl in air_pl:
+		sl["key"] = -1
+	for sl in fire_pl:
+		sl["cell"] = null
+	for n in amb_pl:
+		if amb_pl[n].playing:
+			amb_pl[n].stop()
+		amb_k[n] = 0.0
+	eng_assigned.clear()
+	air_seen.clear()
+	fire_seen.clear()
 
 func _engine_loops() -> void:
-	if not G.started or G.over:
-		for pr in eng_loops:
-			for p in pr:
-				if p.playing:
-					p.stop()
-		eng_assigned.clear()
+	if eng_pl.is_empty():
+		_make_loops()
+	# (still running after the battle's over: the wrecks burn on through the aftermath and the result)
+	if not G.started:
+		_stop_loops()
 		return
 	var cam = get_viewport().get_camera_3d()
 	if cam == null:
 		return
-	if eng_loops.is_empty():
-		_make_engine_loops()
+	var dt = get_process_delta_time()
+	# (measured from the ear: under the commander view that's down near the ground you're looking at)
+	var cp: Vector3 = ear_pos if ear_ok else cam.global_position
+	# ---- the vehicles on the ground nearest you, each keeping its slot while it stays near
 	var near = []
 	for v in G.vehicles:
 		if v.dead or v.driver() == null or v.spec.get("static", false) or v.spec.get("air", false) or not v.visible:
 			continue
-		var d = cam.global_position.distance_squared_to(v.pos)
+		var d = cp.distance_squared_to(v.pos)
 		if d < 75.0 * 75.0:
 			near.append([d, v])
 	near.sort_custom(func(a, b): return a[0] < b[0])
-	eng_assigned.clear()
-	for i in range(eng_loops.size()):
-		var eng: AudioStreamPlayer3D = eng_loops[i][0]
-		var wh: AudioStreamPlayer3D = eng_loops[i][1]
-		if i >= near.size():
-			if eng.playing:
-				eng.stop()
-				wh.stop()
+	near = near.slice(0, ENG_SLOTS)
+	var want = {}
+	for pr in near:
+		want[pr[1]] = true
+	for sl in eng_pl:
+		if sl["v"] != null and (not is_instance_valid(sl["v"]) or not want.has(sl["v"])):
+			sl["v"] = null
+			sl["p"].stop()
+	for pr in near:
+		var v = pr[1]
+		var has = false
+		for sl in eng_pl:
+			if sl["v"] == v:
+				has = true
+				break
+		if has:
 			continue
-		var v = near[i][1]
+		for sl in eng_pl:
+			if sl["v"] == null:
+				sl["v"] = v
+				var k = eng_kind(v)
+				if sl["kind"] != k:
+					sl["kind"] = k
+					sl["p"].stream = snd(k)
+				sl["p"].volume_db = -80.0
+				sl["p"].play(randf() * 5.0)
+				break
+	eng_assigned.clear()
+	var ng = 0
+	for sl in eng_pl:
+		var v = sl["v"]
+		if v == null:
+			continue
+		ng += 1
 		eng_assigned.append(v.pos)
 		var heavy: bool = v.spec["tracked"]
 		var r = clampf(absf(v.speed) / maxf(1.0, v.spec["speed"]), 0.0, 1.0)
@@ -921,24 +994,144 @@ func _engine_loops() -> void:
 		var gi = minf(gears - 1.0, floorf(r * gears))
 		var within = r * gears - gi
 		var rpm = 0.15 + 0.85 * within if r > 0.04 else 0.0
-		eng.global_position = v.pos
-		wh.global_position = v.pos
-		eng.pitch_scale = (0.55 if heavy else 0.8) * (1.0 + rpm * 0.7 + gi * 0.06)
-		eng.volume_db = (-7.0 if heavy else -10.0) + r * 5.0 + fx_db()
-		var back = v.speed < -0.4
-		wh.pitch_scale = 0.8 + r * 0.8
-		wh.volume_db = (-17.0 + fx_db()) if back else -80.0
-		if not eng.playing:
-			eng.play(randf() * 0.9)
-			wh.play(randf() * 0.9)
+		sl["p"].global_position = v.pos
+		sl["p"].pitch_scale = (0.82 + rpm * 0.3 + gi * 0.05) if heavy else (0.8 + rpm * 0.45 + gi * 0.06)
+		if v.speed < -0.4:
+			sl["p"].pitch_scale *= 0.92
+		sl["p"].volume_db = (-3.0 if heavy else -5.0) + r * 4.0 - (4.0 if r <= 0.04 else 0.0) + fx_db()
+		sl["p"].attenuation_filter_cutoff_hz = 1200.0 if occluded(v.pos) else 9000.0
+	# ---- aircraft
+	var now = _clock()
+	var flying = []
+	for key in air_seen.keys():
+		var e = air_seen[key]
+		if now - float(e[2]) > 0.7:
+			air_seen.erase(key)
+			continue
+		var d2 = cp.distance_squared_to(e[0])
+		if d2 < 480.0 * 480.0:
+			flying.append([d2, key])
+	flying.sort_custom(func(a, b): return a[0] < b[0])
+	flying = flying.slice(0, AIR_SLOTS)
+	var fk = {}
+	for pr in flying:
+		fk[pr[1]] = true
+	for sl in air_pl:
+		if sl["key"] != -1 and not fk.has(sl["key"]):
+			sl["key"] = -1
+			sl["p"].stop()
+	for pr in flying:
+		var key = pr[1]
+		var has = false
+		for sl in air_pl:
+			if sl["key"] == key:
+				has = true
+		if has:
+			continue
+		for sl in air_pl:
+			if sl["key"] == -1:
+				sl["key"] = key
+				var k = "eng_heli" if air_seen[key][1] == "heli" else "eng_plane"
+				if sl["kind"] != k:
+					sl["kind"] = k
+					sl["p"].stream = snd(k)
+				sl["p"].volume_db = -80.0
+				sl["p"].play(randf() * 5.0)
+				break
+	var na = 0
+	for sl in air_pl:
+		if sl["key"] == -1:
+			continue
+		na += 1
+		var e = air_seen[sl["key"]]
+		var p: Vector3 = e[0]
+		sl["p"].global_position = p
+		# (pitched up coming in, down going away)
+		var pitch = 1.0
+		var tdt = float(e[2]) - float(e[4])
+		if tdt > 0.05:
+			var vel: Vector3 = (p - (e[3] as Vector3)) / tdt
+			var to: Vector3 = (cp - p).normalized()
+			pitch = clampf(343.0 / maxf(120.0, 343.0 - vel.dot(to)), 0.8, 1.25)
+		sl["p"].pitch_scale = lerpf(sl["p"].pitch_scale, pitch, clampf(dt * 4.0, 0.0, 1.0))
+		sl["p"].volume_db = (0.0 if e[1] == "heli" else 2.0) + fx_db()
+	# ---- fires
+	var lit = []
+	for cell in fire_seen.keys():
+		var e = fire_seen[cell]
+		if now - float(e[1]) > 0.8:
+			fire_seen.erase(cell)
+			continue
+		var d2 = cp.distance_squared_to(e[0])
+		if d2 < 55.0 * 55.0:
+			lit.append([d2, cell])
+	lit.sort_custom(func(a, b): return a[0] < b[0])
+	var pick = []
+	for pr in lit:
+		var ok = true
+		for q in pick:
+			if (fire_seen[q][0] as Vector3).distance_squared_to(fire_seen[pr[1]][0]) < 36.0:
+				ok = false
+		if ok:
+			pick.append(pr[1])
+		if pick.size() >= FIRE_SLOTS:
+			break
+	var nf = 0
+	for i in range(fire_pl.size()):
+		var sl = fire_pl[i]
+		if i < pick.size():
+			nf += 1
+			sl["p"].global_position = fire_seen[pick[i]][0]
+			sl["p"].volume_db = -2.0 + fx_db()
+			if not sl["p"].playing:
+				sl["p"].play(randf() * 5.0)
+		elif sl["p"].playing:
+			sl["p"].stop()
+	# ---- rain, night, the trees
+	trees_t -= dt
+	if trees_t <= 0.0 and G.world != null and ear_ok:
+		trees_t = 1.5
+		trees_near = 0
+		for c in G.world.cols_in_rect(ear_pos.x - 25.0, ear_pos.z - 25.0, ear_pos.x + 25.0, ear_pos.z + 25.0):
+			if c.alive and c.has_meta("tree"):
+				trees_near += 1
+	var raining = Weather.kind == "rain" or (G.fx != null and G.fx.rain != null and G.fx.rain.emitting)
+	var night = G.main != null and G.main.is_night() and Weather.kind != "rain"
+	var target = {"amb_rain": -9.0 if raining else -80.0, "amb_night": -13.0 if night else -80.0,
+		"amb_forest": lerpf(-40.0, -11.0, clampf(trees_near / 14.0, 0.0, 1.0)) if trees_near > 2 else -80.0}
+	for n in amb_pl:
+		var q: AudioStreamPlayer = amb_pl[n]
+		var t: float = target[n]
+		# (in and out over a couple of seconds, on a 0..1 scale so a fade doesn't crawl through -80 dB)
+		amb_k[n] = move_toward(amb_k[n], 1.0 if t > -79.0 else 0.0, dt * 0.5)
+		if amb_k[n] <= 0.0:
+			if q.playing:
+				q.stop()
+			continue
+		if not q.playing:
+			q.play(randf() * 6.0)
+		q.volume_db = (t if t > -79.0 else -12.0) + linear_to_db(maxf(amb_k[n], 0.001)) + fx_db()
+	if night and not G.attract:
+		dog_t -= dt
+		if dog_t <= 0.0:
+			dog_t = randf_range(25.0, 60.0)
+			var a = randf() * TAU
+			play(snd("amb_dog"), cp + Vector3(cos(a), 0.0, sin(a)) * 40.0, -6.0, randf_range(0.9, 1.1))
+			stats_loops["dogs"] += 1
+	stats_loops["ground"] = maxi(stats_loops["ground"], ng)
+	stats_loops["air"] = maxi(stats_loops["air"], na)
+	stats_loops["fire"] = maxi(stats_loops["fire"], nf)
+	for n in ["rain", "night", "forest"]:
+		stats_loops[n] = maxf(stats_loops[n], amb_k["amb_" + n])
 
 func engine(pos: Vector3, load_: float, heavy: bool) -> void:
 	for a in eng_assigned:
 		if a.distance_squared_to(pos) < 4.0:
 			return
 	var d = cam_dist(pos)
+	# (near ones have their own engine running: _engine_loops; past the six nearest, nothing)
 	if d < 90.0:
-		play(s_engine, pos, -6.0 if heavy else -9.0, (0.55 if heavy else 0.8) + load_ * 0.5)
+		return
 	elif heavy and d < 340.0:
 		# armour you can't see yet: a deep rumble and the clatter of tracks carrying from far off,
 		# heard from its direction (placed nearer so it isn't lost, and quieter the further it is)

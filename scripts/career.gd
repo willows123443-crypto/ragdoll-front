@@ -208,14 +208,14 @@ static func fav_map() -> String:
 
 # ---------------------------------------------------------------- what's new
 # (shown once when the game has changed since you last opened it, and any time from the title screen)
-const VERSION = "2026.12.20"
+const VERSION = "2026.12.21"
 const NEWS = [
-	"Charlie and Delta have their own voices: Australians and Scots. Men standing together in a quiet spell chat (and stop at the first shot)",
-	"Pick a squad and its sergeant answers (\"Second squad.\"); give an order and he acknowledges it. Men cheer an enemy tank brewed up, the winners cheer, a breaking squad shouts to run",
-	"Subtitles for the announcer and the radio, and the battle dips a moment while the announcer speaks",
-	"Shells that hit trees burst in the branches: splinters rain down on whoever is below, and the trees lose limbs. A man who lost his helmet picks one up again",
-	"Steadier guns: the rifle no longer jerks up and down as men flick between aiming and carrying it. In destroy-their-base, men who reach the enemy HQ now blow it up",
-	"Earlier: soldiers shouting out loud, a sandbox announcer, radio chatter, orchestral music and tin hats that fly off",
+	"Real engine sounds: tank diesels with track clatter, trucks, jeeps, motorbikes, helicopter rotors and planes. Rain you can hear, crickets and a far-off dog at night, wind in the trees, and fires that crackle",
+	"Bring the camera close to a tank and hear its crew (\"Gunner, tank, two o'clock!\" \"On the way!\"). Pilots talk on the radio as air strikes and gunships come in",
+	"In commander mode your officer calls each order (\"Second squad, move up!\") before the sergeant answers. In a quiet spell men shout taunts across the lines, and the other side shouts back",
+	"Wait for go: turn it on in the order strip, give several squads their orders, then press Enter (or GO!) to send them all in at once",
+	"The announcer reads Learn to command aloud. A new setting makes all the text and buttons bigger. After a battle the camera drifts over the field before the result: the wrecks, the wounded and the medics",
+	"Earlier: Charlie and Delta voices, chat in quiet spells, sergeants who answer, subtitles, and shells bursting in the trees",
 ]
 
 static func news_due() -> bool:

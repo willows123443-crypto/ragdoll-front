@@ -124,7 +124,7 @@ func soldiers_near(p: Vector3) -> Array:
 			if a != null:
 				out.append_array(a)
 	return out
-var settings = {"horde_best": {}, "horde_diff": 1, "horde_len": 0, "zed_vol": 1.0, "voice_vol": 1.0, "snd_ver": 2, "sens": 1.0, "invert_y": false, "volume": 0.6, "sfx": 1.0, "music": 0.4, "blood": true, "callouts": true, "shadows": true, "shadow_mode": "auto", "sandbox_ai_support": false, "grass": true, "time": "day", "weather": "clear", "difficulty": "normal", "ai_style": "random", "fps": false, "tut_done": false, "ui_ver": 2, "max_soldiers": 300, "max_bodies": 60, "lod_dist": 55.0, "voices": true, "announcer": true, "radio_chatter": true, "finish_cam": true, "render_scale": 1.0, "ai_side": false, "keys": {}}
+var settings = {"horde_best": {}, "horde_diff": 1, "horde_len": 0, "zed_vol": 1.0, "voice_vol": 1.0, "snd_ver": 2, "sens": 1.0, "invert_y": false, "volume": 0.6, "sfx": 1.0, "music": 0.4, "blood": true, "callouts": true, "shadows": true, "shadow_mode": "auto", "sandbox_ai_support": false, "grass": true, "time": "day", "weather": "clear", "difficulty": "normal", "ai_style": "random", "fps": false, "tut_done": false, "ui_ver": 2, "max_soldiers": 300, "max_bodies": 60, "lod_dist": 55.0, "voices": true, "voice_ver": 2, "announcer": true, "radio_chatter": true, "finish_cam": true, "render_scale": 1.0, "ai_side": false, "keys": {}}
 
 # ---------------------------------------------------------------- teams: names, armband colours and uniforms
 const UNIFORMS = {
@@ -194,6 +194,11 @@ func load_prefs() -> void:
 	if not cf.has_section_key("settings", "ui_ver"):
 		settings["fps"] = false
 		settings["ui_ver"] = 2
+	# (a switch called "Spoken callouts" turned the browser's robot voice off, until November; the shouts are
+	# now real voices under the same switch, and someone who turned the robot off would never hear them)
+	if not cf.has_section_key("settings", "voice_ver"):
+		settings["voices"] = true
+		settings["voice_ver"] = 2
 	if not cf.has_section_key("settings", "snd_ver"):
 		settings["volume"] = minf(float(settings["volume"]), 0.6)
 		settings["music"] = minf(float(settings["music"]), 0.4)

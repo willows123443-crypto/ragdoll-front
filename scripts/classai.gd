@@ -6,9 +6,14 @@ extends RefCounted
 
 static func jobs(s, known: bool, threat: Vector3) -> bool:
 	s.job_cd -= 2.0
-	grenade_structure(s)
-	_rifle_grenade(s, known, threat)
-	_sticky(s)
+	# Told to hold fire, or lying in ambush: no grenades, rifle grenades, rockets or calls for the guns
+	# either, until it's sprung. (Only rifle fire was held: an ambush was given away at fifty metres by a
+	# rifle grenade, and the enemy walking into one had a man fire a rifle grenade into it.)
+	var held = int(s.get_meta("hold_fire", 0)) > 0 and AI._held(s, threat if known else s.pos + Vector3(999, 0, 0))
+	if not held:
+		grenade_structure(s)
+		_rifle_grenade(s, known, threat)
+		_sticky(s)
 	_sniper_move(s)
 	if G.mode == "sabotage" and s.team == 0 and s.satchels > 0 and s.cls != "engineer":
 		var r = _satchel_site(s, 40.0)
@@ -16,7 +21,7 @@ static func jobs(s, known: bool, threat: Vector3) -> bool:
 			return r == 1
 	if s.cls != "engineer" and _help_build(s):
 		return true
-	if s.radio_pack != null:
+	if s.radio_pack != null and not held:
 		_radio(s)
 	match s.cls:
 		"engineer":
@@ -24,9 +29,9 @@ static func jobs(s, known: bool, threat: Vector3) -> bool:
 		"medic":
 			return _medic(s, known)
 		"spotter":
-			return _spotter(s)
+			return false if held else _spotter(s)
 		"at":
-			return _anti_tank(s)
+			return false if held else _anti_tank(s)
 	return false
 
 static func busy(s) -> bool:

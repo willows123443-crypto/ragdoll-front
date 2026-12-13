@@ -86,6 +86,7 @@ var gun_dir = Vector3.FORWARD
 var grip = Vector3.ZERO
 var muzzle = Vector3.ZERO
 var gun_blocked = false
+var gun_block_low = false     # (blocked while crouched behind cover: the rifle held low, even as he rises)
 var anchor_l = false
 var mag = 30
 var reserve = 120       # rounds carried besides the loaded magazine
@@ -609,6 +610,10 @@ func _helmet(head: Node3D, helm: Material, band: Material, cloth: Material) -> v
 	for i in range(n0, head.get_child_count()):
 		head.get_child(i).set_meta("helmet", true)
 
+# a steel one (each side's helmet but Delta's, which is a soft field cap)
+func steel_helmet() -> bool:
+	return team % 4 != 3 and has_helmet()
+
 func has_helmet() -> bool:
 	if parts.size() < 3:
 		return false
@@ -647,10 +652,13 @@ func drop_helmet(push: Vector3 = Vector3.ZERO, spin: float = 6.0, clank: bool = 
 	rb.global_transform = head.global_transform
 	for b in bits:
 		b.reparent(rb, true)
+		# (the man you play has his own head hidden from the camera: his helmet, once off, is seen like any)
+		if b is MeshInstance3D:
+			b.layers = 2
 	rb.linear_velocity = head.linear_velocity + push + Vector3(randf_range(-1.5, 1.5), randf_range(1.0, 2.5), randf_range(-1.5, 1.5))
 	rb.angular_velocity = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * spin * randf_range(0.8, 1.2)
 	G.fx.debris_list.append({"b": rb, "t": 150.0})
-	if clank:
+	if clank and team % 4 != 3:
 		rb.contact_monitor = true
 		rb.max_contacts_reported = 1
 		rb.body_entered.connect(func(_b):
@@ -1360,7 +1368,7 @@ func _arms_and_gun(spd: float, sprint: bool, uf: Vector3, ur: Vector3, aim: Vect
 	var g: Vector3
 	if hand_t != null:
 		g = Vector3(uf.x * 0.3, -0.85, uf.z * 0.3).normalized()
-	elif gun_blocked and ready_ and crouch > 0.5:
+	elif gun_blocked and ready_ and (crouch > 0.5 or gun_block_low):
 		# crouched behind cover that's in the way of the muzzle: the rifle held low across the body, ready to come
 		# up (held upright like a man standing face to a wall, it stuck up above the cover he was hiding behind)
 		g = (aim * 0.55 - ur * 0.35 + Vector3(0, -0.35, 0)).normalized()
@@ -1391,7 +1399,7 @@ func _arms_and_gun(spd: float, sprint: bool, uf: Vector3, ur: Vector3, aim: Vect
 	var lh: Vector3
 	if shoulder:
 		rh = rsh + uf * 0.03 - ur * 0.06 + g * 0.24 + Vector3(0, 0.03, 0)
-	elif gun_blocked and ready_ and not reloading and crouch > 0.5:
+	elif gun_blocked and ready_ and not reloading and (crouch > 0.5 or gun_block_low):
 		rh = rsh + uf * 0.16 - ur * 0.02 + Vector3(0, -0.22, 0)
 	elif gun_blocked and ready_ and not reloading:
 		rh = rsh + uf * 0.24 + ur * 0.08 + Vector3(0, -0.26, 0)
@@ -3206,11 +3214,21 @@ func check_gun_clip() -> void:
 	# checks running, and once made it stands for at least 0.6 s. (With the three checks alone - 0.15 s - a man
 	# bobbing up to fire over a low wall and back down flipped his rifle up and back every few seconds: 17
 	# times a man-minute in --jittertest, which is the shaking gun people saw)
+	# But a man who had his rifle held low behind cover and has now stood up clear of it brings it straight up
+	# to aim: the wait was for the gun flicking at a wall edge, and held him half a second with his rifle
+	# pointing at the ground as he rose to fire. And the pose for a man blocked while crouching stays the
+	# low one while he rises: it used to switch to the muzzle-up pose of a man face to a wall the moment he
+	# was half up, and then to aiming, so the rifle jerked up and back down each time he rose to fire. (The
+	# rises themselves are real, men bobbing up over cover: --jittertest still counts about 15 changes a
+	# man-minute, but each is now low to aimed and back, with no muzzle-up step between.)
 	var hit = not G.ray(from, from + a * L, G.L_WORLD).is_empty()
-	if hit != gun_blocked and G.sim_time - clip_t > 0.6:
+	var rising = gun_blocked and not hit and gun_block_low and crouch < 0.35
+	if hit != gun_blocked and (G.sim_time - clip_t > 0.6 or rising):
 		clip_n += 1
-		if clip_n >= 3:
+		if clip_n >= (2 if rising else 3):
 			gun_blocked = hit
+			if hit:
+				gun_block_low = crouch > 0.5
 			clip_n = 0
 			clip_t = G.sim_time
 	else:

@@ -453,6 +453,8 @@ func _mix_tick(k: float, mv: float, on: bool, dt: float = 0.0) -> void:
 		return
 	if not on or mv <= 0.0:
 		mix_cur = -1
+		if not on:
+			mix_want = 0      # (the next battle starts calm, not where the last one ended)
 		if web:
 			for i in range(mixes.size()):
 				_mix_stop(i)

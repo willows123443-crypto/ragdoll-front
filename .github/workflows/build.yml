@@ -83,6 +83,13 @@ jobs:
           timeout 900 ~/godot-bin/godot --headless --path . --fixed-fps 60 -- --playtest > playtest.log 2>&1 || echo "EXIT CODE $?" >> playtest.log
           grep -E "^PLAYTEST" playtest.log || tail -40 playtest.log
 
+      # everything that opens from the title screen, opened with the battle behind it running: none of it
+      # may come up see-through (seven panels did, the zombie horde setup among them)
+      - name: Title screen panels
+        run: |
+          timeout 300 ~/godot-bin/godot --headless --path . --fixed-fps 60 -- --titlepanels > titlepanels.log 2>&1 || echo "EXIT CODE $?" >> titlepanels.log
+          grep -E "^TITLEPANELS" titlepanels.log || tail -40 titlepanels.log
+
       # the monkey: five minutes of random clicks, keys and drags through every menu and mode; fails on
       # any script error
       - name: Monkey test
@@ -100,6 +107,7 @@ jobs:
           grep -q "SOAK RESULT: PASS" soak.log || WHY="$WHY the soak test: $(grep -o 'SOAK RESULT.*' soak.log | head -1);"
           grep -q "MONKEY RESULT: PASS" monkey.log || WHY="$WHY the monkey test: $(grep -o 'MONKEY RESULT.*' monkey.log | head -1);"
           grep -q "PLAYTEST RESULT: PASS" playtest.log || WHY="$WHY the player test: $(grep -o 'PLAYTEST RESULT.*' playtest.log | head -1);"
+          grep -q "TITLEPANELS RESULT: PASS" titlepanels.log || WHY="$WHY the title screen panels: $(grep -o 'TITLEPANELS RESULT.*' titlepanels.log | head -1);"
           if [ -z "$WHY" ]; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
             echo "Tests passed: publishing"

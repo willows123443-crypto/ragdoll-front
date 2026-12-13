@@ -287,7 +287,9 @@ static func fire_ray(shooter, o: Vector3, d: Vector3, W: Dictionary, vis: bool, 
 			elif ev.has("s"):
 				var hs = ev["s"]
 				if is_instance_valid(hs):
+					bullet = true
 					hit_soldier(hs, ev["part"], ev["p"], d, ev["dmg"], shooter, force)
+					bullet = false
 			else:
 				var ip: Vector3 = ev["p"]
 				# into the water: a little spout where it went in, not a puff of dirt off the bottom
@@ -327,6 +329,7 @@ static func _cap(s, maxv: float) -> void:
 			b.linear_velocity.y = maxv * 0.6
 
 static var glanced = 0     # rounds that glanced off a helmet
+static var bullet = false  # (hit_soldier is being called for a bullet)
 
 static func hit_soldier(s, part: int, point: Vector3, dir: Vector3, dmg: float, attacker, force: float) -> void:
 	if attacker != null and not is_instance_valid(attacker):
@@ -364,9 +367,11 @@ static func hit_soldier(s, part: int, point: Vector3, dir: Vector3, dmg: float, 
 	# rifle's: those go through.) Whatever the round does, a man hit in the head loses his helmet.
 	var helm = kind == "head" and not s.zombie and s.state != "dead" and s.has_helmet()
 	if helm:
-		var heavy = attacker != null and attacker.W["id"] in ["sniper", "atrifle", "dmr"]
+		var heavy = attacker != null and attacker.get("W") is Dictionary and attacker.W.get("id", "") in ["sniper", "atrifle", "dmr"]
 		var away = G.flat(dir).normalized()
-		if not heavy and randf() < 0.2:
+		# (only a bullet, and only off steel: a blow from a spade doesn't ricochet, and Delta's soft field
+		# cap stops nothing, though it still comes off)
+		if bullet and not heavy and s.steel_helmet() and randf() < 0.2:
 			mult = 0.12
 			glanced += 1
 			G.audio.ricochet(point)

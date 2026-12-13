@@ -3267,9 +3267,15 @@ func update_hud(dt: float) -> void:
 		if not attract_hud and title.get_index() < root.get_child_count() - 1:
 			root.move_child(title, -1)        # above the (see-through) HUD, so it gets the clicks
 		attract_hud = true
-		var keep = [title, menu, help, win, report, scen_panel, camp_panel, teams_panel, settings_panel]
+		# (everything that opens from the title screen has to be on this list, or it opens see-through: the
+		# zombie horde and play-the-horde setups, the record, what's new, the playtest report, the save
+		# slots, the daily battle, the commander setup and the sound check all did, in the browser too:
+		# clicking them seemed to do nothing, with invisible buttons left over the battle. A panel can also
+		# mark itself with the meta "title_ok".)
+		var keep = [title, menu, help, win, report, scen_panel, camp_panel, teams_panel, settings_panel, sounds_panel,
+			record_panel, news_panel, playtest_panel, slots_panel, hive_panel, horde_panel, daily_panel, cmd_panel]
 		for c in root.get_children():
-			if not (c in keep) and c is CanvasItem and c.modulate.a > 0.0:
+			if not (c in keep) and not c.has_meta("title_ok") and c is CanvasItem and c.modulate.a > 0.0:
 				c.modulate.a = 0.0
 				c.set_meta("att_hid", true)
 		if G.editor.active:

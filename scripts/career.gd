@@ -208,13 +208,14 @@ static func fav_map() -> String:
 
 # ---------------------------------------------------------------- what's new
 # (shown once when the game has changed since you last opened it, and any time from the title screen)
-const VERSION = "2026.12.18"
+const VERSION = "2026.12.19"
 const NEWS = [
-	"Jamming trucks: a van with a tall mast of aerials and a red lamp. Within 90 m of an enemy one, nothing can be called in - knock it out first. You can buy one too",
-	"The AI fields a jamming truck in commander battles once you start calling in fire",
-	"Cooked grenades: you see the man hold it at his chest, counting, before he throws. Veterans nearly always cook theirs; a man with three kills counts as one",
-	"Fixed: a man would sometimes throw his own side's grenade back at the man who threw it",
-	"Last update: troops and vehicles come out of your buildings in commander mode, steadier guns, AP and HE tank rounds",
+	"Soldiers shout out loud, in real voices: Americans for Alpha, Britons for Bravo, older and rougher men for the militia. Officers passing orders on sound as if they're on the radio",
+	"An announcer calls the big moments in sandbox battles: first blood, a tank destroyed, a side breaking, the last man standing, who wins",
+	"Commanding from above, you hear your squads on the radio: reporting in, pinned and asking for support, calling the guns",
+	"New music: an orchestral title tune, and battle music that follows how hot the fighting gets. Tin hats fly off: a head hit or a blast close by sends a helmet spinning, and now and then a round glances off one",
+	"Fixed: the Zombie horde setup, Record, What's new and four other panels opened see-through from the title screen; loading a saved battle doubled the MG nests; hold-fire and ambush orders didn't stop grenades",
+	"Settings has switches for the shouts, the announcer and the radio chatter, and Try the sounds to hear each. Earlier: recorded sound effects, and Start a battle at one click",
 ]
 
 static func news_due() -> bool:

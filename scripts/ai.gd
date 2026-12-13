@@ -1862,7 +1862,8 @@ static func decide(s) -> void:
 		s.hand_t = null
 	# grenades at enemies hiding behind cover
 	s.nade_cd -= 2.0
-	if s.grenades > 0 and s.nade_cd <= 0.0 and known and s.target != null and is_instance_valid(s.target) and s.target.state != "dead" and s.intel.has(s.target) and dT > 11.0 and dT < 30.0 and (s.target.in_cover or s.vis_t == null):
+	if s.grenades > 0 and s.nade_cd <= 0.0 and known and s.target != null and is_instance_valid(s.target) and s.target.state != "dead" and s.intel.has(s.target) and dT > 11.0 and dT < 30.0 and (s.target.in_cover or s.vis_t == null) \
+			and not (int(s.get_meta("hold_fire", 0)) > 0 and _held(s, s.target.pos)):
 		if randf() < 0.35:
 			var e = s.intel[s.target]
 			var gp = Doors.throw_point(s, e["p"])

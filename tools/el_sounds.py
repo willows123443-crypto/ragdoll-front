@@ -98,10 +98,12 @@ SPEC = {
 # ending, so a stretch from its middle is made to go round, between the two places that are most alike
 # (the same point in the bar, the same instruments playing, found by comparing their spectra a few seconds
 # at a time): the music after the end runs on for a second over the return to the start, so the turn
-# can't be heard. The title tune is played through whole, quiet start, fade and all, then from the top.
-# name in the pack: (file, loop from (s), loop to (s), loudness (dB RMS)); from None: the whole piece
+# can't be heard. The title tune is played through to the end of its fade and then from the top again,
+# but from 14 s in: the first 20 s are so quiet (18 dB under the rest) that under the battle behind the
+# title screen there seemed to be no music at all.
+# name in the pack: (file, loop from (s), loop to (s), loudness (dB RMS)); to None: on to the end
 MUSIC = {
-    "menu": ("music_menu.mp3", None, None, -16.5),
+    "menu": ("music_menu.mp3", 14.0, None, -16.5),
     "music_mix0": ("music_calm.mp3", 5.921, 53.034, -28.0),
     "music_mix1": ("music_tense.mp3", 5.747, 49.389, -24.0),
     "music_mix2": ("music_hot.mp3", 4.795, 50.515, -20.0),
@@ -153,13 +155,16 @@ def apply_music(OUT, folder=None):
             continue
         x = decode2(path)
         x = x - x.mean(axis=0)
-        if a is None:
-            # the whole piece, from its first sound to the end of its fade
+        if b is None:
+            # from a (faded in over a second and a half) to the end of the piece's own fade
             e = np.abs(x).max(axis=1)
             on = np.nonzero(e > 10 ** (-50 / 20))[0]
-            x = x[max(0, on[0] - int(0.01 * MUSIC_SR)):on[-1] + 1].copy()
+            x = x[max(int(a * MUSIC_SR), on[0] - int(0.01 * MUSIC_SR)):on[-1] + 1].copy()
             k = int(0.5 * MUSIC_SR)
             x[-k:] *= np.linspace(1, 0, k)[:, None]
+            if a > 0.0:
+                k = int(1.5 * MUSIC_SR)
+                x[:k] *= np.linspace(0, 1, k)[:, None]
         else:
             x = _music_loop(x, a, b)
         x = x * (10 ** (db / 20) / np.sqrt(np.mean(x ** 2)))

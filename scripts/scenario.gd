@@ -62,6 +62,8 @@ static func decode(code: String):
 	var d = bytes_to_var(raw)
 	return d if d is Dictionary and d.get("v", 0) == 1 else null
 
+static var restored: Array = []     # the saved vehicles as put back, in the order they were saved
+
 # rebuild a battle from a saved setup
 static func apply(d: Dictionary) -> void:
 	G.random_seed = d.get("seed", G.random_seed)
@@ -95,8 +97,34 @@ static func apply(d: Dictionary) -> void:
 			s.set_class(e[3])
 			if e.size() > 5 and e[5] != null:
 				s.order = {"mode": e[5][0], "point": Vector3(e[5][1], G.world.ground_y(e[5][1], e[5][2]), e[5][2])}
+	# The guns in built emplacements (an MG nest, a mortar pit, an AA position) were saved with the other
+	# vehicles, and placing their structures has just put a gun in each again: each saved one is matched
+	# to the gun its structure made rather than made a second time. (A saved siege came back with two MG
+	# nests stacked in each built one, and every vehicle after them a place out, so men were seated in the
+	# wrong vehicles and the damage went to the wrong ones.) restored keeps them in the order saved.
+	var site_guns = []
+	for st in Build.sites:
+		if st.get("veh") != null and is_instance_valid(st["veh"]):
+			site_guns.append(st["veh"])
+	restored = []
 	for e in d.get("vehicles", []):
-		G.main.spawn_vehicle(e[0], e[1], Vector3(e[2], 0, e[3]), e[4], e[5])
+		var v = null
+		var at = Vector3(e[2], 0, e[3])
+		for sv in site_guns:
+			if sv.kind == e[0] and sv.team == int(e[1]) and G.dist2d(sv.pos, at) < 2.0:
+				v = sv
+				break
+		if v != null:
+			site_guns.erase(v)
+		else:
+			v = G.main.spawn_vehicle(e[0], e[1], at, e[4], e[5])
+		restored.append(v)
+	# (a structure whose gun had been knocked out before the save gets none)
+	for sv in site_guns:
+		for st in Build.sites:
+			if st.get("veh") == sv:
+				st["veh"] = null
+		sv.remove()
 	var ords = d.get("orders", [])
 	for t in range(mini(ords.size(), G.orders.size())):
 		var o = ords[t]
@@ -326,9 +354,10 @@ static func load_battle(from_camp: bool = false, slot: int = 1, given = null) ->
 	pending_ruins = []
 	# the vehicles' damage (they were put back, empty, in the order they were saved in)
 	var vh: Array = d.get("vhp", [])
-	var live = G.vehicles.filter(func(v): return is_instance_valid(v) and not v.dead)
+	var live = restored if restored.size() == nv0 else G.vehicles.filter(func(v): return is_instance_valid(v) and not v.dead)
 	for k in range(mini(mini(vh.size(), nv0), live.size())):
-		live[k].hp = maxf(1.0, float(vh[k]) * live[k].spec["hp"])
+		if live[k] != null and is_instance_valid(live[k]):
+			live[k].hp = maxf(1.0, float(vh[k]) * live[k].spec["hp"])
 	# the men, a squad at a time so each squad comes back as the squad it was; a man who was aboard a
 	# vehicle is put back in his seat
 	var groups = {}
@@ -378,7 +407,7 @@ static func load_battle(from_camp: bool = false, slot: int = 1, given = null) ->
 				s.order = {"mode": m["ord"][0], "point": Vector3(m["ord"][1], G.world.ground_y(m["ord"][1], m["ord"][2]), m["ord"][2])}
 			if camp != null:
 				Campaign.resume_man(s, m)
-			if m.has("veh") and int(m["veh"][0]) < live.size():
+			if m.has("veh") and int(m["veh"][0]) < live.size() and live[int(m["veh"][0])] != null and is_instance_valid(live[int(m["veh"][0])]):
 				var v = live[int(m["veh"][0])]
 				var seat = int(m["veh"][1])
 				if seat >= 0 and seat < v.seats.size() and v.seats[seat] == null:

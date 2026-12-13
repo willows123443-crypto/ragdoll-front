@@ -140,7 +140,8 @@ func bark(s, text: String) -> void:
 		return
 	var p: Vector3 = s.parts[2].global_position
 	var urgent = _urgent(key)
-	dists.append(int(G.audio.cam_dist(p)))
+	if dists.size() < 2000:
+		dists.append(int(G.audio.cam_dist(p)))
 	var mine = G.player != null and is_instance_valid(G.player) and (s == G.player or (s.squad != null and s.squad == G.player.squad))
 	if G.audio.cam_dist(p) > (55.0 if urgent or mine else 38.0):
 		stats["far"] += 1
@@ -197,12 +198,18 @@ func announce(kind: String, prio: int = 1, cd: float = 20.0, team: int = -1) -> 
 	elif not has(ANN, kind) and not has(ANN, kind + "#0"):
 		return
 	var now = _clock()
-	if now < float(ann_cd.get(kind, -99.0)):
+	# (the wait before the same thing again is per side: Alpha breaking doesn't keep Bravo's from being called)
+	var ck = kind + (":%d" % team if team >= 0 else "")
+	if now < float(ann_cd.get(ck, -99.0)):
 		return
-	ann_cd[kind] = now + cd
+	ann_cd[ck] = now + cd
 	ann_q.append([key, prio, now])
 
 func _ann_tick() -> void:
+	if not ann_on():
+		# (left the battle, or turned off: nothing left over is said on the title screen)
+		ann_q.clear()
+		return
 	if ann_q.is_empty() or ann_player.playing:
 		return
 	var now = _clock()
@@ -309,9 +316,11 @@ func _watch_battle() -> void:
 		alive.append(0)
 		broken.append(0)
 	for s in G.soldiers:
-		if s.zombie or s.team < 0 or s.team >= nt or s.state == "dead":
+		if s.zombie or s.team < 0 or s.team >= nt or s.state == "dead" or s.state == "wounded":
 			continue
-		if s.state == "alive" or s.state == "riding":
+		# (a man knocked flat for a moment, getting up, or still under his parachute is still in it: not
+		# counting him had the last man standing called while his mate was picking himself up)
+		if s.state in ["alive", "riding", "down", "getup", "chute"]:
 			alive[s.team] += 1
 			if s.broken:
 				broken[s.team] += 1

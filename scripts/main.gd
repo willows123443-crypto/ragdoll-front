@@ -260,6 +260,8 @@ func _ready() -> void:
 			_sbtips_test(a.substr(9) if a.begins_with("--sbtips=") else "")
 		if a == "--blindtest":
 			_blind_test()
+		if a == "--titlepanels":
+			_title_panels_test()
 		if a == "--pacetest":
 			_pace_test()
 		if a == "--posttest":
@@ -5131,7 +5133,10 @@ func _bal_test() -> void:
 func _save_test() -> void:
 	await _wait(0.5)
 	seed(9)
-	for cfg in [["town", "capture"], ["town", "horde"], ["field", "siege"]]:
+	var cfgs = [["town", "capture"], ["town", "horde"], ["field", "siege"]]
+	if _arg("only", "") != "":
+		cfgs = [_arg("only", "").split("/")]
+	for cfg in cfgs:
 		start_game({"map": cfg[0], "mode": cfg[1], "size": 10, "limit": 100, "reinforce": true, "armor": "light", "teams": 2})
 		await _wait(45.0)
 		if Prep.active():
@@ -5162,7 +5167,8 @@ func _save_test() -> void:
 			sq_sizes.sort()
 			return [men[0], men[1], int(hp), z, aboard, str(sq_sizes), G.vehicles.filter(func(v): return is_instance_valid(v) and not v.dead).size(),
 				G.world.static_cols.filter(func(c): return not c.alive and c.dest).size(), str(G.score), str(Support.points), Build.sites.filter(func(st): return not st["dead"]).size(), Modes.horde_wave,
-				"siege %d supply, %d s left, wave %d" % [int(Obj.supply), int(Obj.siege_t), Obj.wave]]
+				"siege %d supply, %d s left, wave %d" % [int(Obj.supply), int(Obj.siege_t), Obj.wave],
+				str(G.vehicles.filter(func(v): return is_instance_valid(v) and not v.dead).map(func(v): return "%s%d" % [v.kind, v.team]))]
 		var before: Array = count.call()
 		var named = ""
 		for s in G.soldiers:
@@ -5196,8 +5202,9 @@ func _save_test() -> void:
 						nk = v.kind + ("(fleet)" if v.has_meta("fleet") else "")
 				extra.append("%s t%d %s %s near %s %.0fm metas %s" % [s.sname, s.team, s.cls, s.state, nk, nv, str(s.get_meta_list())])
 		print("SAVETEST   there now but not saved: %s" % str(extra))
-		print("SAVETEST   before: men %d v %d (hp %d, zombies %d), aboard vehicles %d, squads %s, vehicles %d, ruins %d, score %s, supply %s, structures %d, wave %d, %s" % before)
-		print("SAVETEST   after:  men %d v %d (hp %d, zombies %d), aboard vehicles %d, squads %s, vehicles %d, ruins %d, score %s, supply %s, structures %d, wave %d, %s" % after)
+		print("SAVETEST   before: men %d v %d (hp %d, zombies %d), aboard vehicles %d, squads %s, vehicles %d, ruins %d, score %s, supply %s, structures %d, wave %d, %s" % before.slice(0, 13))
+		print("SAVETEST   after:  men %d v %d (hp %d, zombies %d), aboard vehicles %d, squads %s, vehicles %d, ruins %d, score %s, supply %s, structures %d, wave %d, %s" % after.slice(0, 13))
+		print("SAVETEST   vehicles before: %s\nSAVETEST   vehicles after:  %s" % [before[13], after[13]])
 		print("SAVETEST   one man: %s -> %s | battle running again: %s (mode %s)" % [named, found, G.started and not G.over, G.mode])
 		end_game(1)
 		await _wait(1.0)
@@ -8765,6 +8772,33 @@ func _sbtips_test(dir: String) -> void:
 	print("SBTIPS ", " | ".join(log))
 	var ok = log[0].ends_with("tip 1") and log[1].ends_with("tip 2") and log[2].ends_with("tip 3") and log[3].ends_with("tip 4") and not SandboxTips.on and G.settings.get("sbtips_done", false)
 	print("SBTIPS RESULT: %s" % ("PASS" if ok else "FAIL"))
+	get_tree().quit()
+
+# --titlepanels: everything that opens from the title screen, opened with the battle behind it running:
+# none of it may come up see-through. (While that battle plays the rest of the HUD is made see-through,
+# and seven of the title's own panels were too, the zombie horde setup among them.)
+func _title_panels_test() -> void:
+	await _wait(2.0)
+	if not G.attract:
+		start_attract()
+	await _wait(2.0)
+	var bad = []
+	for e in [["_show_horde", []], ["_show_hive", []], ["_show_record", []], ["_show_news", []], ["_show_playtest", []],
+			["_show_settings", []], ["_show_sounds", []], ["_show_daily", []], ["_show_slots", [false]], ["_show_scenario", []],
+			["_show_teams", []], ["_show_campaign", []]]:
+		if not G.ui.has_method(e[0]):
+			continue
+		var before = G.ui.root.get_children()
+		G.ui.callv(e[0], e[1])
+		await _wait(0.4)
+		var see = []
+		for c in G.ui.root.get_children():
+			if c is PanelContainer and c.visible and c.modulate.a < 0.5 and not (c in before):
+				see.append(c.get_index())
+		print("TITLEPANELS %s: %s" % [e[0], "see-through" if not see.is_empty() else "fine"])
+		if not see.is_empty():
+			bad.append(e[0])
+	print("TITLEPANELS RESULT: %s (battle behind the title running: %s)" % ["PASS" if bad.is_empty() and G.attract else "FAIL: " + ", ".join(bad), G.attract])
 	get_tree().quit()
 
 func _perf_run() -> void:

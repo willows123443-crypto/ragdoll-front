@@ -33,6 +33,9 @@ func _fit_ui() -> void:
 		k = maxf(k, minf(k * ts, minf(s.x / room_min.x, s.y / room_min.y)))
 	if absf(get_window().content_scale_factor - k) > 0.005:
 		get_window().content_scale_factor = k
+		# (the buy bar fits its cards to the room there is: laid out again for the new room)
+		if G.ui != null and G.ui.dock != null and G.ui.dock.visible:
+			G.ui._render_tools.call_deferred()
 
 func _ready() -> void:
 	G.main = self
@@ -843,6 +846,11 @@ func start_game(o: Dictionary) -> void:
 		if t == 1 and G.mode == "assault" and not Obj.points.is_empty() and n_here > 0:
 			_spawn_at_flags(t, n_here)
 			n_here = 0
+		# (a capture battle on a long map starts with the men forward of their camp, 45 m short of the
+		# nearest flag: on the valley the flags are 160 m from each camp, and in the automatic test nobody
+		# fired a shot in the first minute. The camp's guards and the vehicles' crews still start there.)
+		if G.mode == "capture" and not Obj.points.is_empty() and n_here > 0 and not Campaign.active and FORWARD_START:
+			n_here = _spawn_forward(t, n_here)
 		for i in range(n_here):
 			if G.mode == "laststand":
 				var c: Vector3 = Obj.points[0]["p"]
@@ -1047,6 +1055,34 @@ func _spawn_at_flags(t: int, n: int) -> void:
 		AI.batch_end()
 		left -= m
 		i += 1
+
+var FORWARD_START = true   # (--moveprobe --fwd=0: everyone starts at the camp, as before)
+
+# The men of side t that start forward of their camp on a long capture map; returns how many are left to
+# start at the camp (none, unless there was no room forward).
+func _spawn_forward(t: int, n: int) -> int:
+	var home: Vector3 = G.world.spawn[t]
+	var near = null
+	for p in Obj.points:
+		if near == null or G.dist2d(p["p"], home) < G.dist2d(near, home):
+			near = p["p"]
+	var d = G.dist2d(near, home)
+	if d < 130.0:
+		return n
+	var fwd = G.flat(near - home).normalized()
+	var side = Vector3(-fwd.z, 0, fwd.x)
+	var c: Vector3 = home + fwd * (d - 45.0)
+	var left = n
+	AI.batch_begin()
+	for j in range(n):
+		for k in range(12):
+			var q: Vector3 = c + side * randf_range(-22.0, 22.0) + fwd * randf_range(-12.0, 6.0)
+			if not G.world.inside_any(q.x, q.z, 0.4) and not G.world.in_water(q.x, q.z) and G.world.bounds.has_point(Vector2(q.x, q.z)):
+				spawn_soldier(t, q.x, q.z, "")
+				left -= 1
+				break
+	AI.batch_end()
+	return left
 
 func base_spawn(team: int) -> void:
 	var b: Vector3 = G.world.spawn[team]
@@ -6331,6 +6367,9 @@ func _text_shot(dir: String) -> void:
 		G.pc.selection = mine.slice(0, 6)
 		await _wait(1.0)
 		await _snap(dir, "d_commander")
+		var dk = G.ui.dock
+		print("TEXTSHOT dock offsets %.0f..%.0f anchors %.2f..%.2f, view %s" % [dk.offset_left, dk.offset_right, dk.anchor_left, dk.anchor_right, str(G.ui.get_viewport().get_visible_rect().size)])
+		print("TEXTSHOT dock size %s scale %.2f min %s | cards min %s, %d cards | head: %s" % [str(dk.size.round()), dk.scale.x, str(dk.get_combined_minimum_size().round()), str(G.ui.dock_cards.get_combined_minimum_size().round()), G.ui.dock_cards.get_child_count(), str(G.ui.dock_tabs.get_parent().get_children().map(func(c): return "%s %s %s" % [c.get_class(), str(c.get_combined_minimum_size().round()), c.visible]))])
 		G.pc.set_rts(false)
 		G.pc.possess(mine[0])
 		await _wait(1.0)
@@ -9290,6 +9329,7 @@ func _move_probe() -> void:
 	if _arg("ai", "1") == "1":
 		G.settings["ai_side"] = true
 	AI.MARCH = _arg("march", "1") == "1"
+	FORWARD_START = _arg("fwd", "1") == "1"
 	stop_attract()
 	G.ui.title.visible = false
 	start_game({"map": _arg("map", "valley"), "mode": _arg("mode", "capture"), "size": 10, "limit": 100, "reinforce": true, "armor": "heavy", "reinf_mode": "truck", "teams": 2})
@@ -9317,10 +9357,20 @@ func _move_probe() -> void:
 				adv += G.dist2d(s.pos, G.world.spawn[team])
 				spd += G.dist2d(s.pos, last.get(s, s.pos)) / 15.0
 				last[s] = s.pos
-				if s.task == "hold":
-					var ok = "no order" if s.order == null else (str(s.order.get("mode", "?")) + "/" + str(s.order.get("tag", "")) + ("/arrived" if s.order.has("arrived") else "") + ("/%.0fm" % G.dist2d(s.pos, s.order["point"]) if s.order.get("point") != null else ""))
+				if s.task == "hold" and s.order == null:
+					var ob: Vector3 = AI.objective_for(s)
+					var cm = s.squad.get("cmd") if s.squad != null else null
+					var nf = 1e9
+					for p in Obj.points:
+						nf = minf(nf, G.dist2d(p["p"], s.pos))
+					var tag = "obj %.0fm, flag %.0fm, cmd %s, mode-target %s" % [G.dist2d(ob, s.pos), nf, (str(cm["job"]) + (" aim" if cm.has("aim") else "")) if cm != null and G.sim_time <= cm["t"] + 10.0 else "none", Modes.target_for(s) != null]
+					whys[tag] = int(whys.get(tag, 0)) + 1
+				elif s.task == "hold":
+					var ok = ("no order " + str(s.get_meta("hold_ln", 0))) if s.order == null else (str(s.order.get("mode", "?")) + "/" + str(s.order.get("tag", "")) + ("/arrived" if s.order.has("arrived") else "") + ("/%.0fm" % G.dist2d(s.pos, s.order["point"]) if s.order.get("point") != null else ""))
 					whys[ok] = int(whys.get(ok, 0)) + 1
 			var n = maxf(1.0, men.size())
+			if team == 0:
+				print("MOVEPROBE t%3.0f shots so far %d" % [G.sim_time - t0, Stats.teams[0]["shots"] + Stats.teams[1]["shots"]])
 			print("MOVEPROBE t%3.0f side %d: %d men, %.0f m from spawn on average, %.1f m/s, %d moving, %d with nowhere to go | tasks %s | flags %s | holding because %s" % [G.sim_time - t0, team, men.size(), adv / n, spd / n, moving, mt_null, str(tasks), str(Obj.points.map(func(p): return p["owner"])), str(whys)])
 	get_tree().quit()
 
@@ -9435,6 +9485,7 @@ func _range_test() -> void:
 		for k in hits:
 			print("RANGETEST   hits %-16s %s" % [k, str(hits[k])])
 	print("RANGETEST squad events %s | tactics %s | dead %d v %d" % [str(Squad.events), str(Tactics.events), Stats.teams[0].get("deaths", -1), Stats.teams[1].get("deaths", -1)])
+	print("RANGETEST friendly fire %s | %s" % [str(Stats.teams.map(func(x): return int(x["teamkills"]))), "; ".join(Stats.tk_log.slice(-10))])
 	get_tree().quit()
 
 # --walktest [--map= --mode= --rounds=3]: the player test's "walk as the soldier", for every man of side 0
@@ -13485,6 +13536,10 @@ func _end_test() -> void:
 		var back = G.ui.title.visible and not G.started
 		var errs = BugBox.script_err_n - e0
 		var ok = over and back and errs == 0 and (screen == null or screen)
+		# (the sandbox has no winner: with reinforcements on, a side that's wiped out gets fresh men and the
+		# battle runs until the player leaves it. What counts there is that it keeps going and leaving works.)
+		if b["mode"] == "sandbox":
+			ok = not over and back and errs == 0
 		print("ENDTEST %-22s %s after %4.0f s%s, winner %d, end screen %s, back to the title %s, script errors %d | %s" % [name, "ENDED" if over else "DID NOT END", t_over, " (one side made to go)" if wiped else "", winner, str(screen), str(back), errs, _obj_text()])
 		print("ENDTEST %-22s tactics | squad %s | tac %s | ops %s | cmd %s" % [name, str(Squad.events), str(Tactics.events), str(Ops.events), str(Commander.events)])
 		print("ENDTEST %-22s friendly fire %s | %s" % [name, str(Stats.teams.map(func(x): return int(x["teamkills"]))), "; ".join(Stats.tk_log.slice(-12))])

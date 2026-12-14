@@ -1227,19 +1227,26 @@ static func perceive(s) -> void:
 	# live grenades nearby
 	if s.flee == null and not upstairs(s):
 		for g in G.grenades:
-			if not is_instance_valid(g) or g.get_meta("type") != "frag":
+			if not is_instance_valid(g):
 				continue
-			if g.get_meta("fuse") < 2.3 and g.global_position.distance_to(s.pos) < 6.5 and g.get_meta("owner") != s:
+			# (and a satchel charge or a sticky bomb about to go off - his own side's too: men ran in among
+			# their own engineers' charges and were killed by them, 3 to 8 m from the blast)
+			var gt = str(g.get_meta("type"))
+			var gr = {"frag": 6.5, "satchel": 12.0, "sticky": 7.5}.get(gt, 0.0)
+			var gf = {"frag": 2.3, "satchel": 3.5, "sticky": 2.8}.get(gt, 0.0)
+			if gr <= 0.0:
+				continue
+			if g.get_meta("fuse") < gf and g.global_position.distance_to(s.pos) < gr and g.get_meta("owner") != s:
 				var away = G.flat(s.pos - g.global_position)
 				if away.length_squared() < 0.01:
 					away = Vector3(1, 0, 0)
-				s.flee = s.pos + away.normalized() * 8.0
+				s.flee = s.pos + away.normalized() * maxf(8.0, gr - g.global_position.distance_to(s.pos) + 3.0)
 				s.flee_t = 3.0
 				release_cover(s)
 				s.route = null
 				go_to(s, s.flee, 6.0)
 				s.task = "flee"
-				G.fx.callout(s, "Grenade!")
+				G.fx.callout(s, "Grenade!" if gt == "frag" else "Frag, get clear!")
 				if s.dragging != null:
 					s.dragging.dragger = null
 					s.dragging = null

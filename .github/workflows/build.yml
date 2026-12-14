@@ -97,6 +97,22 @@ jobs:
           timeout 900 ~/godot-bin/godot --headless --path . --fixed-fps 60 -- --monkey --mins=5 --quiet > monkey.log 2>&1 || echo "EXIT CODE $?" >> monkey.log
           grep -E "^MONKEY" monkey.log || tail -40 monkey.log
 
+      # the voices: the men's shouts, the sergeants and officers, the announcer and the radio, the banter, the
+      # tank crews, the pilots, the taunts and the narrator; the recorded engines, weather and fires. These
+      # run in real time (the voices keep time by the clock, not the frame count), and each gets a second
+      # go if the first fails, since a busy runner can make a line late
+      - name: Voice test
+        run: |
+          for T in voicetest voicetest2; do
+            for TRY in 1 2; do
+              timeout 300 ~/godot-bin/godot --headless --path . -- --$T > $T.log 2>&1 || echo "EXIT CODE $?" >> $T.log
+              if grep -q "RESULT: PASS" $T.log; then break; fi
+              echo "($T: try $TRY failed)"; grep -E "^VOICETEST" $T.log | tail -20
+            done
+            grep -E "RESULT" $T.log || tail -40 $T.log
+          done
+          cat voicetest.log voicetest2.log > voices.log
+
       - name: Decide whether to publish
         id: gate
         run: |
@@ -108,6 +124,8 @@ jobs:
           grep -q "MONKEY RESULT: PASS" monkey.log || WHY="$WHY the monkey test: $(grep -o 'MONKEY RESULT.*' monkey.log | head -1);"
           grep -q "PLAYTEST RESULT: PASS" playtest.log || WHY="$WHY the player test: $(grep -o 'PLAYTEST RESULT.*' playtest.log | head -1);"
           grep -q "TITLEPANELS RESULT: PASS" titlepanels.log || WHY="$WHY the title screen panels: $(grep -o 'TITLEPANELS RESULT.*' titlepanels.log | head -1);"
+          grep -q "VOICETEST RESULT: PASS" voicetest.log || WHY="$WHY the voice test: $(grep -o 'VOICETEST RESULT.*' voicetest.log | head -1);"
+          grep -q "VOICETEST2 RESULT: PASS" voicetest2.log || WHY="$WHY the second voice test: $(grep -o 'VOICETEST2 RESULT.*' voicetest2.log | head -1);"
           if [ -z "$WHY" ]; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
             echo "Tests passed: publishing"

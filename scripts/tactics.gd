@@ -367,7 +367,7 @@ static func _stack_up(q, L) -> void:
 				var n_in = seen_in[bi1].size()
 				var some: Vector3 = seen_in[bi1].values()[0]
 				var dd = G.dist2d(some, L.pos)
-				if n_in * 2 <= alive.size() and dd < best_d:
+				if n_in * 3 <= alive.size() * 2 and dd < best_d:
 					best_d = dd
 					best_b = bi1
 					tp = some
@@ -417,6 +417,16 @@ static func _stack_up(q, L) -> void:
 		for m in q["members"]:
 			if is_instance_valid(m) and m.state == "alive" and not (m in men) and not m.is_player:
 				m.set_meta("cover_fire_t", G.sim_time + run_t)
+		# smoke down between them and the house first, from whoever has some, so the run isn't across open
+		# ground in full view of the windows
+		var to_us = G.flat(L.pos - at).normalized()
+		var screen: Vector3 = at + to_us * minf(14.0, G.dist2d(L.pos, at) * 0.4)
+		for m in q["members"]:
+			if is_instance_valid(m) and m.state == "alive" and not m.is_player and m.vehicle == null and m.smokes > 0 and G.dist2d(m.pos, screen) < 40.0:
+				Combat.throw_grenade(m, screen, "smoke")
+				events["storm_smoke"] = int(events.get("storm_smoke", 0)) + 1
+				G.fx.callout(m, G.pick(["Smoke out! Go!", "Popping smoke, move!", "Smoke! Run through!"]))
+				break
 	q["stack"] = {"men": men, "at": at, "in": door["c"] - door["n"] * 3.2, "t": G.sim_time + run_t}
 	q["breach_door"] = door
 	q["breach_b"] = bi

@@ -663,6 +663,9 @@ func _build_tools() -> void:
 	# commander mode: what the depot and HQ are working on, and when the next convoy leaves
 	dock_status = _label("", 13, Color(0.8, 0.85, 0.75))
 	dock_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# (cut short with "..." rather than pushing the bar wider than a small screen with bigger text)
+	dock_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	dock_status.clip_text = true
 	dock_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	head.add_child(dock_status)
 	dock_side = _button("", func():
@@ -696,7 +699,11 @@ func _render_tools() -> void:
 		# (in command of a battle nothing is armed to begin with: the first click on the map selects, it
 		# doesn't try to buy a rifle squad there)
 		tool = "sel" if (tab in ["orders", "command"] or G.mode == "commander") else _cards(tab)[0][0]
+	# (taken out at once, not just freed at the end of the frame: for that frame the old buttons and the
+	# new were both in the bar, it grew to fit them all - 1302 wide on a 900-wide screen - and never
+	# shrank back, so the bigger-text setting shrank the whole bar back down to fit)
 	for c in dock_tabs.get_children():
+		dock_tabs.remove_child(c)
 		c.queue_free()
 	for t in tabs:
 		var key = t[0]
@@ -719,6 +726,7 @@ func _render_tools() -> void:
 		dock_side.add_theme_stylebox_override("normal", _dock_style(G.team_color(bt).darkened(0.35)))
 		dock_side.add_theme_stylebox_override("hover", _dock_style(G.team_color(bt).darkened(0.15)))
 	for c in dock_cards.get_children():
+		dock_cards.remove_child(c)
 		c.queue_free()
 	dock_cards_list = []
 	var i = 1
@@ -758,17 +766,19 @@ func _render_tools() -> void:
 	_dock_points()
 	# size the dock to its cards
 	var n = dock_cards_list.size()
-	var per_row = mini(n, 7)
-	var w = maxf(per_row * 128.0 + 22.0, 640.0)
+	var vw = get_viewport().get_visible_rect().size.x
+	# (as many cards a row as the screen has room for, up to seven: with bigger text on a small window that
+	# can be five, in more rows, rather than seven shrunk back to the old size to fit)
+	var per_row = mini(n, clampi(int((vw - 40.0) / 128.0), 3, 7))
+	var w = minf(maxf(per_row * 128.0 + 22.0, 640.0), vw - 12.0)
 	dock_cards.custom_minimum_size = Vector2(w - 16.0, 0)
 	# (seven cards wide, the dock ran under the minimap in the corner and hid the end of the supply total)
-	var vw = get_viewport().get_visible_rect().size.x
 	var corner_map = not (cmdhud != null and cmdhud.active())
 	var shift = maxf(0.0, w / 2.0 - (vw / 2.0 - 190.0 - 20.0)) if corner_map else 0.0
 	shift = minf(shift, maxf(0.0, vw / 2.0 - w / 2.0 - 6.0))
 	dock.offset_left = -w / 2.0 - shift
 	dock.offset_right = w / 2.0 - shift
-	var rows = int(ceil(float(n) / 7.0))
+	var rows = int(ceil(float(n) / float(maxi(1, per_row))))
 	var h = 40.0 + rows * 55.0 + 14.0
 	dock.offset_top = -h - 8.0
 	dock.offset_bottom = -8.0
@@ -3497,7 +3507,7 @@ func update_hud(dt: float) -> void:
 	# (not under the title or the pause menu: the dock and its hint line showed through both, and the
 	# pause menu's tip was printed across the dock)
 	dock.visible = show_game and not ctl and not title.visible and not (camp_panel != null and camp_panel.visible)
-	tip.visible = dock.visible
+	tip.visible = dock.visible and not win.visible   # (not under the result panel either: with bigger text they meet)
 	_radio_place()
 	if dock.visible:
 		_dock_points()
@@ -4256,7 +4266,15 @@ func _order_card_tick() -> void:
 				else:
 					G.pc.order_selected(id))
 			order_grid.add_child(b)
-	var w = 880.0
+	# (as wide as its buttons in one row, if the screen has room - a 1280-wide screen does, now that the
+	# radio lines step up over it - and otherwise as wide as the screen allows, in two rows)
+	var row_w = 8.0
+	var sep = float(order_grid.get_theme_constant("h_separation")) if order_grid.has_theme_constant("h_separation") else 4.0
+	for c in order_grid.get_children():
+		if c is Control and not c.is_queued_for_deletion():
+			row_w += c.get_combined_minimum_size().x + sep
+	var vw = get_viewport().get_visible_rect().size.x
+	var w = clampf(row_w + 8.0, 880.0, maxf(880.0, vw - 24.0))
 	order_grid.custom_minimum_size = Vector2(w - 8.0, 0)
 	order_card.offset_left = -w / 2.0
 	order_card.offset_right = w / 2.0

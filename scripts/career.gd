@@ -208,14 +208,13 @@ static func fav_map() -> String:
 
 # ---------------------------------------------------------------- what's new
 # (shown once when the game has changed since you last opened it, and any time from the title screen)
-const VERSION = "2026.12.22"
+const VERSION = "2026.12.23"
 const NEWS = [
-	"More of the men's shouts are spoken out loud: abandoned vehicles, scouting, belts and reloads, and most of what the militia says. \"He's that house\" is now \"He's in that house\"",
-	"When a battle ends there's a cease-fire: nobody shoots, the men stay where they are and the medics see to the wounded. \"Keep fighting\" starts it again",
-	"Squads march to a far-off flag when nobody's in sight instead of creeping cover to cover, and storm a house they outnumber the defenders of. Nobody fires a flamethrower or a pistol at men 200 m away any more",
-	"Bigger text works on small windows: the battle setup and settings scroll, panels shrink to fit, and the squad cards and radio lines move out of each other's way",
-	"Rubble that landed on a roof or a floor falls when that's blown away, instead of hanging in the air",
-	"Earlier: real engine and weather sounds, tank crews and pilots talking, your officer's orders, taunts across the lines, Wait for go, bigger text and the aftermath",
+	"Seventy more of the men's shouts are spoken out loud: most of what they say now has a voice, the militia's included",
+	"Capture battles on long maps start with the men forward of their camps, so the fighting starts within the first half-minute instead of after more than a minute",
+	"Squads put smoke down before they storm a house, and go in when they outnumber the men in it three to two. Men get clear of a satchel charge or a sticky bomb about to go off, their own side's too",
+	"The buy bar and the order strip fit the screen: seven cards a row (it used to stretch right across), the orders in one row, and both bigger with the bigger-text setting",
+	"Earlier: more shouts voiced, a cease-fire when a battle ends, squads that march and storm houses, and bigger text on small windows",
 ]
 
 static func news_due() -> bool:

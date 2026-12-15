@@ -42,7 +42,7 @@ static func try_start(w, a) -> bool:
 		AI.release_cover(s)
 		s.task = "stretcher"
 		AI.go_to(s, w.pos, 4.5)
-	G.fx.callout(a, G.pick(["Stretcher! Give me a hand!", "Help me carry him!", "Get the stretcher, we're taking him back!"]))
+	G.fx.callout(a, ["Stretcher! Give me a hand!", "Help me carry him!", "Get the stretcher, we're taking him back!"])
 	return true
 
 # the ambulance's own two medics carry a wounded man to the back of it; he's loaded when they get there
@@ -57,7 +57,7 @@ static func start_to_vehicle(w, a, b, v) -> bool:
 	for s in [a, b]:
 		s.task = "stretcher"
 		AI.go_to(s, w.pos, 4.5)
-	G.fx.callout(a, G.pick(["Stretcher!", "We've got you, hold on!", "Medic coming!"]))
+	G.fx.callout(a, ["Stretcher!", "We've got you, hold on!", "Medic coming!"])
 	return true
 
 static func step(dt: float) -> void:
@@ -119,7 +119,7 @@ static func _tick(t, dt: float) -> void:
 				p.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 				p.freeze = true
 			AI.go_to(a, t["dest"], 2.6)
-			G.fx.callout(b, G.pick(["Lift!", "On three, lift!", "Got him, go!"]))
+			G.fx.callout(b, ["Lift!", "On three, lift!", "Got him, go!"])
 		return
 	# carrying: the front man walks to the hospital, the back man follows two metres behind
 	if a.move_target == null or G.dist2d(a.move_target, t["dest"]) > 2.0:
@@ -167,9 +167,9 @@ static func _tick(t, dt: float) -> void:
 			for s in [a, b]:
 				s.task = "board"
 				s.board_target = v2
-			G.fx.callout(a, G.pick(["In you go.", "Easy, lift him in.", "Loaded, let's move!"]))
+			G.fx.callout(a, ["In you go.", "Easy, lift him in.", "Loaded, let's move!"])
 		else:
-			G.fx.callout(a, G.pick(["Doc! Got one for you!", "Put him down here, gently.", "Made it!"]))
+			G.fx.callout(a, ["Doc! Got one for you!", "Put him down here, gently.", "Made it!"])
 
 # the wounded man lying on his back along the stretcher, head toward the front: one hand pressed on his
 # wound, the other arm hanging over the side, head rolling, a knee drawn up

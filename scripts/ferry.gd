@@ -109,7 +109,7 @@ static func target(v, dt: float):
 				m["stage"] = 1
 				m["go_t"] = 0.0
 				if v.driver() != null:
-					G.fx.callout(v.driver(), G.pick(["Hold on!", "Shoving off!", "Keep your heads down!"]))
+					G.fx.callout(v.driver(), ["Hold on!", "Shoving off!", "Keep your heads down!"])
 			return null
 		1:
 			m["go_t"] = m.get("go_t", 0.0) + dt
@@ -124,7 +124,7 @@ static func target(v, dt: float):
 							var bank = b["far"] + Vector3(-b["side"] * 6.0, 0, randf_range(-3.0, 3.0))
 							AI.go_to(s, bank, 4.0)
 				if v.driver() != null:
-					G.fx.callout(v.driver(), G.pick(["Out! Go, go!", "Everybody out!", "Move up the bank!"]))
+					G.fx.callout(v.driver(), ["Out! Go, go!", "Everybody out!", "Move up the bank!"])
 				m["stage"] = 2
 				m["wait"] = 2.0
 				return null

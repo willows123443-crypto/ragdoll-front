@@ -133,7 +133,7 @@ static func _keep_scouts(t: int) -> void:
 		best.squad["members"].erase(best)
 	sq["members"].append(best)
 	best.squad = sq
-	G.fx.callout(best, G.pick(["Going forward to have a look.", "Scouting ahead.", "I'll see what's out there."]))
+	G.fx.callout(best, ["Going forward to have a look.", "Scouting ahead.", "I'll see what's out there."])
 
 static func officer(team: int):
 	for s in G.soldiers:
@@ -771,7 +771,7 @@ static func _push_tick(team: int) -> void:
 				q["gather"] = true
 				q["fup"] = G.main._free_spot(fup + Vector3(randf_range(-10, 10), 0, randf_range(-10, 10)))
 				if randf() < 0.4:
-					G.fx.callout(L, G.pick(["Hold here, wait for the others.", "Form up! We go in together.", "Wait for the rest of them."]))
+					G.fx.callout(L, ["Hold here, wait for the others.", "Form up! We go in together.", "Wait for the rest of them."])
 	elif G.sim_time - push["go_t"] > 120.0:
 		push = {"pt": f, "stage": "gather", "t0": G.sim_time}
 
@@ -805,5 +805,5 @@ static func _breach(att: Array, tp: Vector3, fup: Vector3) -> void:
 		best.set_meta("breach_st", st)
 		var tw = G.flat(fup - st["p"]).normalized()
 		AI.go_to(best, st["p"] + tw * 1.2, 4.6)
-		G.fx.callout(best, G.pick(["I'll get the wire!", "Going for the wire!", "Cutters! Cover me!"]))
+		G.fx.callout(best, ["I'll get the wire!", "Going for the wire!", "Cutters! Cover me!"])
 		events["breach"] = events.get("breach", 0) + 1

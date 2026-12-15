@@ -396,7 +396,7 @@ static func _fall_back(q) -> void:
 		var lf = G.flat(tp - rg.pos)
 		var sd = Vector3(-lf.z, 0, lf.x).normalized() if lf.length() > 0.5 else Vector3.RIGHT
 		rg.set_meta("base_fire", {"p": tp, "side": sd, "until": float(rg.get_meta("rg_until"))})
-		G.fx.callout(rg, G.pick(["Go! I'll cover you!", "Get back, I've got you covered!", "Move, I'll hold them!"]))
+		G.fx.callout(rg, ["Go! I'll cover you!", "Get back, I've got you covered!", "Move, I'll hold them!"])
 		events["rearguard"] = events.get("rearguard", 0) + 1
 	Voice.say(L, "fallback")
 	G.ui.radio(L.team, "%s's squad is falling back to regroup" % L.sname)
@@ -442,9 +442,9 @@ static func _clear_rooms(q) -> void:
 	if inside.is_empty():
 		q["breach_b"] = -1
 		return
-	G.fx.callout(inside[0], G.pick(["Clear!", "Room clear!", "Clear left!"]))
+	G.fx.callout(inside[0], ["Clear!", "Room clear!", "Clear left!"])
 	if inside.size() > 1:
-		G.fx.callout(inside[1], G.pick(["Clear right!", "Clear!", "All clear here."]))
+		G.fx.callout(inside[1], ["Clear right!", "Clear!", "All clear here."])
 	var big = maxf(b["w"], b["d"]) > 11.0 and q.get("clear_room", 0) == 0
 	if big:
 		# the far room: across the house from the door they came in by
@@ -465,7 +465,7 @@ static func _clear_rooms(q) -> void:
 			to.y = G.world.ground_y(to.x, to.z)
 			AI.go_to(m, to, 4.6)
 			k += 1
-		G.fx.callout(inside[0], G.pick(["Next room!", "Moving through!", "On me, next room!"]))
+		G.fx.callout(inside[0], ["Next room!", "Moving through!", "On me, next room!"])
 		q["clear_room"] = 1
 		q["clear_check"] = G.sim_time + 5.0
 		return

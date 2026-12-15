@@ -48,6 +48,8 @@ static var tick = 0.0
 static var ai_t: Array = []
 static var no_spawn_said: Array = []
 static var out: Array = []        # teams knocked out (no base, nobody left)
+static var sb_had: Array = []     # sandbox: sides that have had men in it since it last ended
+static var sb_gone_t: Array = []  # sandbox: when each side's last man fell (-1: someone's still up)
 static var depot_t = {}
 
 static func reset() -> void:
@@ -59,6 +61,8 @@ static func reset() -> void:
 	ai_t = []
 	no_spawn_said = []
 	out = []
+	sb_had = []
+	sb_gone_t = []
 	depot_t = {}
 	for t in range(G.team_count()):
 		ai_t.append(randf_range(8.0, 14.0))
@@ -903,7 +907,12 @@ static func _front(st: Dictionary) -> Vector3:
 	return Vector3(0, 0, st["fs"]) if st["ax"] else Vector3(st["fs"], 0, 0)
 
 # ---------------------------------------------------------------- every tick
+static var sb_t = 0.0
 static func step(dt: float) -> void:
+	sb_t += dt
+	if sb_t >= 0.5:
+		sb_t = 0.0
+		_sandbox_out()
 	if sites.is_empty() and ai_t.is_empty():
 		return
 	tick += dt
@@ -1032,6 +1041,40 @@ static func _effect(st: Dictionary, dt: float) -> void:
 						if s.cls == "engineer":
 							s.kits = maxi(s.kits, 3)
 							s.satchels = maxi(s.satchels, 1)
+
+# A sandbox has no winner while reinforcements keep coming. With them off, a side that's wiped out stayed
+# wiped out and the battle just sat there with no end screen; now, once only one side has anyone left (a
+# side counts once it has had men in it, and after its last man has been down 6 s, time to drop more in),
+# that side wins. Keep fighting starts the count again: the side that was wiped out needs men again first.
+static func _sandbox_out() -> void:
+	if G.mode != "sandbox" or G.over or G.reinforce or not G.sb_end or G.attract or G.team_count() < 2:
+		return
+	var n = G.team_count()
+	if sb_had.size() != n:
+		sb_had = []
+		sb_gone_t = []
+		for t in range(n):
+			sb_had.append(false)
+			sb_gone_t.append(-1.0)
+	var left = []
+	var gone = []
+	for t in range(n):
+		if G.alive_count(t) > 0:
+			sb_had[t] = true
+			sb_gone_t[t] = -1.0
+			left.append(t)
+		elif sb_had[t]:
+			if sb_gone_t[t] < 0.0:
+				sb_gone_t[t] = G.sim_time
+			if G.sim_time - sb_gone_t[t] < 6.0:
+				return
+			gone.append(t)
+	if left.size() == 1 and not gone.is_empty():
+		for t in gone:
+			G.ui.radio(t, "%s has been wiped out" % G.TEAM_NAMES[t])
+		for t in range(n):
+			sb_had[t] = false
+		G.main.end_game(left[0])
 
 # in modes with bases, a team with no base and nobody left is out
 static func _check_out() -> void:

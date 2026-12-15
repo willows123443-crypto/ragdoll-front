@@ -252,7 +252,7 @@ static func _cover_me(s, to: Vector3) -> void:
 			m.seen_t = maxf(m.seen_t, s.seen_t)
 			n += 1
 	if n > 0:
-		G.fx.callout(s, G.pick(["Cover me!", "Moving! Cover me!", "Cover me, I'm going!"]))
+		G.fx.callout(s, ["Cover me!", "Moving! Cover me!", "Cover me, I'm going!"])
 		Squad.events["suppress"] += 1
 
 static func cover_safe(cp, threat: Vector3) -> bool:
@@ -487,7 +487,7 @@ static func raze_tick(s) -> bool:
 	s.decide_t = randf_range(1.5, 2.5)
 	if s.task != "raze":
 		s.task = "raze"
-		G.fx.callout(s, G.pick(["That's their HQ! Bring it down!", "Hit the HQ!", "Blow it up!"]))
+		G.fx.callout(s, ["That's their HQ! Bring it down!", "Hit the HQ!", "Blow it up!"])
 	if s.satchels > 0:
 		if ClassAI._satchel_site(s, 42.0) >= 0:
 			s.task = "raze"
@@ -1105,7 +1105,7 @@ static func perceive(s) -> void:
 				s.tower = alt.tower
 				s.task = "post"
 				go_to(s, alt.p, 3.2)
-				G.fx.callout(s, G.pick(["Can't see them from here. Moving.", "Other window!", "Shifting position."]))
+				G.fx.callout(s, ["Can't see them from here. Moving.", "Other window!", "Shifting position."])
 			else:
 				release_cover(s)
 				s.task = null
@@ -1349,7 +1349,7 @@ static func wire_tick(s) -> bool:
 			s.task = null
 			s.set_meta("cut_st", bst)
 			s.set_meta("cut_t", G.sim_time + 2.5)
-			G.fx.callout(s, G.pick(["Cutting the wire!", "Cutters out, cover me!"]))
+			G.fx.callout(s, ["Cutting the wire!", "Cutters out, cover me!"])
 			return true
 		if s.move_target == null:
 			go_to(s, bst["p"], 4.6)
@@ -1360,7 +1360,7 @@ static func wire_tick(s) -> bool:
 		if st["kind"] == "wire" and st["team"] != s.team and not st["dead"] and G.dist2d(st["p"], s.pos) < 4.5:
 			s.set_meta("cut_st", st)
 			s.set_meta("cut_t", G.sim_time + 2.5)
-			G.fx.callout(s, G.pick(["Cutting the wire!", "Cutters out, cover me!"]))
+			G.fx.callout(s, ["Cutting the wire!", "Cutters out, cover me!"])
 			return true
 	return false
 
@@ -1390,12 +1390,12 @@ static func ambush_hold(s, tgt) -> bool:
 		q["sprung_t"] = G.sim_time
 		ambushes += 1
 		var L = Squad.leader_of(q)
-		G.fx.callout(L if L != null else s, G.pick(["Now! Open fire!", "Fire! Fire!", "Let 'em have it!"]))
+		G.fx.callout(L if L != null else s, ["Now! Open fire!", "Fire! Fire!", "Let 'em have it!"])
 		return false
 	ambush_waits += 1
 	if G.sim_time - q.get("wait_said", -99.0) > 20.0:
 		q["wait_said"] = G.sim_time
-		G.fx.callout(s, G.pick(["Hold your fire... wait for it.", "Steady. Let them come closer.", "Nobody shoots yet."]))
+		G.fx.callout(s, ["Hold your fire... wait for it.", "Steady. Let them come closer.", "Nobody shoots yet."])
 	return true
 
 # ---------------------------------------------------------------- decisions
@@ -1440,7 +1440,7 @@ static func _initiative(s, known: bool, threat: Vector3, dT: float) -> bool:
 					Tactics.cover_smoke(s, v.pos)
 					take_cover(s, hc)
 					s.task = "withdraw"
-					G.fx.callout(s, G.pick(["Tank! Get behind something!", "Armour, take cover!"]))
+					G.fx.callout(s, ["Tank! Get behind something!", "Armour, take cover!"])
 					return true
 				break
 	# cut off from the others: work back to the nearest friend rather than fight it out alone
@@ -1449,7 +1449,7 @@ static func _initiative(s, known: bool, threat: Vector3, dT: float) -> bool:
 		var side = Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
 		go_to(s, nearest_f.pos + side, 4.8)
 		s.task = "regroup"
-		G.fx.callout(s, G.pick(["Moving to you!", "Coming to you, cover me!", "I'm on my own here, falling in!"]))
+		G.fx.callout(s, ["Moving to you!", "Coming to you, cover me!", "I'm on my own here, falling in!"])
 		return true
 	# badly outnumbered where he is: fall back to cover further off and keep shooting from there
 	if foes >= friends + 3 and s.cover_bad < 3:
@@ -1460,7 +1460,7 @@ static func _initiative(s, known: bool, threat: Vector3, dT: float) -> bool:
 			take_cover(s, rc)
 			s.task = "withdraw"
 			if randf() < 0.5:
-				G.fx.callout(s, G.pick(["Too many of them, fall back!", "Pull back, pull back!", "Back to the next cover!"]))
+				G.fx.callout(s, ["Too many of them, fall back!", "Pull back, pull back!", "Back to the next cover!"])
 			return true
 	# badly hurt: no more fighting. He drags himself toward the nearest medic (who comes to meet him),
 	# or into cover if there's no medic about
@@ -1480,7 +1480,7 @@ static func _initiative(s, known: bool, threat: Vector3, dT: float) -> bool:
 			go_to(s, med.pos.lerp(s.pos, 0.4), 2.2)
 			if not s.has_meta("said_hurt"):
 				s.set_meta("said_hurt", true)
-				G.fx.callout(s, G.pick(["I'm hit bad! Medic!", "Doc! I need you!", "I can't fight, I'm hit!"]))
+				G.fx.callout(s, ["I'm hit bad! Medic!", "Doc! I need you!", "I can't fight, I'm hit!"])
 			if med.task == null or med.task == "patch":
 				med.patient = s
 				med.task = "patch"
@@ -1558,7 +1558,7 @@ static func decide(s) -> void:
 				s.set_meta("recrew_t", G.sim_time)
 				s.decide_t = 3.0
 				if randf() < 0.5:
-					G.fx.callout(s, G.pick(["Getting the track back on!", "Patching her up!", "Give me a minute with her!"]))
+					G.fx.callout(s, ["Getting the track back on!", "Patching her up!", "Give me a minute with her!"])
 				return
 			if G.sim_time - float(s.get_meta("recrew_t")) > 2.5:
 				rv.tracks_broken = false
@@ -1573,7 +1573,7 @@ static func decide(s) -> void:
 					rv.fix_by = null
 					Tactics.events["recrew"] = int(Tactics.events.get("recrew", 0)) + 1
 					if randf() < 0.6:
-						G.fx.callout(s, G.pick(["She'll run! Everyone in!", "We're back in it!", "Mount up, she's going!"]))
+						G.fx.callout(s, ["She'll run! Everyone in!", "We're back in it!", "Mount up, she's going!"])
 			return
 		elif s.move_target == null and s.route == null:
 			go_to(s, rv.pos + G.flat(s.pos - rv.pos).normalized() * (rv.spec["wid"] * 0.5 + 1.2), 4.8)
@@ -1593,7 +1593,7 @@ static func decide(s) -> void:
 				release_cover(s)
 			s.order = {"mode": "move", "point": s.get_meta("rg_back", s.pos)}
 			s.remove_meta("base_fire")
-			G.fx.callout(s, G.pick(["Moving! Right behind you!", "I'm coming back!", "Covering's done, moving!"]))
+			G.fx.callout(s, ["Moving! Right behind you!", "I'm coming back!", "Covering's done, moving!"])
 			s.decide_t = 0.0
 			return
 		return
@@ -1693,7 +1693,7 @@ static func decide(s) -> void:
 			s.flares -= 1
 			s.flare_cd = randf_range(18.0, 28.0)
 			Combat.flare(s.pos, s.threat)
-			G.fx.callout(s, G.pick(["Flare up!", "Light 'em up!"]))
+			G.fx.callout(s, ["Flare up!", "Light 'em up!"])
 	# on his way round a flank or in to clear a building, and there's an enemy right there in plain view:
 	# he doesn't run on past him. The errand's off; what follows is the usual business of a contact
 	if s.task in ["flank_move", "clear"] and s.move_target != null and s.vis_t != null and is_instance_valid(s.vis_t) and s.vis_t.state == "alive" and G.dist2d(s.vis_t.pos, s.pos) < 30.0:
@@ -1763,7 +1763,7 @@ static func decide(s) -> void:
 			s.task = "resupply"
 			s.set_meta("rs_t", G.sim_time)
 			go_to(s, bo.pos, 5.0)
-			G.fx.callout(s, G.pick(["Taking his rifle!", "I need a proper rifle - grabbing his!", "Pistol's no good at this range!"]))
+			G.fx.callout(s, ["Taking his rifle!", "I need a proper rifle - grabbing his!", "Pistol's no good at this range!"])
 			return
 	# and with no rifle lying about, he moves up a bound toward the man he can see but can't reach, cover to
 	# cover, until his gun does reach (not a man on a post, under orders, broken or pinned; not into the
@@ -1797,7 +1797,7 @@ static func decide(s) -> void:
 			s.task = "resupply"
 			s.set_meta("rs_t", G.sim_time)
 			go_to(s, src.pos if src is Object else src["p"], 4.8)
-			G.fx.callout(s, G.pick(["I need ammo!", "Running low, going for ammo!", "Out of mags!"]))
+			G.fx.callout(s, ["I need ammo!", "Running low, going for ammo!", "Out of mags!"])
 			return
 	var order = order_of(s)
 	var known = s.has_seen and G.sim_time - s.seen_t < 12.0
@@ -1882,7 +1882,7 @@ static func decide(s) -> void:
 				s.task = "medic"
 				release_cover(s)
 				go_to(s, w.pos, 5.0)
-				G.fx.callout(s, G.pick(["Hang on!", "Coming to you!", "I got you!"]))
+				G.fx.callout(s, ["Hang on!", "Coming to you!", "I got you!"])
 				if known and s.smokes > 0:
 					Combat.throw_grenade(s, w.pos + G.flat(threat - w.pos).normalized() * 5.0, "smoke")
 				return
@@ -1900,7 +1900,7 @@ static func decide(s) -> void:
 			if gp == e["p"]:
 				gp += Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
 			elif randf() < 0.6:
-				G.fx.callout(s, G.pick(["Grenade, through the window!", "Frag in the window!", "Fire in the hole!"]))
+				G.fx.callout(s, ["Grenade, through the window!", "Frag in the window!", "Fire in the hole!"])
 			# indoors, under a ceiling, a grenade can't be lobbed over anything: without a clear line to
 			# where it's to land it comes back off the wall among his own squad
 			if Levels.on and (Levels.inside(s.pos, 0.5) or Levels.inside(gp, 0.5)) and G.blocked(s.head_pos(), gp + Vector3(0, 0.8, 0)):
@@ -1944,7 +1944,7 @@ static func decide(s) -> void:
 	if order["mode"] == "charge":
 		release_cover(s)
 		if s.fix_bayonet() and Morale.is_leader(s):
-			G.fx.callout(s, G.pick(["Fix bayonets!", "Bayonets! Up and at 'em!", "Cold steel, lads!"]))
+			G.fx.callout(s, ["Fix bayonets!", "Bayonets! Up and at 'em!", "Cold steel, lads!"])
 		s.task = "charge"
 		s.prone_t = false
 		var best = null
@@ -2071,7 +2071,7 @@ static func decide(s) -> void:
 				s.order = null
 				s.decide_t = 0.0
 				if randf() < 0.4:
-					G.fx.callout(s, G.pick(["Nothing here. Moving up.", "All quiet, rejoining the push.", "Position's clear, let's go."]))
+					G.fx.callout(s, ["Nothing here. Moving up.", "All quiet, rejoining the push.", "Position's clear, let's go."])
 		return
 	# nobody seen for a good while, by him or his squad leader, and the flag still a long way off: the squad
 	# marches there, spread out, instead of hopping from cover to cover across empty ground and waiting half
@@ -2330,7 +2330,7 @@ static func _help_walk(s) -> bool:
 				w.order = {"mode": "hold", "point": w.pos}
 				w.prone_t = false
 				w.crouch_t = 0.8
-				G.fx.callout(s, G.pick(["Medic! Got one for you!", "Sit tight, doc's coming.", "Here, rest that leg."]))
+				G.fx.callout(s, ["Medic! Got one for you!", "Sit tight, doc's coming.", "Here, rest that leg."])
 		if done:
 			s.task = null
 			s.remove_meta("helping")
@@ -2407,7 +2407,7 @@ static func _help_walk(s) -> bool:
 	best.set_meta("help_until", G.sim_time + 40.0)
 	s.set_meta("helper", best)
 	stop_move(s)
-	G.fx.callout(best, G.pick(["I've got you, lean on me.", "Arm over my shoulder, come on.", "Let's get you to the doc."]))
+	G.fx.callout(best, ["I've got you, lean on me.", "Arm over my shoulder, come on.", "Let's get you to the doc."])
 	return true
 
 # an underarm lob: a magazine spinning across in an arc, and the rounds are his when it lands
@@ -2418,7 +2418,7 @@ static func toss_mag(s, o) -> void:
 	s.throw_t = 0.45
 	s.body_yaw = atan2(o.pos.x - s.pos.x, o.pos.z - s.pos.z)
 	s.aim_yaw = s.body_yaw
-	G.fx.callout(s, G.pick(["Catch!", "Here! Heads up!", "Mag, coming over!"]))
+	G.fx.callout(s, ["Catch!", "Here! Heads up!", "Mag, coming over!"])
 	var mg = MeshInstance3D.new()
 	var bm = BoxMesh.new()
 	bm.size = Vector3(0.05, 0.16, 0.09)
@@ -2439,7 +2439,7 @@ static func toss_mag(s, o) -> void:
 		if is_instance_valid(s) and is_instance_valid(o) and o.state == "alive" and s.reserve >= s.W["mag"]:
 			s.reserve -= s.W["mag"]
 			o.reserve += o.W["mag"] * 2
-			G.fx.callout(o, G.pick(["Got it!", "Cheers, back in it!", "Thanks!"])))
+			G.fx.callout(o, ["Got it!", "Cheers, back in it!", "Thanks!"]))
 
 # Out of magazines next to a mate who has plenty: he passes a couple over, hand to hand.
 static func _ammo_handoff(s) -> bool:
@@ -2465,7 +2465,7 @@ static func _ammo_handoff(s) -> bool:
 			var n = mini(2 * o.W["mag"], int(s.reserve / 3))
 			s.reserve -= n
 			o.reserve += maxi(n, o.W["mag"])
-			G.fx.callout(o, G.pick(["Cheers!", "Got it, thanks.", "Back in it!"]))
+			G.fx.callout(o, ["Cheers!", "Got it, thanks.", "Back in it!"])
 		return true
 	if G.sim_time < s.get_meta("handoff_chk", 0.0):
 		return false
@@ -2481,7 +2481,7 @@ static func _ammo_handoff(s) -> bool:
 				var d = G.dist2d(o.pos, s.pos)
 				if d >= 2.6 and d < 13.0 and absf(o.pos.y - s.pos.y) < 2.5 and not G.blocked(s.chest(), o.chest()):
 					o.set_meta("asked_ammo", G.sim_time)
-					G.fx.callout(o, G.pick(["Mags! I'm out!", "Ammo! Somebody!", "Throw me a mag!"]))
+					G.fx.callout(o, ["Mags! I'm out!", "Ammo! Somebody!", "Throw me a mag!"])
 					var giver = s
 					var taker = o
 					G.main.get_tree().create_timer(0.6, false).timeout.connect(func():
@@ -2496,8 +2496,8 @@ static func _ammo_handoff(s) -> bool:
 			o.set_meta("handoff", {"with": s, "t": G.sim_time + 1.2, "giver": false})
 			stop_move(s)
 			stop_move(o)
-			G.fx.callout(o, G.pick(["I'm out! Mags!", "Need ammo!", "Anyone got a mag?"]))
-			G.fx.callout(s, G.pick(["Here, take these.", "Catch!", "Two mags, make 'em count."]))
+			G.fx.callout(o, ["I'm out! Mags!", "Need ammo!", "Anyone got a mag?"])
+			G.fx.callout(s, ["Here, take these.", "Catch!", "Two mags, make 'em count."])
 			return true
 	return false
 
@@ -2528,7 +2528,7 @@ static func _mousehole(s) -> bool:
 			G.fx.explosion(m["p"], 0.5)
 			G.audio.boom(m["p"])
 			G.world.destroy_col(c)
-			G.fx.callout(s, G.pick(["Through the wall!", "We're through, go!", "Hole's open!"]))
+			G.fx.callout(s, ["Through the wall!", "We're through, go!", "Hole's open!"])
 		s.decide_t = 0.0
 		return false
 	if s.move_target == null or s.vis_t != null or G.sim_time < s.get_meta("mh_chk", 0.0):
@@ -2564,7 +2564,7 @@ static func _mousehole(s) -> bool:
 		else:
 			s.grenades -= 1
 	s.set_meta("mh", {"t0": G.sim_time, "p": hit.position, "c": c})
-	G.fx.callout(s, G.pick(["Making a hole!", "Charge on the wall!", "Going through!"]))
+	G.fx.callout(s, ["Making a hole!", "Charge on the wall!", "Going through!"])
 	return true
 
 # blown up onto a roof: walk to the nearest edge and drop off it, rather than standing about up there
@@ -2594,7 +2594,7 @@ static func _off_the_roof(s) -> bool:
 	s.set_meta("roof_go", dest)
 	if not s.has_meta("roof_said"):
 		s.set_meta("roof_said", true)
-		G.fx.callout(s, G.pick(["How'd I get up here?!", "Jumping down!", "Off the roof!"]))
+		G.fx.callout(s, ["How'd I get up here?!", "Jumping down!", "Off the roof!"])
 	return true
 
 static var pf = {}
@@ -2759,7 +2759,7 @@ static func update(s) -> void:
 			if hot and dw < 22.0 and s.smokes > 0 and (s.get_meta("smoked_for") if s.has_meta("smoked_for") else null) != w:
 				s.set_meta("smoked_for", w)
 				Combat.throw_grenade(s, w.pos + G.flat(s.threat - w.pos).normalized() * 5.0, "smoke")
-				G.fx.callout(s, G.pick(["Smoke out, I'm going for him!", "Covering smoke! Going in!"]))
+				G.fx.callout(s, ["Smoke out, I'm going for him!", "Covering smoke! Going in!"])
 			var spd = 5.0 if not hot else (4.2 if dw > 9.0 else 1.4)
 			if s.move_target == null or s.move_target.distance_to(w.pos) > 1.0 or absf(s.speed_t - spd) > 0.5:
 				go_to(s, w.pos, spd)
@@ -2776,7 +2776,7 @@ static func update(s) -> void:
 				s.dragging = w
 				w.dragger = s
 				s.drag_to = hosp["p"] + G.flat(w.pos - hosp["p"]).normalized() * 3.0
-				G.fx.callout(s, G.pick(["Getting you to the aid station!", "Hang on, the hospital's right here!"]))
+				G.fx.callout(s, ["Getting you to the aid station!", "Hang on, the hospital's right here!"])
 				return
 			if exposed and w.heal_t <= 0.0:
 				var bd = 1e9
@@ -2955,7 +2955,7 @@ static func _keep_from_zombies(s) -> void:
 			if Combat.dry(s):
 				if not s.has_meta("spade_said"):
 					s.set_meta("spade_said", true)
-					G.fx.callout(s, G.pick(["I'm out! Come on then!", "Empty! Spades, lads!", "Nothing left: come and get it!"]))
+					G.fx.callout(s, ["I'm out! Come on then!", "Empty! Spades, lads!", "Nothing left: come and get it!"])
 				Combat.spade(s, near)
 			else:
 				Combat.shove(s, near)
@@ -2975,7 +2975,7 @@ static func _try_flip(s) -> void:
 	# only if the table is between us and them (or we can get behind it)
 	G.world.flip_table(t, to.normalized())
 	s.kick(G.flat(t["p"] - s.pos).normalized())
-	G.fx.callout(s, G.pick(["Table!", "Get behind this!", "Cover, here!"]))
+	G.fx.callout(s, ["Table!", "Get behind this!", "Cover, here!"])
 	release_cover(s)
 	s.decide_t = 0.0
 
@@ -3044,7 +3044,7 @@ static func aim_and_fire(s) -> void:
 	# a tank in panzerfaust range: out with it
 	if s.fausts > 0 and s.vis_veh != null and is_instance_valid(s.vis_veh) and not s.vis_veh.dead and not W["rocket"] and not W["ap"] and s.task != "medic" \
 			and G.dist2d(s.vis_veh.pos, s.pos) < 46.0 and s.reload_t <= 0.0 and s.to_faust():
-		G.fx.callout(s, G.pick(["Panzerfaust!", "I've got a faust, cover me!", "Tank! Going for it!"]))
+		G.fx.callout(s, ["Panzerfaust!", "I've got a faust, cover me!", "Tank! Going for it!"])
 		return
 	if W["id"] == "pfaust" and (s.vis_veh == null or not is_instance_valid(s.vis_veh) or s.vis_veh.dead):
 		s.from_sidearm()
@@ -3063,7 +3063,7 @@ static func aim_and_fire(s) -> void:
 		s.set_meta("lastditch", true)
 		s.set_meta("knife", true)
 		s.decide_t = 0.0
-		G.fx.callout(s, G.pick(["I'm out! Come on then!", "Nothing left... for the lads!", "Fix knives! At them!", "Last of it, let's go!"]))
+		G.fx.callout(s, ["I'm out! Come on then!", "Nothing left... for the lads!", "Fix knives! At them!", "Last of it, let's go!"])
 	# something right on top of him: a shove with the butt (always at a zombie; at a man when the gun's
 	# empty or being reloaded) to make room
 	if tgt != null and not s.is_player and not s.zombie and not s.has_meta("bayonet") and tgt.state == "alive" and G.sim_time > float(s.get_meta("shove_t", 0.0)) \
@@ -3614,7 +3614,7 @@ static func ammo_run(s) -> bool:
 	s.task = "fetch"
 	s.supply_target = best
 	go_to(s, best["p"], 5.2)
-	G.fx.callout(s, G.pick(["I'll get us more ammo!", "Running for ammo!"]))
+	G.fx.callout(s, ["I'll get us more ammo!", "Running for ammo!"])
 	return true
 
 static func fetch_tick(s) -> void:
@@ -3628,7 +3628,7 @@ static func fetch_tick(s) -> void:
 			drop_crate(s)
 			s.task = null
 			s.decide_t = 0.0
-			G.fx.callout(s, G.pick(["Ammo here!", "Grab a mag!"]))
+			G.fx.callout(s, ["Ammo here!", "Grab a mag!"])
 		elif s.move_target == null or s.move_target.distance_to(goal) > 3.0:
 			go_to(s, goal, 4.2)
 		return
@@ -3661,13 +3661,13 @@ static func pass_ammo(s) -> void:
 		if d < bd:
 			bd = d
 			best = o
-	G.fx.callout(s, G.pick(["Mag! Anyone got a mag?", "I'm dry, throw me one!", "Need ammo here!"]))
+	G.fx.callout(s, ["Mag! Anyone got a mag?", "I'm dry, throw me one!", "Need ammo here!"])
 	if best == null:
 		return
 	var n = mini(best.W["mag"] * 2, best.reserve - best.W["mag"])
 	best.reserve -= n
 	s.reserve += n
-	G.fx.callout(best, G.pick(["Catch!", "Here, two mags!", "Heads up!"]))
+	G.fx.callout(best, ["Catch!", "Here, two mags!", "Heads up!"])
 	G.fx.toss_mag(best.chest(), s.chest())
 
 # standing at a crate (or over a body) restocks you
@@ -3704,7 +3704,7 @@ static func supply_tick(s, dt: float) -> void:
 				s.task = null
 				s.supply_target = null
 				s.decide_t = 0.0
-				G.fx.callout(s, G.pick(["Got ammo!", "Restocked!"]))
+				G.fx.callout(s, ["Got ammo!", "Restocked!"])
 		return
 	s.resupply_t = 0.0
 	if s.task == "resupply" and typeof(s.supply_target) == TYPE_OBJECT and is_instance_valid(s.supply_target) and G.dist2d(s.supply_target.pos, s.pos) < 1.8:
@@ -3740,7 +3740,7 @@ static func scavenge(s, body) -> void:
 		body.mag = 0
 		if not s.is_player:
 			AmmoShare.events["own_gun" if body.team == s.team else "enemy_gun"] = int(AmmoShare.events.get("own_gun" if body.team == s.team else "enemy_gun", 0)) + 1
-			G.fx.callout(s, G.pick(["Got his rounds, back on the rifle!", "Loaded up!"]))
+			G.fx.callout(s, ["Got his rounds, back on the rifle!", "Loaded up!"])
 		return
 	var want_rocket = body.W["rocket"] and not s.W["rocket"] and armour_near and s.cls in ["rifleman", "assault", "engineer", "officer"]
 	# (a pistol or a shotgun for a rifle, in a fight at rifle range)
@@ -3846,7 +3846,7 @@ static func _call_spot(s, p: Vector3) -> void:
 			at = "in that house"
 		elif where in ["that cover", "that hedge"]:
 			at = "behind that cover"
-		G.fx.callout(s, G.pick(["Fire from %s!" % where, "Contact, %s!" % where, "He's %s, keep firing!" % at, "Keep their heads down, %s!" % where]))
+		G.fx.callout(s, ["Fire from %s!" % where, "Contact, %s!" % where, "He's %s, keep firing!" % at, "Keep their heads down, %s!" % where])
 	# the men round him who have nothing in their sights put rounds there too
 	if s.squad != null:
 		for m in s.squad["members"]:
@@ -4136,7 +4136,7 @@ static func _turret_check(s) -> void:
 			stop_move(s)
 			s.prone_t = true
 		if randf() < 0.5:
-			G.fx.callout(s, G.pick(["Tank! Get down!", "Turret's on us! Cover!", "Armour! Into cover!"]))
+			G.fx.callout(s, ["Tank! Get down!", "Turret's on us! Cover!", "Armour! Into cover!"])
 		return
 
 # men step round each other instead of shoving, and take turns at a doorway
@@ -4363,7 +4363,7 @@ static func _react_to_fire(s, order: Dictionary, threat: Vector3, dT: float) -> 
 		take_cover(s, c)
 		s.task = "defend"
 		if randf() < 0.3:
-			G.fx.callout(s, G.pick(["Taking fire!", "Get to cover!", "Contact! Cover!"]))
+			G.fx.callout(s, ["Taking fire!", "Get to cover!", "Contact! Cover!"])
 		return true
 	stop_move(s)
 	s.task = "fight"

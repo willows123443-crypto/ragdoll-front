@@ -124,6 +124,6 @@ static func work(s) -> void:
 			var si = v.free_seat("driver")
 			if si < 0 or not s.mount(v, si):
 				claim(v, s.team)
-			G.fx.callout(s, G.pick(["She runs! Get in!", "Got it going!", "That'll do, she'll drive!"]))
+			G.fx.callout(s, ["She runs! Get in!", "Got it going!", "That'll do, she'll drive!"])
 	elif s.move_target == null:
 		AI.go_to(s, v.pos, 4.6)

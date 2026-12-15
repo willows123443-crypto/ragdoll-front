@@ -85,7 +85,12 @@ static func style(s) -> String:
 static func flavour(s, text: String) -> String:
 	var st = style(s)
 	var sw = SWAP_MIL if st == "mil" else (SWAP_BRAVO if st == "bravo" else {})
-	return G.pick(sw[text]) if sw.has(text) else text
+	if sw.has(text):
+		return G.audio.pick_line(s, sw[text]) if G.audio != null else G.pick(sw[text])
+	# (a line his voice has no recording of: another that means the same, if there's one he has)
+	if G.audio != null and G.audio.speech != null:
+		return G.audio.speech.alt_line(s, text)
+	return text
 
 # a free-form line, reworded a little for the militia and Bravo
 static func callout_line(s, text: String) -> void:
@@ -101,7 +106,7 @@ static func say(s, kind: String, args: Array = []) -> void:
 		return
 	var st = style(s)
 	var set_ = LINES_MIL if st == "mil" else (LINES_BRAVO if st == "bravo" else LINES)
-	var t: String = G.pick(set_[kind] if set_.has(kind) else LINES[kind])
+	var t: String = G.audio.pick_line(s, set_[kind] if set_.has(kind) else LINES[kind]) if G.audio != null else G.pick(set_[kind] if set_.has(kind) else LINES[kind])
 	var n = t.count("%")
 	if n > 0:
 		var a = args.slice(0, n)

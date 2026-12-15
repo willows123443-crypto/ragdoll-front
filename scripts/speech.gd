@@ -23,6 +23,7 @@ var ok = false
 var lines = {}            # voice -> {line: [offset, bytes, seconds]}
 var styles = {}           # "alpha" / "bravo" / "charlie" / "delta" / "mil" -> [voice, voice]
 var texts = {}            # voice -> {key: the words}, for a line whose key isn't its own words (subtitles, talk)
+var alts = {}             # line -> other lines that mean the same (sounds/linealts.json, from the lists in the code)
 var radio_voices = {}     # style -> the voice heard on the commander's net
 var pilots = {}           # style -> the pilot's voice (P| lines, over the radio)
 var officers = {}         # style -> your officer's voice (O| lines: "Second squad," "Move up!")
@@ -96,9 +97,68 @@ func _load() -> void:
 	pilots = index.get("pilots", {})
 	officers = index.get("officers", {})
 	ok = not lines.is_empty()
+	var af = FileAccess.open("res://sounds/linealts.json", FileAccess.READ)
+	if af != null:
+		var a = JSON.parse_string(af.get_as_text())
+		if a is Dictionary:
+			alts = a
 
 func has(voice: String, key: String) -> bool:
 	return lines.has(voice) and lines[voice].has(key)
+
+# The voices were recorded per side, from scripts of the lines each side said most, so about seventy lines
+# had a recording for Bravo's men and not Alpha's, and as many the other way: in a 90-second battle one
+# shout in ten came out as a bubble with no voice. A man now picks, from the lines that mean the same, one
+# his voice has (and the bubble shows that one).
+func voiced(s, text: String) -> bool:
+	var voice = voice_of(s)
+	if voice == "":
+		return false
+	var key = line_key(text)
+	if key.contains("{n}"):
+		return true
+	return has(voice, key) or has(voice, "R|" + key)
+
+func _usable(s, text: String) -> bool:
+	if voiced(s, text):
+		return true
+	var st = Voice.style(s)
+	var sw = Voice.SWAP_MIL if st == "mil" else (Voice.SWAP_BRAVO if st == "bravo" else {})
+	if sw.has(text):
+		for t in sw[text]:
+			if voiced(s, str(t)):
+				return true
+	return false
+
+# one of a list of lines that mean the same: one this man's voice has, if any of them is
+func pick_line(s, list: Array) -> String:
+	if not ok or s == null or not is_instance_valid(s):
+		return str(G.pick(list))
+	var good = []
+	for t in list:
+		if _usable(s, str(t)):
+			good.append(str(t))
+	if good.is_empty():
+		stats["pick_none"] = int(stats.get("pick_none", 0)) + 1
+		return str(G.pick(list))
+	if good.size() < list.size():
+		stats["pick_swap"] = int(stats.get("pick_swap", 0)) + 1
+	return str(G.pick(good))
+
+# a line said straight from the code (not picked from a list there): if his voice hasn't got it, another
+# from the same list in the code that it has, when the line is in only one such list (a line used for both
+# "go" and "fall back" isn't swapped: the other lines would say the wrong thing)
+func alt_line(s, text: String) -> String:
+	if not ok or not alts.has(text) or s == null or not is_instance_valid(s) or voiced(s, text):
+		return text
+	var good = []
+	for t in alts[text]:
+		if voiced(s, str(t)):
+			good.append(str(t))
+	if good.is_empty():
+		return text
+	stats["alt"] = int(stats.get("alt", 0)) + 1
+	return str(G.pick(good))
 
 func dur(voice: String, key: String) -> float:
 	return float(lines[voice][key][2]) if has(voice, key) else 0.0
@@ -985,6 +1045,10 @@ func _taunt_tick(dt: float) -> void:
 			if b != null and is_instance_valid(b) and b.state == "alive" and G.audio.last_shot < float(taunt_q["since"]):
 				_shout_line(b, str(taunt_q["key"]))
 				stats["taunt"] += 1
+			else:
+				# (no answer: a shot was heard in between, or he's gone)
+				var why = "taunt_cut_shot" if G.audio.last_shot >= float(taunt_q["since"]) else "taunt_cut_gone"
+				stats[why] = int(stats.get(why, 0)) + 1
 			taunt_q.clear()
 		return
 	if now < taunt_next or not talk_on() or not talk.is_empty():

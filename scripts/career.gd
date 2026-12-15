@@ -208,13 +208,13 @@ static func fav_map() -> String:
 
 # ---------------------------------------------------------------- what's new
 # (shown once when the game has changed since you last opened it, and any time from the title screen)
-const VERSION = "2026.12.23"
+const VERSION = "2026.12.24"
 const NEWS = [
-	"Seventy more of the men's shouts are spoken out loud: most of what they say now has a voice, the militia's included",
-	"Capture battles on long maps start with the men forward of their camps, so the fighting starts within the first half-minute instead of after more than a minute",
-	"Squads put smoke down before they storm a house, and go in when they outnumber the men in it three to two. Men get clear of a satchel charge or a sticky bomb about to go off, their own side's too",
-	"The buy bar and the order strip fit the screen: seven cards a row (it used to stretch right across), the orders in one row, and both bigger with the bigger-text setting",
-	"Earlier: more shouts voiced, a cease-fire when a battle ends, squads that march and storm houses, and bigger text on small windows",
+	"Explosions finally show their fire, smoke and dust: they were never drawn in the renderer the game uses. Smoke now rises from burning wrecks and houses, and smoke screens show",
+	"A clearer, brighter day: deeper blue sky, warmer sun lower in the sky with longer shadows, less grey haze in the distance",
+	"Every man's shout picks a line his own voice has recorded, and about a hundred more lines were recorded: shouts with no voice are down from one in seven to one in fourteen",
+	"Machine-gun nests and vehicle guns wait until the barrel is on the man before firing, and at long range they fire short bursts at men lying down or behind cover",
+	"A sandbox with reinforcements off now ends when one side is wiped out (six seconds after its last man falls, in case you're putting more in)",
 ]
 
 static func news_due() -> bool:

@@ -153,7 +153,7 @@ static func _send_runner(t: int) -> void:
 	best.set_meta("runner", true)
 	best.order = {"mode": "move", "point": home}
 	AI.release_cover(best)
-	G.fx.callout(best, G.pick(["I'll run it back to HQ!", "Runner going! Cover me!", "Taking the message back!"]))
+	G.fx.callout(best, ["I'll run it back to HQ!", "Runner going! Cover me!", "Taking the message back!"])
 	G.ui.radio(t, "A runner is on his way back to HQ")
 
 # someone who isn't in the middle of a fight, and the further forward the better (that's where the news is)

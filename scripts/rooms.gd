@@ -127,7 +127,7 @@ static func squad(q, L) -> void:
 		return
 	q["room"] = {"R": best, "door": door, "men": men, "stage": "stack", "t": G.sim_time + 9.0}
 	Tactics.events["room_stack"] = Tactics.events.get("room_stack", 0) + 1
-	G.fx.callout(L, G.pick(["Stack up on that door!", "Room on the left, stack up!", "On the door. Ready!", "He's in that office: stack up!"]))
+	G.fx.callout(L, ["Stack up on that door!", "Room on the left, stack up!", "On the door. Ready!", "He's in that office: stack up!"])
 
 static func _walk_len(k: int, from: Vector3, to: Vector3) -> float:
 	var pth = Levels.flat_path(k, from, to)
@@ -191,7 +191,7 @@ static func _run(q, st) -> void:
 				tgt.y += 0.1
 				Combat.throw_grenade(thrower, tgt, "frag")
 				Voice.say(thrower, "frag_in")
-				G.fx.callout(thrower, G.pick(["Frag out!", "Grenade going in!", "Frag in!"]))
+				G.fx.callout(thrower, ["Frag out!", "Grenade going in!", "Frag in!"])
 			st["stage"] = "wait"
 			st["t"] = now + (3.4 if thrower != null else 0.4)
 		"wait":
@@ -214,7 +214,7 @@ static func _run(q, st) -> void:
 				m.task = "clear"
 				AI.go_to(m, to, 5.4)
 				k += 1
-			G.fx.callout(men[0], G.pick(["Go go go!", "In! In!", "Move!", "Going in!"]))
+			G.fx.callout(men[0], ["Go go go!", "In! In!", "Move!", "Going in!"])
 			st["stage"] = "inside"
 			st["t"] = now + 2.5
 			st["t_max"] = now + 10.0
@@ -233,9 +233,9 @@ static func _run(q, st) -> void:
 				st["t"] = now + 1.0
 				return
 			if not inside.is_empty() and not contact:
-				G.fx.callout(inside[0], G.pick(["Clear!", "Room clear!", "Clear left!"]))
+				G.fx.callout(inside[0], ["Clear!", "Room clear!", "Clear left!"])
 				if inside.size() > 1:
-					G.fx.callout(inside[1], G.pick(["Clear right!", "Clear!", "All clear."]))
+					G.fx.callout(inside[1], ["Clear right!", "Clear!", "All clear."])
 				R["clear_t"][men[0].team] = now
 				Tactics.events["room_clear"] = Tactics.events.get("room_clear", 0) + 1
 			_done(q, st, 3.0)

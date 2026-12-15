@@ -138,7 +138,7 @@ static func step(dt: float) -> void:
 					if L != null and is_instance_valid(L):
 						L.decide_t = 0.0
 						if randf() < 0.5:
-							G.fx.callout(L, G.pick(["That's the smoke, go!", "Now! Move, move!", "Go while they're down!"]))
+							G.fx.callout(L, ["That's the smoke, go!", "Now! Move, move!", "Go while they're down!"])
 						for m in q["members"]:
 							if is_instance_valid(m):
 								m.decide_t = 0.0
@@ -376,4 +376,4 @@ static func _raids(team: int) -> void:
 	events["raid"] += 1
 	var L2 = Squad.leader_of(best)
 	if L2 != null:
-		G.fx.callout(L2, G.pick(["We hit their supply trucks. Move out.", "Ambush on the supply road, let's go.", "Their convoys come this way. We wait for them."]))
+		G.fx.callout(L2, ["We hit their supply trucks. Move out.", "Ambush on the supply road, let's go.", "Their convoys come this way. We wait for them."])

@@ -3696,6 +3696,7 @@ func _backdrop_extras(x0: float, hw: float, hd: float, hfun: Callable, tn: FastN
 		var sp = Vector3(cos(a) * r, 0, sin(a) * r)
 		sp.y = maxf(0.0, hfun.call(sp.x, sp.z))
 		var p = CPUParticles3D.new()
+		p.local_coords = true     # (see _local_note in fx.gd)
 		p.amount = 14
 		p.lifetime = 40.0
 		p.preprocess = 40.0
@@ -3704,9 +3705,7 @@ func _backdrop_extras(x0: float, hw: float, hd: float, hfun: Callable, tn: FastN
 		p.gravity = Vector3(0.25, 0.6, 0)
 		p.initial_velocity_min = 2.0
 		p.initial_velocity_max = 3.0
-		var q = QuadMesh.new()
-		q.size = Vector2(1, 1)
-		p.mesh = q
+		p.mesh = G.fx.puff_mesh()
 		p.material_override = G.fx.billboard_mat(Color(1, 1, 1, 1), false)
 		p.color = Color(0.32, 0.3, 0.29, 0.55)
 		p.color_ramp = G.fx._fade_ramp(Color(0.32, 0.3, 0.29, 0.55))

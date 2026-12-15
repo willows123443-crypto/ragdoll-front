@@ -45,7 +45,7 @@ static func fire_weapon(s, origin: Vector3, dir: Vector3, spread: float) -> void
 			if s == G.player:
 				G.ui.message("Barrel overheated! Changing it…")
 			else:
-				G.fx.callout(s, G.pick(["Changing barrel!", "Barrel's cooked!"]))
+				G.fx.callout(s, ["Changing barrel!", "Barrel's cooked!"])
 	if W["flame"]:
 		flame(s, origin, dir)
 		return
@@ -485,13 +485,13 @@ static func hit_soldier(s, part: int, point: Vector3, dir: Vector3, dmg: float, 
 		if s.state == "alive" and randf() < 0.45:
 			match kind:
 				"leg":
-					G.fx.callout(s, G.pick(["My leg! I'm hit!", "Argh, my leg!", "Took one in the leg!"]))
+					G.fx.callout(s, ["My leg! I'm hit!", "Argh, my leg!", "Took one in the leg!"])
 				"arm":
-					G.fx.callout(s, G.pick(["Took one in the arm!", "My arm! I can still shoot!", "Argh! Arm's hit!"]))
+					G.fx.callout(s, ["Took one in the arm!", "My arm! I can still shoot!", "Argh! Arm's hit!"])
 				"head":
-					G.fx.callout(s, G.pick(["Grazed me! I'm okay!", "Christ, that was close!"]))
+					G.fx.callout(s, ["Grazed me! I'm okay!", "Christ, that was close!"])
 				_:
-					G.fx.callout(s, G.pick(["I'm hit!", "Argh!", "I'm hit, I'm hit!", "Hit! Still in it!"]))
+					G.fx.callout(s, ["I'm hit!", "Argh!", "I'm hit, I'm hit!", "Hit! Still in it!"])
 	else:
 		if s.state == "getup":
 			s.fall(1.0)
@@ -677,7 +677,7 @@ static func shove(s, t) -> void:
 	# corridor did nothing else)
 	s.set_meta("shove_t", G.sim_time + randf_range(2.2, 3.0))
 	if randf() < 0.3:
-		G.fx.callout(s, G.pick(["Get off!", "Back!", "Get back!", "Off me!"]))
+		G.fx.callout(s, ["Get off!", "Back!", "Get back!", "Off me!"])
 
 # The entrenching tool: what a man fights with when there's nothing left to fire. Swung two-handed, edge
 # on, it puts a man or one of the dead on the ground more often than not.
@@ -843,7 +843,7 @@ static func step_rockets() -> void:
 					G.audio.ricochet(hit.position)
 					G.audio.play(G.audio.s_boom, hit.position, -6.0, 2.2)
 					if hv.driver() != null:
-						G.fx.callout(hv.driver(), G.pick(["Bounced off!", "Ricochet! Armour held!"]))
+						G.fx.callout(hv.driver(), ["Bounced off!", "Ricochet! Armour held!"])
 					continue
 				var vk = 1.0
 				if r.get("ammo", "") == "he":
@@ -1222,7 +1222,7 @@ static func throw_grenade(s, target: Vector3, type: String, cook: float = 0.0) -
 				cook = clampf(cook, 0.0, 2.6 - T0 - 0.45)
 				cook_n[0] += 1
 				if randf() < 0.3:
-					G.fx.callout(s, G.pick(["Cooking it!", "One... two...", "Frag out!"]))
+					G.fx.callout(s, ["Cooking it!", "One... two...", "Frag out!"])
 			cook_n[1] += 1
 		# (a throw cut short when he was knocked down leaves nothing behind)
 		s.set_meta("throw_pending", [target, type, cook])
@@ -1562,7 +1562,7 @@ static func _grenade_reactions(g: RigidBody3D, fuse: float) -> void:
 			g.set_meta("seen", {})
 			s.throw_t = 0.55
 			back_n += 1
-			G.fx.callout(s, G.pick(["Throwing it back!", "Return to sender!", "Get it out of here!"]))
+			G.fx.callout(s, ["Throwing it back!", "Return to sender!", "Get it out of here!"])
 			return
 		# right at his feet and still a moment left: a steady man boots it away from his mates, then gets down
 		if g.get_meta("type") == "frag" and d < 1.8 and fuse > 0.6 and s.stun <= 0.0 and not g.has_meta("stuck_v") and s.vehicle == null \
@@ -1585,7 +1585,7 @@ static func _grenade_reactions(g: RigidBody3D, fuse: float) -> void:
 					best_k = kk
 			g.linear_velocity = best_k * 7.5 + Vector3(0, 1.8, 0)
 			g.set_meta("seen", {})
-			G.fx.callout(s, G.pick(["Kicked it!", "Get away from it!", "Out of here!"]))
+			G.fx.callout(s, ["Kicked it!", "Get away from it!", "Out of here!"])
 			s.fall(randf_range(0.9, 1.4))
 			s.push(0, -best_k * 2.5 + Vector3(0, 0.8, 0), 0.6)
 			return
@@ -1596,7 +1596,7 @@ static func _grenade_reactions(g: RigidBody3D, fuse: float) -> void:
 		away = away.normalized()
 		s.fall(randf_range(1.4, 2.2))
 		s.push(0, away * 4.5 + Vector3(0, 1.6, 0), 0.8)
-		G.fx.callout(s, G.pick(["Grenade!", "Grenade, get down!", "Down!"]))
+		G.fx.callout(s, ["Grenade!", "Grenade, get down!", "Down!"])
 
 # a red smoke marker: the nearest free radio operator calls the guns onto it
 static func _marker_popped(at: Vector3, owner_s) -> void:
@@ -1969,7 +1969,7 @@ static func step_mines() -> void:
 				pv.set_meta("plough_t", G.sim_time)
 				boom("mine", m["p"] + Vector3(0, 0.2, 0), null, 0.6)
 				if randf() < 0.5 and pv.driver() != null:
-					G.fx.callout(pv.driver(), G.pick(["Mine cleared!", "Another one gone.", "Plough got one!"]))
+					G.fx.callout(pv.driver(), ["Mine cleared!", "Another one gone.", "Plough got one!"])
 				m["node"].queue_free()
 				mines.remove_at(i)
 				boom = true

@@ -165,7 +165,7 @@ static func _call_help(q, L) -> void:
 		G.ui.radio(q["team"], "%s: we need help at %s! %s's squad is on the way" % [L.sname, AI.grid_ref(L.pos), Squad.leader_of(best).sname])
 	else:
 		G.ui.radio(q["team"], "%s: we need help at %s!" % [L.sname, AI.grid_ref(L.pos)])
-	G.fx.callout(L, G.pick(["We need help here!", "Requesting support!", "We're getting hammered, send help!"]))
+	G.fx.callout(L, ["We need help here!", "Requesting support!", "We're getting hammered, send help!"])
 	# mortars on our side get told where the attackers are
 	for v in G.vehicles:
 		if v.team == q["team"] and not v.dead and v.kind == "mortar" and v.gunner() != null:
@@ -222,7 +222,7 @@ static func _road_cross(q, L) -> void:
 		if m.state == "alive" and not m.is_player and G.dist2d(m.pos, L.pos) < 20.0:
 			m.set_meta("halt_t", G.sim_time + 2.4)
 	events["road_smoke"] += 1
-	G.fx.callout(thrower, G.pick(["Smoke the road, then we go!", "Popping smoke, wait for it!", "Smoke on the street! Cross behind it!"]))
+	G.fx.callout(thrower, ["Smoke the road, then we go!", "Popping smoke, wait for it!", "Smoke on the street! Cross behind it!"])
 
 # about to cross a place where men were killed: smoke it first, and keep low
 static func _danger_cross(q, L) -> void:
@@ -247,7 +247,7 @@ static func _danger_cross(q, L) -> void:
 	if thrower == null:
 		return
 	Combat.throw_grenade(thrower, worst["p"], "smoke")
-	G.fx.callout(thrower, G.pick(["Smoke that corner, we lost men there!", "Watch it, that spot's covered! Smoke!", "Don't cross there in the open!"]))
+	G.fx.callout(thrower, ["Smoke that corner, we lost men there!", "Watch it, that spot's covered! Smoke!", "Don't cross there in the open!"])
 	events["danger_smoke"] += 1
 
 # an enemy holed up in a building: get to the door, stack up, grenade in, then all go in together
@@ -425,13 +425,13 @@ static func _stack_up(q, L) -> void:
 			if is_instance_valid(m) and m.state == "alive" and not m.is_player and m.vehicle == null and m.smokes > 0 and G.dist2d(m.pos, screen) < 40.0:
 				Combat.throw_grenade(m, screen, "smoke")
 				events["storm_smoke"] = int(events.get("storm_smoke", 0)) + 1
-				G.fx.callout(m, G.pick(["Smoke out! Go!", "Popping smoke, move!", "Smoke! Run through!"]))
+				G.fx.callout(m, ["Smoke out! Go!", "Popping smoke, move!", "Smoke! Run through!"])
 				break
 	q["stack"] = {"men": men, "at": at, "in": door["c"] - door["n"] * 3.2, "t": G.sim_time + run_t}
 	q["breach_door"] = door
 	q["breach_b"] = bi
 	events["stack"] += 1
-	G.fx.callout(L, G.pick(["Stack up on the door!", "On the door, get ready!", "Stack up, we're going in!"]))
+	G.fx.callout(L, ["Stack up on the door!", "On the door, get ready!", "Stack up, we're going in!"])
 
 
 # the spot inside a door that a stack's grenade can really get to, without one of ours near it
@@ -542,7 +542,7 @@ static func tank_infantry() -> void:
 		if bq.get("tank") != v:
 			events["tank_inf"] = events.get("tank_inf", 0) + 1
 			var L2 = Squad.leader_of(bq)
-			G.fx.callout(L2, G.pick(["On the tank! Stay close to it!", "Follow the armour in!", "Behind the tank, move up with it!"]))
+			G.fx.callout(L2, ["On the tank! Stay close to it!", "Follow the armour in!", "Behind the tank, move up with it!"])
 		bq["tank"] = v
 		bq["tank_t"] = now + 5.0
 		# not hit hard in the last few seconds? then it can afford to wait for them
@@ -561,7 +561,7 @@ static func tank_infantry() -> void:
 				v.set_meta("inf_waited", waited + 1.0)
 				if now - float(v.get_meta("inf_said", -99.0)) > 25.0:
 					v.set_meta("inf_said", now)
-					G.fx.callout(v.driver(), G.pick(["Infantry, close up on the tank!", "Not going in there alone. Where's the infantry?", "Waiting on the infantry."]))
+					G.fx.callout(v.driver(), ["Infantry, close up on the tank!", "Not going in there alone. Where's the infantry?", "Waiting on the infantry."])
 		else:
 			v.set_meta("inf_waited", maxf(0.0, float(v.get_meta("inf_waited", 0.0)) - 2.0))
 			v.set_meta("inf_pace", now + 1.5)
@@ -604,7 +604,7 @@ static func screen_armour() -> void:
 		Combat.throw_grenade(by, at, "smoke")
 		v.set_meta("screen_t", G.sim_time)
 		events["screen"] += 1
-		G.fx.callout(by, G.pick(["Rocket team on the tank! Smoke!", "They've seen the tank, screen it!", "Smoke out front of the armour!"]))
+		G.fx.callout(by, ["Rocket team on the tank! Smoke!", "They've seen the tank, screen it!", "Smoke out front of the armour!"])
 
 # men pulling back under fire throw smoke between themselves and the enemy first
 static func cover_smoke(s, threat: Vector3) -> void:
@@ -620,4 +620,4 @@ static func cover_smoke(s, threat: Vector3) -> void:
 		q["cover_smoke_t"] = G.sim_time
 	Combat.throw_grenade(s, s.pos + G.flat(threat - s.pos).normalized() * minf(dT * 0.35, 14.0), "smoke")
 	events["cover_smoke"] += 1
-	G.fx.callout(s, G.pick(["Smoke out! Fall back!", "Popping smoke, move!", "Smoke! Pull back behind it!"]))
+	G.fx.callout(s, ["Smoke out! Fall back!", "Popping smoke, move!", "Smoke! Pull back behind it!"])

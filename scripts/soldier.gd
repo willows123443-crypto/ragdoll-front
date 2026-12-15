@@ -2835,7 +2835,7 @@ func _swim_change() -> void:
 		ready_ = false
 		burst = 0
 		if not is_player and randf() < 0.3:
-			G.fx.callout(self, G.pick(["It's deep!", "Swim for it!", "Keep your rifle dry!"]))
+			G.fx.callout(self, ["It's deep!", "Swim for it!", "Keep your rifle dry!"])
 	elif gun_node != null and vehicle == null:
 		gun_node.visible = true
 
@@ -3519,7 +3519,7 @@ func start_vault(c) -> bool:
 		if pane != null:
 			Doors.shatter(pane)
 		if not is_player and randf() < 0.25:
-			G.fx.callout(self, G.pick(["Through the window!", "Going in the window!"]))
+			G.fx.callout(self, ["Through the window!", "Going in the window!"])
 	return true
 
 # ---------------------------------------------------------------- per-tick update
@@ -3972,7 +3972,7 @@ func _tick_wounded() -> void:
 		# lying on a stretcher: the bearers carry the body, nothing to do here
 		return
 	if randf() < 0.004:
-		G.fx.callout(self, G.pick(["Medic!", "I'm hit!", "Help!"]))
+		G.fx.callout(self, ["Medic!", "I'm hit!", "Help!"])
 	if carried_by != null and is_instance_valid(carried_by) and carried_by.state == "alive" and carried_by.carrying == self:
 		# slung over a shoulder in a fireman's carry
 		crawl_pose()
@@ -4947,7 +4947,7 @@ func ignite(by) -> void:
 	if state == "dead" or hidden_in_vehicle:
 		return
 	if burn_t <= 0.0 and state == "alive" and not is_player:
-		G.fx.callout(self, G.pick(["I'm on fire!", "AAAH! Get it off!", "Burning!"]))
+		G.fx.callout(self, ["I'm on fire!", "AAAH! Get it off!", "Burning!"])
 	burn_t = maxf(burn_t, 4.5)
 	if by != null and is_instance_valid(by):
 		last_attacker = by

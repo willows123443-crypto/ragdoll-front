@@ -81,7 +81,7 @@ static func _help_build(s) -> bool:
 		return false
 	_start_construct(s, st)
 	if randf() < 0.4:
-		G.fx.callout(s, G.pick(["Giving them a hand.", "I'll help build.", "Grab a shovel!"]))
+		G.fx.callout(s, ["Giving them a hand.", "I'll help build.", "Grab a shovel!"])
 	return true
 
 # ---------------------------------------------------------------- engineers
@@ -117,7 +117,7 @@ static func _engineer(s, known: bool, threat: Vector3) -> bool:
 			s.board_target = m
 			s.build_t = 0.0
 			AI.go_to(s, m["p"], 3.2)
-			G.fx.callout(s, G.pick(["Mine! I'll clear it.", "Found a mine, stand back."]))
+			G.fx.callout(s, ["Mine! I'll clear it.", "Found a mine, stand back."])
 			return true
 	# repair damaged friendly vehicles
 	for v in G.vehicles:
@@ -126,7 +126,7 @@ static func _engineer(s, known: bool, threat: Vector3) -> bool:
 			s.task = "repair"
 			s.board_target = v
 			AI.go_to(s, v.pos + G.flat(s.pos - v.pos).normalized() * (v.spec["len"] * 0.5 + 0.8), 4.8)
-			G.fx.callout(s, G.pick(["I'll fix her up!", "Repairing!"]))
+			G.fx.callout(s, ["I'll fix her up!", "Repairing!"])
 			return true
 	# the other side lays mines or bombs: sweep the road ahead with a detector
 	# (only once the side knows there are mines about - one has gone off, or been found, within 150 m in the last
@@ -156,13 +156,13 @@ static func _engineer(s, known: bool, threat: Vector3) -> bool:
 			s.set_meta("sweep_to", to)
 			Tactics.events["sweep"] = int(Tactics.events.get("sweep", 0)) + 1
 			AI.go_to(s, to, 1.5)
-			G.fx.callout(s, G.pick(["Sweeping for mines, stay behind me.", "Detector out. Nobody passes me.", "Checking the road for mines."]))
+			G.fx.callout(s, ["Sweeping for mines, stay behind me.", "Detector out. Nobody passes me.", "Checking the road for mines."])
 			return true
 	# build: our own sites first
 	var ws = Build.work_site(s.team, s.pos, 160.0)
 	if ws != null and Build.helpers(ws) < 4:
 		_start_construct(s, ws)
-		G.fx.callout(s, G.pick(["On my way to build.", "Engineer moving to the site.", "I'll get it built."]))
+		G.fx.callout(s, ["On my way to build.", "Engineer moving to the site.", "I'll get it built."])
 		return true
 	# dig in: sandbags where we're holding and there's no cover, and mines on the way in
 	var holding = s.task in ["hold", "defend", "objective"] or (Obj.uses_points() and not Obj.points.is_empty() and G.dist2d(s.pos, AI.objective_for(s)) < 14.0)
@@ -177,7 +177,7 @@ static func _engineer(s, known: bool, threat: Vector3) -> bool:
 			s.kits -= 1
 			var st = Build.place("sandbags", s.team, at, dir)
 			_start_construct(s, st)
-			G.fx.callout(s, G.pick(["Digging in!", "Putting up sandbags!"]))
+			G.fx.callout(s, ["Digging in!", "Putting up sandbags!"])
 			return true
 	if s.mines > 0 and known and randf() < 0.5:
 		var dir = G.flat(threat - s.pos).normalized()
@@ -200,7 +200,7 @@ static func work(s) -> void:
 	if s.task == "sweep" and (s.supp > 0.7 or s.vis_t != null):
 		s.task = null
 		AI.stop_move(s)
-		G.fx.callout(s, G.pick(["Under fire! Sweep's off!", "Can't sweep under this!"]))
+		G.fx.callout(s, ["Under fire! Sweep's off!", "Can't sweep under this!"])
 		return
 	# and nobody carries on with any of it with the enemy on top of him: tools down, rifle up
 	if s.task in ["build", "construct", "repair", "fixwheel", "salvage", "mine"] and not s.is_player and threatened(s):
@@ -218,7 +218,7 @@ static func work(s) -> void:
 		s.carry_item(false, "", s.pos)
 		AI.stop_move(s)
 		if was != "mine" and randf() < 0.5:
-			G.fx.callout(s, G.pick(["Contact! Tools down!", "Enemy close, leave it!", "Drop it, they're on us!"]))
+			G.fx.callout(s, ["Contact! Tools down!", "Enemy close, leave it!", "Drop it, they're on us!"])
 		return
 	match s.task:
 		"build":
@@ -267,7 +267,7 @@ static func work(s) -> void:
 							s.set_meta("build_queue", q)
 							_start_construct(s, nx)
 							s.order = {"mode": "hold", "point": Build.work_spot(nx, s)}
-							G.fx.callout(s, G.pick(["Done here, on to the next one.", "Next job!", "Moving to the next build."]))
+							G.fx.callout(s, ["Done here, on to the next one.", "Next job!", "Moving to the next build."])
 							return
 					s.set_meta("build_queue", [])
 				return
@@ -296,7 +296,7 @@ static func work(s) -> void:
 					s.task = null
 					s.board_target = null
 					s.decide_t = 0.0
-					G.fx.callout(s, G.pick(["Mine cleared!", "Safe now."]))
+					G.fx.callout(s, ["Mine cleared!", "Safe now."])
 			elif s.move_target == null:
 				AI.go_to(s, mn["p"], 3.2)
 		"mine":
@@ -349,7 +349,7 @@ static func work(s) -> void:
 						if cs != null and is_instance_valid(cs) and not cs.is_player:
 							cs.dismount(false)
 					v.burning = false
-					G.fx.callout(s, G.pick(["Get out, she's burning!", "Pulling you out!"]))
+					G.fx.callout(s, ["Get out, she's burning!", "Pulling you out!"])
 				s.aim_yaw = G.turn_to(s.aim_yaw, atan2(v.pos.x - s.pos.x, v.pos.z - s.pos.z), 4.0 * G.DT)
 				v.repair(40.0 * G.DT)
 				if v.hp >= v.spec["hp"]:
@@ -388,7 +388,7 @@ static func work(s) -> void:
 					fv.fix_by = null
 					s.task = "board"
 					s.board_target = fv
-					G.fx.callout(s, G.pick(["Fixed! Mount up!", "She's good, let's go!", "Track's back on!"]))
+					G.fx.callout(s, ["Fixed! Mount up!", "She's good, let's go!", "Track's back on!"])
 			elif s.move_target == null or G.dist2d(s.move_target, spot) > 1.0:
 				AI.go_to(s, spot, 4.0)
 		"sweep":
@@ -415,7 +415,7 @@ static func work(s) -> void:
 				w.hp = minf(100.0, w.hp + 25.0 * G.DT)
 				if w.hp >= 95.0:
 					Stats.healed(s)
-					G.fx.callout(w, G.pick(["Thanks, doc.", "Good as new."]))
+					G.fx.callout(w, ["Thanks, doc.", "Good as new."])
 			elif s.move_target == null or s.move_target.distance_to(w.pos) > 1.5:
 				AI.go_to(s, w.pos, 5.0)
 
@@ -438,7 +438,7 @@ static func _medic(s, known: bool) -> bool:
 	s.patient = best
 	s.job_cd = 6.0
 	AI.go_to(s, best.pos, 5.0)
-	G.fx.callout(s, G.pick(["Let me see that.", "Hold still, I'll patch you."]))
+	G.fx.callout(s, ["Let me see that.", "Hold still, I'll patch you."])
 	return true
 
 # ---------------------------------------------------------------- radio operators: artillery on enemy clusters
@@ -554,7 +554,7 @@ static func call_artillery(s, target: Vector3) -> void:
 	# a red smoke marker goes down where the shells will fall
 	Combat.smoke_at(target, 14.0, Color(0.85, 0.22, 0.18), 0.4)
 	Support.fire_mission(s.team, target, s, 6, 10.0, 1.45)
-	G.fx.callout(s, G.pick(["Fire mission, over!", "Requesting fire, grid %s!" % AI.grid_ref(target), "Battery, fire mission!"]))
+	G.fx.callout(s, ["Fire mission, over!", "Requesting fire, grid %s!" % AI.grid_ref(target), "Battery, fire mission!"])
 
 # ---------------------------------------------------------------- anti-tank: go after enemy armour
 # returns -1 nothing to do, 0 threw a charge, 1 moving in to place one
@@ -564,7 +564,7 @@ static func _satchel_site(s, reach: float) -> int:
 		return -1
 	if G.dist2d(es[1], s.pos) < 13.0:
 		Combat.throw_grenade(s, es[1], "satchel")
-		G.fx.callout(s, G.pick(["Charge set!", "Blowing their position!"]))
+		G.fx.callout(s, ["Charge set!", "Blowing their position!"])
 		return 0
 	AI.release_cover(s)
 	AI.go_to(s, es[1], 5.0)
@@ -621,7 +621,7 @@ static func _rifle_grenade(s, known: bool, threat: Vector3) -> void:
 	Combat.launch_rifle_grenade(s, s.head_pos() + Vector3(0, 0.1, 0), aim_p)
 	s.rgren -= 1
 	s.job_cd = 10.0
-	G.fx.callout(s, G.pick(["Rifle grenade out!", "Lobbing one over!"]))
+	G.fx.callout(s, ["Rifle grenade out!", "Lobbing one over!"])
 
 # anti-tank soldiers and engineers run up and slap sticky bombs on armour
 static func _sticky(s) -> void:
@@ -660,7 +660,7 @@ static func _sniper_move(s) -> void:
 	if best != null:
 		AI.release_cover(s)
 		AI.take_cover(s, best)
-		G.fx.callout(s, G.pick(["Relocating.", "Moving to a new nest.", "Time to move."]))
+		G.fx.callout(s, ["Relocating.", "Moving to a new nest.", "Time to move."])
 
 static func _rocket_structure(s) -> bool:
 	if s.wid != "rpg" or s.rockets <= 0 or s.vis_t != null or s.job_cd > 0.0:
@@ -678,7 +678,7 @@ static func _rocket_structure(s) -> bool:
 	Combat.launch_rocket(s, s.head_pos() + Vector3(0, 0.1, 0), (aim - s.head_pos()).normalized(), null, aim)
 	s.rockets -= 1
 	s.job_cd = 8.0
-	G.fx.callout(s, G.pick(["Rocket on their position!", "Hitting the bunker!"]))
+	G.fx.callout(s, ["Rocket on their position!", "Hitting the bunker!"])
 	return false
 
 # riflemen lob grenades into enemy positions they've crept up on
@@ -713,7 +713,7 @@ static func _launcher_or_carbine(s) -> void:
 		if want == L:
 			s.mag = 1
 			if randf() < 0.5:
-				G.fx.callout(s, G.pick(["Armour! Getting the tube up!", "Rocket up!", "Loading the launcher!"]))
+				G.fx.callout(s, ["Armour! Getting the tube up!", "Rocket up!", "Loading the launcher!"])
 
 static func _anti_tank(s) -> bool:
 	_launcher_or_carbine(s)
@@ -742,7 +742,7 @@ static func _anti_tank(s) -> bool:
 		AI.go_to(s, best.pos + G.flat(s.pos - best.pos).normalized() * 30.0, 4.6)
 	s.task = "hunt"
 	if randf() < 0.3:
-		G.fx.callout(s, G.pick(["Tank! I'm on it!", "Moving on the armour!"]))
+		G.fx.callout(s, ["Tank! I'm on it!", "Moving on the armour!"])
 	return true
 
 static func _mine_threat(team: int) -> bool:
@@ -781,7 +781,7 @@ static func _sweep(s) -> void:
 			s.board_target = m
 			s.build_t = 0.0
 			AI.go_to(s, m["p"], 1.5)
-			G.fx.callout(s, G.pick(["Mine! Everybody stop!", "Got one. Hold here while I clear it.", "Contact mine, ahead. Clearing it."]))
+			G.fx.callout(s, ["Mine! Everybody stop!", "Got one. Hold here while I clear it.", "Contact mine, ahead. Clearing it."])
 			return
 
 # ---------------------------------------------------------------- building, by hand
@@ -938,7 +938,7 @@ static func _spotter(s) -> bool:
 				best = cp
 		if best != null:
 			AI.take_post(s, best)
-			G.fx.callout(s, G.pick(["Going up with you.", "I'll spot from the roof.", "Right behind you."]))
+			G.fx.callout(s, ["Going up with you.", "I'll spot from the roof.", "Right behind you."])
 			return true
 	# spotting: anyone he can see out to a long way goes to the sniper, the nearest first
 	s.job_cd -= 2.0

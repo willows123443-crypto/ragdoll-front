@@ -216,7 +216,7 @@ static func _plane_ai(v, dt: float, cur: Vector3) -> Array:
 				v.set_meta("pull_t", randf_range(1.2, 2.2))
 				v.set_meta("pull_side", 1.0 if randf() < 0.5 else -1.0)
 			if bd < 60.0 and randf() < 0.01:
-				G.fx.callout(v.driver(), G.pick(["On his six!", "I've got him!", "Guns, guns, guns!", "Stay on him!"]))
+				G.fx.callout(v.driver(), ["On his six!", "I've got him!", "Guns, guns, guns!", "Stay on him!"])
 			return [w, 1.0 if bd > 70.0 else 0.6, cur.angle_to(w) < 0.08 and bd < 230.0, false]
 		elif v.has_meta("dog_t"):
 			v.remove_meta("dog_t")
@@ -266,7 +266,7 @@ static func _evade(v, dt: float, cur: Vector3):
 			v.set_meta("ev_side", -v.get_meta("ev_side", 1.0) if randf() < 0.7 else v.get_meta("ev_side", 1.0))
 			v.set_meta("ev_v", randf_range(-0.5, 0.6))
 			if randf() < 0.3:
-				G.fx.callout(v.driver(), G.pick(["He's on my tail!", "Breaking left!", "Breaking right!", "Get him off me!"]))
+				G.fx.callout(v.driver(), ["He's on my tail!", "Breaking left!", "Breaking right!", "Get him off me!"])
 			return null
 	return null
 
@@ -385,7 +385,7 @@ static func _trail(v, c: Color, size: float, life: float) -> void:
 	p.initial_velocity_min = 0.2
 	p.initial_velocity_max = 0.8
 	p.gravity = Vector3(0, 0.3, 0)
-	p.mesh = QuadMesh.new()
+	p.mesh = G.fx.puff_mesh()
 	p.material_override = G.fx.billboard_mat(Color(1, 1, 1, 1), false)
 	p.color = c
 	p.color_ramp = G.fx._fade_ramp(c)
@@ -467,7 +467,7 @@ static func fuel_tick(v, dt: float, thr: float) -> float:
 						if v.fuel < 0.95 and not v.has_meta("refuel_said"):
 							v.set_meta("refuel_said", true)
 							if o.driver() != null:
-								G.fx.callout(o.driver(), G.pick(["Filling you up, hold still.", "Jerrycans coming over!", "Fuel's here!"]))
+								G.fx.callout(o.driver(), ["Filling you up, hold still.", "Jerrycans coming over!", "Fuel's here!"])
 						v.fuel = minf(1.0, v.fuel + 0.12)
 						break
 			if v.fuel >= 0.95 and v.has_meta("refuel_said"):
@@ -903,7 +903,7 @@ static func pop_smoke(v, at: Vector3) -> void:
 	G.audio.play(G.audio.s_rocket, v.pos, -4.0, 1.6)
 	var d = v.driver()
 	if d != null and is_instance_valid(d):
-		G.fx.callout(d, G.pick(["Popping smoke!", "Smoke, smoke! Reversing!"]))
+		G.fx.callout(d, ["Popping smoke!", "Smoke, smoke! Reversing!"])
 		if not d.is_player:
 			v.reverse_t = 2.5
 
@@ -1059,7 +1059,7 @@ static func jammer_tick(v, dt: float) -> void:
 				v.set_meta("jam_seen_%d" % t, true)
 				G.ui.radio(t, "Enemy jamming truck spotted at %s! Nothing can be called in within %d m of it - knock it out" % [AI.grid_ref(v.pos), int(JAM_R)])
 				if randf() < 0.7:
-					G.fx.callout(s, G.pick(["Jammer! That truck with the mast!", "There's their jamming truck!", "Radio's full of noise - it's that truck!"]))
+					G.fx.callout(s, ["Jammer! That truck with the mast!", "There's their jamming truck!", "Radio's full of noise - it's that truck!"])
 				break
 
 static func radar_spot(v) -> Vector3:

@@ -985,7 +985,16 @@ func _weapons(dt: float) -> void:
 	gun_pitch = clampf(gun_pitch + clampf(tp - gun_pitch, -1.5 * dt, 1.5 * dt), pmin, pmax)
 	_apply_turret()
 	var err = absf(wrapf(ty - turret_yaw, -PI, PI))
-	if not shoot or err > 0.08:
+	# (how far off the barrel may still be when an AI gunner fires: a fixed 0.08 rad - 4.6 degrees - was
+	# 9 m wide of the man at 120 m, so the nests and jeeps fired while the turret was still swinging on to
+	# him, and on the valley map 243 rounds at 60-250 m hit nothing. Now about a man's width at the range
+	# for the machine gun, a few metres for a shell (it bursts); close in it stays as it was)
+	var tol = 0.08
+	if not controller.is_player:
+		tol = clampf((4.0 if use_cannon else 1.2) / maxf(flat_d, 1.0), 0.012, 0.08)
+		if absf(tp - gun_pitch) > tol * 1.5 and gun_pitch > pmin + 0.01 and gun_pitch < pmax - 0.01:
+			return
+	if not shoot or err > tol:
 		return
 	var dir = (want - muzzle()).normalized()
 	if not controller.is_player:
@@ -1075,6 +1084,25 @@ func _weapons(dt: float) -> void:
 				if burst_cd <= 0.0:
 					burst = randi_range(6, 16)
 					burst_cd = randf_range(0.6, 1.4)
+					# Far off, at a man lying down or behind cover, long bursts were belts thrown away: on the
+					# valley map Bravo's nests and jeeps fired 243 rounds in 90 s, nearly all at 100-150 m, and
+					# hit nothing. Past 80 m at such a man: a short burst now and then, enough to keep his head
+					# down; past 150 m (the gun reaches, but he's a speck behind a wall) nothing, unless he's
+					# standing in the open.
+					var dm = G.dist2d(want as Vector3, pos) if want != null else 0.0
+					var tg = controller.vis_t
+					var hid = tg != null and is_instance_valid(tg) and (tg.in_cover or tg.prone or tg.state != "alive")
+					if dm > 150.0 and hid:
+						burst = 0
+						burst_cd = randf_range(1.5, 2.5)
+						Tactics.events["mg_hold_far"] = int(Tactics.events.get("mg_hold_far", 0)) + 1
+					elif dm > 80.0 and hid:
+						burst = randi_range(3, 5)
+						burst_cd = randf_range(2.0, 3.5)
+						Tactics.events["mg_short_far"] = int(Tactics.events.get("mg_short_far", 0)) + 1
+					elif dm > 80.0:
+						burst = randi_range(5, 9)
+						burst_cd = randf_range(1.0, 1.8)
 				return
 		# (an AI gunner whose rounds are going into the wall, the sandbags or the window frame right in
 		# front of the barrel holds his fire for a few seconds instead of emptying the belt into it: the
@@ -1120,7 +1148,7 @@ func _weapons(dt: float) -> void:
 				if controller.is_player:
 					G.ui.message("Belt's empty: changing it…")
 				elif randf() < 0.6:
-					G.fx.callout(controller, G.pick(["Reloading!", "Changing belts!", "New belt!"]))
+					G.fx.callout(controller, ["Reloading!", "Changing belts!", "New belt!"])
 				return
 			belt -= 1
 			gun_heat += 0.007 if kind != "aagun" else 0.004
@@ -1131,7 +1159,7 @@ func _weapons(dt: float) -> void:
 				if controller.is_player:
 					G.ui.message("Gun overheated, changing the barrel…")
 				else:
-					G.fx.callout(controller, G.pick(["Barrel's glowing! Changing it!", "Overheated!"]))
+					G.fx.callout(controller, ["Barrel's glowing! Changing it!", "Overheated!"])
 				return
 			var W = G.WEAPONS["hmg"]
 			var spread = W["spread"] + (0.008 if absf(speed) > 1.0 else 0.0) + (0.02 if kind == "aagun" else 0.0)
@@ -1410,7 +1438,7 @@ func _mortar(g, dt: float, want, shoot: bool) -> void:
 		if g.is_player:
 			G.ui.message("Out of rounds. Bring the gun near an ammo crate, FOB or supply dump")
 		elif randf() < 0.3:
-			G.fx.callout(g, G.pick(["Out of rounds!", "Need more shells here!"]))
+			G.fx.callout(g, ["Out of rounds!", "Need more shells here!"])
 		return
 	shells -= 1
 	cannon_cd = (9.0 if arty else 5.5) if not g.is_player else (5.0 if arty else 3.0)
@@ -1444,7 +1472,7 @@ func _shoot_shell(g, target: Vector3) -> void:
 	Combat.shell_at(target, (5.0 + dist * 0.03) if arty else (3.0 + dist * 0.05), (4.0 + dist / 160.0) if arty else (2.5 + dist / 90.0), g, 1.9 if arty else 1.2, team)
 	Combat.strikes[-1]["src"] = "the %s" % kind
 	if not g.is_player and randf() < 0.3:
-		G.fx.callout(g, G.pick(["Round out!", "Shot over!", "Firing for effect!"]))
+		G.fx.callout(g, ["Round out!", "Shot over!", "Firing for effect!"])
 
 # the round the loader carries in his hands: a finned mortar bomb or a brass anti-tank shell
 func _make_round() -> void:
@@ -1480,7 +1508,7 @@ func _mortar_load(g, dt: float) -> void:
 		round_mesh.visible = false
 		_shoot_shell(g, load_target)
 		if not g.is_player and randf() < 0.3:
-			G.fx.callout(g, G.pick(["Round out!", "Shot over!", "Firing for effect!"]))
+			G.fx.callout(g, ["Round out!", "Shot over!", "Firing for effect!"])
 	if load_t <= 0.0:
 		load_t = 0.0
 		load_target = null
@@ -1769,7 +1797,7 @@ func destroy(attacker) -> void:
 			s.start_chute(pos + Vector3(randf_range(-2, 2), -2.5, randf_range(-2, 2)))
 			s.vel = G.flat(air_vel) * 0.12
 			s.hp = minf(s.hp, randf_range(55.0, 100.0))
-			G.fx.callout(s, G.pick(["Bailing out!", "I'm hit, I'm getting out!", "Eject! Eject!", "Going over the side!"]))
+			G.fx.callout(s, ["Bailing out!", "I'm hit, I'm getting out!", "Eject! Eject!", "Going over the side!"])
 			continue
 		if s != null and is_instance_valid(s):
 			var rider = spec["seats"][i].get("rider", false)
@@ -1787,7 +1815,7 @@ func destroy(attacker) -> void:
 					var threat: Vector3 = attacker.pos if attacker != null and is_instance_valid(attacker) else hit_from
 					_scatter(s, threat)
 					if randf() < 0.6:
-						G.fx.callout(s, G.pick(["She's gone! Get to cover!", "I'm out! Where's the rest of the crew?", "Get down, get down!"]))
+						G.fx.callout(s, ["She's gone! Get to cover!", "I'm out! Where's the rest of the crew?", "Get down, get down!"])
 	if attacker != null and is_instance_valid(attacker) and attacker.team != team:
 		G.ui.feed(attacker, null, false, spec["name"])
 	Stats.vehicle_lost(team)
@@ -1838,7 +1866,7 @@ func flip_over(side: float, roof: bool, why: String = "") -> void:
 		if not c.is_player:
 			_scatter(c, pos - forward() * 10.0 if why == "" else hit_from)
 			if randf() < 0.5:
-				G.fx.callout(c, G.pick(["We're over! Get out, get out!", "Is everyone alright?", "Crawl out, quick!", "My head... where's my rifle?"]))
+				G.fx.callout(c, ["We're over! Get out, get out!", "Is everyone alright?", "Crawl out, quick!", "My head... where's my rifle?"])
 	if team == 0 and G.mode == "commander":
 		G.ui.radio(team, "%s has rolled over at %s" % [spec["name"], AI.grid_ref(pos)])
 	Stats.vehicle_lost(team)
@@ -1974,7 +2002,7 @@ func command(p: Vector3) -> void:
 	path_t = 0.0
 	stuck_t = 0.0
 	if driver() != null and not driver().is_player:
-		G.fx.callout(driver(), G.pick(["Moving!", "On our way.", "Roger, driving."]))
+		G.fx.callout(driver(), ["Moving!", "On our way.", "Roger, driving."])
 
 func _set_goal(p: Vector3) -> void:
 	if p.distance_to(goal) < 4.0 and path_t > 0.0 and not path.is_empty():
@@ -3549,7 +3577,7 @@ func _mission_target(dt: float):
 				if s != null and is_instance_valid(s):
 					s.dismount(false)
 			if driver() != null:
-				G.fx.callout(driver(), G.pick(["Everybody out!", "Go, go, go!", "Unload!"]))
+				G.fx.callout(driver(), ["Everybody out!", "Go, go, go!", "Unload!"])
 			return null
 		return m["drop"]
 	if m["stage"] == 1:
@@ -3625,7 +3653,7 @@ func _recrew_check() -> void:
 		c.remove_meta("recrew_t")
 		AI.go_to(c, pos + G.flat(c.pos - pos).normalized() * (spec["wid"] * 0.5 + 1.2), 4.8)
 		if randf() < 0.5:
-			G.fx.callout(c, G.pick(["It's gone quiet, back to the tank!", "She's not finished, let's get her going!", "Back to the wagon!"]))
+			G.fx.callout(c, ["It's gone quiet, back to the tank!", "She's not finished, let's get her going!", "Back to the wagon!"])
 	if not any:
 		remove_meta("bail_crew")
 
@@ -3674,7 +3702,7 @@ func _bail_check() -> void:
 			guy.task = "flee"
 			guy.flee_t = 6.0).call_deferred()
 		s.decide_t = 5.0
-		G.fx.callout(s, G.pick(["We're hit, bail out!", "Out, out, she's done!", "Get clear of her!"]))
+		G.fx.callout(s, ["We're hit, bail out!", "Out, out, she's done!", "Get clear of her!"])
 	if team == 0:
 		G.ui.radio(0, "%s crew bailing out!" % spec["name"])
 
@@ -3724,7 +3752,7 @@ func _burn_tick(dt: float) -> void:
 					var dest = s.pos + away.normalized() * 14.0 - forward() * 4.0
 					(func(): if is_instance_valid(s) and s.state == "alive": AI.go_to(s, dest, 5.6)).call_deferred()
 					s.decide_t = 4.0
-					G.fx.callout(s, G.pick(["Bail out! Bail out!", "She's gonna blow!", "Get out, get out!"]))
+					G.fx.callout(s, ["Bail out! Bail out!", "She's gonna blow!", "Get out, get out!"])
 	if hp <= 0.0:
 		destroy(null)
 
@@ -3831,7 +3859,7 @@ func _riders_tick() -> void:
 			r.no_board_t = G.sim_time + 30.0
 			r.decide_t = 0.0
 	if randf() < 0.7 and driver() != null:
-		G.fx.callout(driver(), G.pick(["Riders off! Contact!", "Everybody off the deck!", "Dismount, dismount!"]))
+		G.fx.callout(driver(), ["Riders off! Contact!", "Everybody off the deck!", "Dismount, dismount!"])
 
 # headlights at night while driving out of contact; dark again as soon as there's shooting about
 func _lights_tick() -> void:
@@ -4009,7 +4037,7 @@ func _ai_fly(dt: float) -> Array:
 					if s != null and is_instance_valid(s):
 						s.dismount(false)
 				if driver() != null:
-					G.fx.callout(driver(), G.pick(["Go, go! Out!", "LZ is hot, move!", "Everybody off!"]))
+					G.fx.callout(driver(), ["Go, go! Out!", "LZ is hot, move!", "Everybody off!"])
 				return [0.0, 0.0, -1.0]
 		elif m["stage"] == 1:
 			m["wait"] -= dt

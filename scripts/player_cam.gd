@@ -100,13 +100,13 @@ func _wheel_do(s, i: int) -> void:
 			for m in men:
 				m.order = null
 				m.decide_t = 0.0
-			G.fx.callout(s, G.pick(["As you were!", "Carry on!"]))
+			G.fx.callout(s, ["As you were!", "Carry on!"])
 		"hold":
 			s.squad["follow"] = null
 			for m in men:
 				m.order = {"mode": "hold", "point": m.pos}
 				AI.stop_move(m)
-			G.fx.callout(s, G.pick(["Hold here!", "Dig in, hold this spot!"]))
+			G.fx.callout(s, ["Hold here!", "Dig in, hold this spot!"])
 		"cover":
 			s.squad["follow"] = null
 			for m in men:
@@ -117,7 +117,7 @@ func _wheel_do(s, i: int) -> void:
 				else:
 					m.order = {"mode": "hold", "point": m.pos, "tag": "cover"}
 					m.prone_t = true
-			G.fx.callout(s, G.pick(["Take cover!", "Get down!"]))
+			G.fx.callout(s, ["Take cover!", "Get down!"])
 		"attack":
 			s.squad["follow"] = null
 			var k = 0
@@ -126,7 +126,7 @@ func _wheel_do(s, i: int) -> void:
 				m.order = {"mode": "move", "point": G.main._free_spot(at + off), "attack": true, "tag": "amove"}
 				m.decide_t = 0.0
 				k += 1
-			G.fx.callout(s, G.pick(["Push up there!", "Attack, there!", "Move on that position!"]))
+			G.fx.callout(s, ["Push up there!", "Attack, there!", "Move on that position!"])
 		"smoke":
 			var thrower = null
 			for m in men:
@@ -1872,7 +1872,7 @@ func ack(kind: String) -> void:
 	if said != "":
 		G.fx.bubble(who, said, 1.8)
 	else:
-		G.fx.callout(who, G.pick(ACK[kind]))
+		G.fx.callout(who, ACK[kind])
 	G.audio.order_tick(true)
 
 # the squad the selection is (its number, 1-6), 0 for men picked from here and there, -1 for every squad
@@ -2261,7 +2261,7 @@ func dismount_selected(troops: bool) -> void:
 			got.append(r)
 			n += 1
 		if n > 0 and v.driver() != null:
-			G.fx.callout(v.driver(), G.pick(["Everybody out!", "Go, go, go!", "Out you get!"]))
+			G.fx.callout(v.driver(), ["Everybody out!", "Go, go, go!", "Out you get!"])
 		if v.mission != null and v.mission.get("type", "") in ["deliver", "supply"] and v.mission.get("stage", 0) == 0:
 			v.mission["drop"] = v.pos
 	if n == 0:
@@ -2301,7 +2301,7 @@ func _toggle_follow(s) -> void:
 			m.decide_t = 0.0
 	G.ui.message("Squad: follow me!" if on else "Squad: carry on")
 	if on:
-		G.fx.callout(s, G.pick(["On me!", "Follow me!", "With me, squad!"]))
+		G.fx.callout(s, ["On me!", "Follow me!", "With me, squad!"])
 
 func _update_rings() -> void:
 	selection = selection.filter(func(x): return is_instance_valid(x) and x.state != "dead")

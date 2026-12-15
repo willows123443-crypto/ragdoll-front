@@ -307,7 +307,7 @@ static func _tunnel_use() -> void:
 						s.pos = Vector3(e1.x + randf_range(-1, 1), G.world.ground_y(e1.x, e1.z), e1.z + randf_range(-1, 1))
 						s.need_path = true
 						if randf() < 0.3:
-							G.fx.callout(s, G.pick(["Through the tunnel!", "Out the other side."]))
+							G.fx.callout(s, ["Through the tunnel!", "Out the other side."])
 
 # the player at a tunnel mouth (F): out the other end
 static func player_tunnel(s) -> bool:

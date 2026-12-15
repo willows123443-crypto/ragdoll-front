@@ -417,6 +417,8 @@ func _ready() -> void:
 			_attract_shot(a.substr(14))
 		if a.begins_with("--fxshot="):
 			_fx_shot(a.substr(9))
+		if a.begins_with("--lookshot="):
+			_look_shot(a.substr(11))
 		if a.begins_with("--camoshot="):
 			_camo_shot(a.substr(11))
 		if a.begins_with("--batchshot="):
@@ -454,6 +456,8 @@ func _build_environment() -> void:
 	env.fog_density = 0.0016
 	env.fog_aerial_perspective = 0.25
 	env.fog_sky_affect = 0.6
+	# (the visual pass: a little of the sun's warmth in the haze looking towards it)
+	env.fog_sun_scatter = 0.12
 	# a little more punch: contrast and colour
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.1
@@ -557,15 +561,18 @@ func apply_time() -> void:
 			env.tonemap_exposure = ex * 1.4
 			G.view_range = 45.0
 		_:
-			sky_mat.sky_top_color = Color(0.36, 0.52, 0.72)
-			sky_mat.sky_horizon_color = Color(0.7, 0.74, 0.76)
+			# The visual pass: a deeper blue sky, a warmer sun lower in the sky (longer shadows that show
+			# the shape of things), cooler shade, and clearer air - the day was a flat, washed-out grey at
+			# a distance. Measured on the look test's wide view.
+			sky_mat.sky_top_color = Color(0.26, 0.45, 0.74)
+			sky_mat.sky_horizon_color = Color(0.72, 0.76, 0.79)
 			sky_mat.ground_horizon_color = Color(0.6, 0.6, 0.58)
-			sun.light_color = Color(1.0, 0.95, 0.86)
-			sun.light_energy = sn
-			sun.rotation = Vector3(deg_to_rad(-52), deg_to_rad(-35), 0)
-			env.ambient_light_color = Color(0.62, 0.66, 0.72)
-			env.ambient_light_energy = amb
-			env.fog_light_color = Color(0.66, 0.69, 0.7)
+			sun.light_color = Color(1.0, 0.92, 0.8)
+			sun.light_energy = sn * 1.08
+			sun.rotation = Vector3(deg_to_rad(-40), deg_to_rad(-35), 0)
+			env.ambient_light_color = Color(0.58, 0.65, 0.76)
+			env.ambient_light_energy = amb * 0.9
+			env.fog_light_color = Color(0.68, 0.73, 0.78)
 			env.tonemap_exposure = ex
 			G.view_range = 150.0
 	sky_mat.ground_bottom_color = sky_mat.ground_horizon_color.darkened(0.5)
@@ -575,7 +582,8 @@ func apply_time() -> void:
 
 # campaign storm: grey sky, weak light, rain haze and shorter sight
 func _storm_tint() -> void:
-	env.fog_density = 0.0016
+	# (clear weather: thinner haze than the 0.0016 it was, which greyed out everything past 150 m)
+	env.fog_density = 0.0016 if G.tod() != "day" else 0.0011
 	if not G.storm:
 		if Weather.kind == "rain":
 			# a wet day: low grey cloud, flat light, a little haze (looks only: nobody sees any less far)
@@ -814,6 +822,9 @@ func start_game(o: Dictionary) -> void:
 	was_night = is_night()
 	G.limit = o.get("limit", G.default_limit(G.mode))
 	G.reinforce = o.get("reinforce", true)
+	# (the test tools use the sandbox as a test bench, wiping a side out and putting new men in: there it
+	# doesn't end unless the test asks for it)
+	G.sb_end = bool(o.get("sb_end", G.user_args().is_empty()))
 	G.reinf_mode = o.get("reinf_mode", G.reinf_mode)
 	G.armor = o.get("armor", G.armor)
 	G.winter = Campaign.winter_battle() or o.get("winter", false)
@@ -9735,14 +9746,24 @@ func _voice_test2() -> void:
 	sp.taunt_next = 0.0
 	sp.talk.clear()
 	var w0 = G.sim_time
-	while sp.stats["taunt"] < 2 and G.sim_time - w0 < 12.0:
+	# (25 s, not 12: the answer comes a second or so after the shout has finished, and a chat between the
+	# men nearby holds the taunt back until it's over. And no shots anywhere meanwhile: a shot heard between
+	# the taunt and the answer cuts the answer, as it should in a battle, and the AI commander's men
+	# elsewhere on the map fired now and then. It failed one run in three with the machine busy)
+	var t1 = -1.0
+	var cf0 = G.ceasefire
+	G.ceasefire = true
+	while sp.stats["taunt"] < 2 and G.sim_time - w0 < 25.0:
+		if t1 < 0.0 and sp.stats["taunt"] >= 1:
+			t1 = G.sim_time - w0
 		a.vis_t = null
 		a.has_seen = true
 		a.seen_t = G.sim_time
 		a.last_seen = foe.pos
 		G.audio.last_shot = -99.0
 		await get_tree().process_frame
-	out.append("taunts: %d (a shout and the answer; %.0f m off, ear %.0f m)" % [sp.stats["taunt"], G.dist2d(a.pos, foe.pos), G.audio.cam_dist(a.pos)])
+	G.ceasefire = cf0
+	out.append("taunts: %d (a shout and the answer; %.0f m off, ear %.0f m; the shout at %.1f s, the answer by %.1f s; answers cut by a shot %d, answerer gone %d)" % [sp.stats["taunt"], G.dist2d(a.pos, foe.pos), G.audio.cam_dist(a.pos), t1, G.sim_time - w0, int(sp.stats.get("taunt_cut_shot", 0)), int(sp.stats.get("taunt_cut_gone", 0))])
 	if sp.stats["taunt"] < 2:
 		out.append("  why: talk_on %s talk %d next %.1f now %.1f shot %.1f state %s player %s veh %s broken %s vis %s supp %.2f seen %s/%.1f dl %.0f take %s/%s q %s" % [sp.talk_on(), sp.talk.size(), sp.taunt_next, sp._clock(), G.audio.last_shot, a.state, a.is_player, a.vehicle, a.broken, a.vis_t, a.supp, a.has_seen, G.sim_time - a.seen_t, G.dist2d(a.last_seen, a.pos), sp._take(sp.voice_of(a), "X|t"), sp._take(sp.voice_of(foe), "X|r"), str(sp.taunt_q)])
 	if sp.stats["taunt"] < 2:
@@ -11551,6 +11572,98 @@ func _attract_shot(dir: String) -> void:
 	await _wait(0.5)
 	print("ATTRACT settings root ", G.ui.root.visible)
 	await _snap(dir, "settings")
+	get_tree().quit()
+
+# --lookshot=DIR [--map=town] [--time=day] [--wait=20] [--pow=1.6]: how the game looks, for the visual
+# pass: a battle left to run (drawn only for the pictures, so it's quick under software rendering), then a
+# wide view, a street view, a man up close, and a shell bursting among four men on open ground, caught
+# just before, as it flashes, a moment later, half a second on and a second and a half on.
+# --puff=1: five grey puffs hung still in the air, to check smoke is drawn from where the camera is.
+func _look_shot(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	seed(int(_arg("seed", "5")))
+	G.settings["time"] = _arg("time", "day")
+	apply_time()
+	G.ui.visible = false
+	G.pc.force_free = true
+	await _wait(0.5)
+	start_game({"map": _arg("map", "town"), "mode": "capture", "size": 14, "limit": 9999, "reinforce": true, "armor": "light", "reinf_mode": "truck", "teams": 2})
+	get_viewport().disable_3d = true
+	await _wait(float(_arg("wait", "20")))
+	get_viewport().disable_3d = false
+	G.ui.visible = false
+	# where the men are: the middle of the living, and the man nearest it
+	var c = Vector3.ZERO
+	var n = 0
+	for s in G.soldiers:
+		if s.state == "alive":
+			c += s.pos
+			n += 1
+	c = c / maxf(1.0, n) if n > 0 else G.world.capture
+	await _look(c + Vector3(-70, 55, -70), c)
+	await _wait(0.3)
+	await _snap(dir, "wide")
+	await _look(c + Vector3(-22, 7, -18), c + Vector3(0, 1, 0))
+	await _wait(0.2)
+	await _snap(dir, "street")
+	var near = null
+	var bd = 1e9
+	for s in G.soldiers:
+		if s.state == "alive" and s.vehicle == null and s.pos.distance_to(c) < bd:
+			bd = s.pos.distance_to(c)
+			near = s
+	if near != null:
+		var f0 = Vector3(sin(near.body_yaw), 0, cos(near.body_yaw))
+		await _look(near.pos + f0 * 5.0 + Vector3(2.0, 1.8, 0), near.pos + Vector3(0, 1.0, 0))
+		await _wait(0.2)
+		await _snap(dir, "close")
+	# a shell among four men on open ground, seen from 18 m (nothing standing within 25 m, if there's such
+	# a spot, so no wall gets between the camera and it)
+	var bp: Vector3 = _free_spot(c + Vector3(24, 0, 18))
+	var bnd: Rect2 = G.world.bounds
+	for tries in range(400):
+		var q = Vector3(randf_range(bnd.position.x + 40, bnd.end.x - 40), 0, randf_range(bnd.position.y + 40, bnd.end.y - 40))
+		if G.world.cols_in_rect(q.x - 25, q.z - 25, q.x + 25, q.z + 25).is_empty() and not G.world.in_water(q.x, q.z):
+			bp = q
+			break
+	bp.y = G.world.surface_y(bp.x, bp.z, 50.0)
+	for k in range(4):
+		var a = k * TAU / 4.0 + 0.4
+		var m = spawn_soldier(1, bp.x + cos(a) * 3.0, bp.z + sin(a) * 3.0, "rifle")
+		m.set_meta("frozen_ai", true)
+	await _look(bp + Vector3(-15, 4.5, -10), bp + Vector3(0, 2.0, 0))
+	await _wait(0.4)
+	await _snap(dir, "boom_0")
+	if _arg("puff", "") != "":
+		for k in range(6):
+			var p = G.fx._one_shot_smoke(bp + Vector3(-10 + k * 4, 3, 0), Color(0.3, 0.3, 0.3, 0.9), 4, 3.0, 3.0, 3.0, false)
+			p.initial_velocity_max = 0.0
+			p.initial_velocity_min = 0.0
+			p.gravity = Vector3.ZERO
+			if _arg("puff", "") == "2":
+				match k:
+					1: p.one_shot = false
+					2: p.explosiveness = 0.0
+					3:
+						p.color = Color(1, 0, 0, 1)
+						p.color_ramp = null
+					4:
+						p.emitting = false
+						p.restart()
+					5: p.local_coords = true
+		await _wait(0.5)
+		await _snap(dir, "puff")
+	Combat.explode(bp + Vector3(0, 0.2, 0), null, float(_arg("pow", "1.6")))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _snap(dir, "boom_a")
+	await _wait(0.15)
+	await _snap(dir, "boom_b")
+	await _wait(0.4)
+	await _snap(dir, "boom_c")
+	await _wait(1.0)
+	await _snap(dir, "boom_d")
+	print("LOOKSHOT done")
 	get_tree().quit()
 
 # effects up close: a machine gun's tracers from commander height, a shot-up truck, a flare at night
@@ -13445,11 +13558,12 @@ func _end_test() -> void:
 		{"map": "river", "mode": "frontline", "limit": 50}, {"map": "front", "mode": "frontline", "limit": 50},
 		{"map": "trenches", "mode": "breakthrough", "limit": 50}, {"map": "pass", "mode": "breakthrough", "limit": 50},
 		{"map": "forest", "mode": "general", "limit": 999999}, {"map": "city", "mode": "destroy", "limit": 999999},
-		{"map": "field", "mode": "sandbox", "limit": 999999, "wipe": 1}, {"map": "town", "mode": "commander", "limit": 999999, "wipe": 1},
+		{"map": "field", "mode": "sandbox", "limit": 999999, "wipe": 1}, {"map": "forest", "mode": "sandbox", "limit": 999999, "wipe": 1, "noreinf": true},
+		{"map": "town", "mode": "commander", "limit": 999999, "wipe": 1},
 		{"map": "town", "mode": "horde", "limit": 999999, "wipe": 0}, {"map": "town", "mode": "hive", "hive": "attack", "wipe": 0}, {"map": "office", "mode": "hive", "hive": "defend", "wipe": 1}]
 	var fails = []
 	for b in L:
-		var name = "%s%s %s%s" % [b["map"], " night" if b.get("night", false) else "", b["mode"], (" " + b["hive"]) if b.has("hive") else ""]
+		var name = "%s%s %s%s%s" % [b["map"], " night" if b.get("night", false) else "", b["mode"], (" " + b["hive"]) if b.has("hive") else "", " no reinforcements" if b.get("noreinf", false) else ""]
 		if only != "" and not name.contains(only):
 			continue
 		seed(int(_arg("seed", "77")))
@@ -13463,7 +13577,7 @@ func _end_test() -> void:
 			# (--aiside=1: the AI commands both sides, as when you watch a battle)
 			if _arg("aiside", "") != "":
 				G.settings["ai_side"] = _arg("aiside", "") == "1"
-			start_game({"map": b["map"], "mode": b["mode"], "size": 12, "limit": b["limit"], "reinforce": true, "reinf_mode": "truck", "armor": "light", "teams": 2, "night_op": b.get("night", false)})
+			start_game({"map": b["map"], "mode": b["mode"], "size": 12, "limit": b["limit"], "reinforce": not b.get("noreinf", false), "reinf_mode": "truck", "armor": "light", "teams": 2, "night_op": b.get("night", false), "sb_end": true})
 		await _wait(2.0)
 		var t = 0.0
 		var wiped = false
@@ -13538,7 +13652,7 @@ func _end_test() -> void:
 		var ok = over and back and errs == 0 and (screen == null or screen)
 		# (the sandbox has no winner: with reinforcements on, a side that's wiped out gets fresh men and the
 		# battle runs until the player leaves it. What counts there is that it keeps going and leaving works.)
-		if b["mode"] == "sandbox":
+		if b["mode"] == "sandbox" and not b.get("noreinf", false):
 			ok = not over and back and errs == 0
 		print("ENDTEST %-22s %s after %4.0f s%s, winner %d, end screen %s, back to the title %s, script errors %d | %s" % [name, "ENDED" if over else "DID NOT END", t_over, " (one side made to go)" if wiped else "", winner, str(screen), str(back), errs, _obj_text()])
 		print("ENDTEST %-22s tactics | squad %s | tac %s | ops %s | cmd %s" % [name, str(Squad.events), str(Tactics.events), str(Ops.events), str(Commander.events)])

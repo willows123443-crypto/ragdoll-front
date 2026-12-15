@@ -24,7 +24,7 @@ static func on_death(s) -> void:
 				nd = d
 				near = o
 	if near != null:
-		G.fx.callout(near, G.pick(["Radioman's down!", "We've lost the radio!", "Sparks is hit! Get the set!"]))
+		G.fx.callout(near, ["Radioman's down!", "We've lost the radio!", "Sparks is hit! Get the set!"])
 
 static func squad_has_radio(q) -> bool:
 	if q == null:
@@ -78,7 +78,7 @@ static func step() -> void:
 			best.task = "get_radio"
 			best.prone_t = false
 			AI.go_to(best, at, 5.0)
-			G.fx.callout(best, G.pick(["I'll get the radio!", "Cover me, going for the set!", "Getting the radio!"]))
+			G.fx.callout(best, ["I'll get the radio!", "Cover me, going for the set!", "Getting the radio!"])
 
 static func _take(s, body) -> void:
 	taken += 1
@@ -87,4 +87,4 @@ static func _take(s, body) -> void:
 	s.task = null
 	s.radio_cd = maxf(s.radio_cd, 10.0)
 	s.decide_t = 0.0
-	G.fx.callout(s, G.pick(["Got the radio!", "Radio's working, I'm on it!", "I've got the set!"]))
+	G.fx.callout(s, ["Got the radio!", "Radio's working, I'm on it!", "I've got the set!"])

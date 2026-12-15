@@ -133,33 +133,75 @@ func _blob_tex(col: Color) -> ImageTexture:
 			img.set_pixel(x, y, Color(col.r, col.g, col.b, a * col.a))
 	return ImageTexture.create_from_image(img)
 
-func billboard_mat(col: Color, additive: bool) -> StandardMaterial3D:
-	var m = StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.albedo_texture = soft_tex
-	m.albedo_color = col
-	if additive:
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+# Smoke, dust and fire puffs. They were flat squares turned to face the camera (billboards), and in the
+# compatibility renderer the web build uses that turning didn't happen for particles: seen from one side
+# an explosion's fire, smoke, dust and haze weren't drawn at all, and from the other they came out black.
+# Now each puff is a small ball, see-through towards its edge (the more side-on the surface, the fainter),
+# which looks the same soft round puff from any direction and needs no turning.
+const PUFF_SHADER = """
+shader_type spatial;
+render_mode unshaded, %s, depth_draw_never, cull_back, shadows_disabled;
+uniform vec4 tint : source_color = vec4(1.0);
+varying vec4 col;
+void vertex() {
+	col = COLOR * tint;
+}
+void fragment() {
+	float f = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	ALBEDO = col.rgb;
+	ALPHA = col.a * f * f * PUFF_A;
+}
+"""
+var puff_shaders = {}
+# _local_note: the bursts, puffs, flames and smoke screens keep their particles in the emitter's own
+# space (local_coords). Their emitters don't move once they've gone off, so it looks the same, but in the
+# compatibility renderer the web build uses, particles kept in world space were left out of the picture
+# altogether - a burst's fire, smoke and dust were never drawn. (Found with --lookshot --puff=2.)
+var _puff_mesh: SphereMesh = null
+
+func puff_mesh() -> Mesh:
+	if _puff_mesh == null:
+		_puff_mesh = SphereMesh.new()
+		_puff_mesh.radius = 0.5
+		_puff_mesh.height = 1.0
+		_puff_mesh.radial_segments = 10
+		_puff_mesh.rings = 5
+	return _puff_mesh
+
+func billboard_mat(col: Color, additive: bool) -> Material:
+	var k = "add" if additive else "mix"
+	if not puff_shaders.has(k):
+		var sh = Shader.new()
+		# (the smoke a touch thinner than the fire: now that it's drawn at all, a burning truck's column
+		# and a shell's cloud were heavy enough to hide the men in them)
+		sh.code = (PUFF_SHADER % ("blend_add" if additive else "blend_mix")).replace("PUFF_A", "1.0" if additive else "0.78")
+		puff_shaders[k] = sh
+	var m = ShaderMaterial.new()
+	m.shader = puff_shaders[k]
+	m.set_shader_parameter("tint", col)
 	return m
 
 func _fade_ramp(c: Color) -> Gradient:
+	# (a particle's colour is its colour times the ramp's, and every puff is given the same colour as its
+	# ramp: grey smoke came out the square of its grey, near black, and half as opaque. The ramp now only
+	# fades it out; c stays in the call for the reader)
 	var g = Gradient.new()
-	g.set_color(0, Color(c.r, c.g, c.b, c.a))
-	g.set_color(1, Color(c.r, c.g, c.b, 0.0))
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0.0))
 	return g
 
 func _grow_curve(a: float, b: float) -> Curve:
 	var c = Curve.new()
+	# (a Curve runs 0 to 1 unless told otherwise: every puff meant to swell to two, four or seven times
+	# its size stayed the size it started - an explosion's smoke never grew past 2-3 m)
+	c.max_value = maxf(1.0, maxf(a, b))
 	c.add_point(Vector2(0, a))
 	c.add_point(Vector2(1, b))
 	return c
 
 func _make_burst(col: Color, amount: int, life: float, speed: float, size: float, glow: bool) -> CPUParticles3D:
 	var p = CPUParticles3D.new()
+	p.local_coords = true     # (see _local_note in fx.gd)
 	p.emitting = false
 	p.one_shot = true
 	p.amount = amount
@@ -270,6 +312,7 @@ func muzzle(pos: Vector3, big: bool) -> void:
 
 func _one_shot_smoke(pos: Vector3, col: Color, amount: int, life: float, s0: float, s1: float, additive: bool) -> CPUParticles3D:
 	var p = CPUParticles3D.new()
+	p.local_coords = true     # (see _local_note in fx.gd)
 	p.one_shot = true
 	p.amount = amount
 	p.lifetime = life
@@ -278,9 +321,7 @@ func _one_shot_smoke(pos: Vector3, col: Color, amount: int, life: float, s0: flo
 	p.initial_velocity_min = 0.2
 	p.initial_velocity_max = 1.5
 	p.gravity = Vector3(0, 0.3, 0)
-	var q = QuadMesh.new()
-	q.size = Vector2(1, 1)
-	p.mesh = q
+	p.mesh = puff_mesh()
 	p.material_override = billboard_mat(Color(1, 1, 1, 1), additive)
 	p.color = col
 	p.color_ramp = _fade_ramp(col)
@@ -693,6 +734,7 @@ func ripple(pos: Vector3, size: float) -> void:
 
 func wreck_smoke(pos: Vector3, parent: Node, c: Color = Color(0.17, 0.16, 0.15, 0.6), amount: int = 40) -> CPUParticles3D:
 	var p = CPUParticles3D.new()
+	p.local_coords = true     # (see _local_note in fx.gd)
 	p.amount = amount
 	p.lifetime = 10.0
 	p.direction = Vector3(0.12, 1, 0.03)
@@ -700,8 +742,7 @@ func wreck_smoke(pos: Vector3, parent: Node, c: Color = Color(0.17, 0.16, 0.15, 
 	p.initial_velocity_min = 1.8
 	p.initial_velocity_max = 2.8
 	p.gravity = Vector3(0.25, 0.1, 0.05)
-	var q = QuadMesh.new()
-	p.mesh = q
+	p.mesh = puff_mesh()
 	p.material_override = billboard_mat(Color(1, 1, 1, 1), false)
 	p.color = c
 	p.color_ramp = _fade_ramp(c)
@@ -720,6 +761,7 @@ func wreck_smoke(pos: Vector3, parent: Node, c: Color = Color(0.17, 0.16, 0.15, 
 # and on the web unborn particles show as black discs)
 func smoke_screen(pos: Vector3, life: float, tint: Color = Color(0.85, 0.85, 0.83), big: float = 1.0, dens: float = 1.0) -> CPUParticles3D:
 	var p = CPUParticles3D.new()
+	p.local_coords = true     # (see _local_note in fx.gd)
 	p.amount = int(110 * big * dens)
 	p.lifetime = 8.0
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
@@ -729,7 +771,7 @@ func smoke_screen(pos: Vector3, life: float, tint: Color = Color(0.85, 0.85, 0.8
 	p.initial_velocity_min = 0.2
 	p.initial_velocity_max = 0.9
 	p.gravity = Vector3(0.15, 0.05, 0)
-	p.mesh = QuadMesh.new()
+	p.mesh = puff_mesh()
 	p.material_override = billboard_mat(Color(1, 1, 1, 1), false)
 	var c = Color(tint.r, tint.g, tint.b, 0.9)
 	p.color = c
@@ -745,11 +787,11 @@ func smoke_screen(pos: Vector3, life: float, tint: Color = Color(0.85, 0.85, 0.8
 	p.global_position = pos
 	p.emitting = true
 	p.scale = Vector3(0.2, 0.2, 0.2)
-	var mat: StandardMaterial3D = p.material_override
+	var mat: ShaderMaterial = p.material_override
 	var tw = p.create_tween()
 	tw.tween_property(p, "scale", Vector3.ONE, 2.5)
 	tw.tween_interval(maxf(0.5, life - 2.5))
-	tw.tween_property(mat, "albedo_color", Color(1, 1, 1, 0), 5.0)
+	tw.tween_property(mat, "shader_parameter/tint", Color(1, 1, 1, 0), 5.0)
 	tw.tween_callback(p.queue_free)
 	return p
 
@@ -1152,9 +1194,13 @@ func clear_all() -> void:
 	amb_plane_t = randf_range(40.0, 90.0)
 
 # ---------------------------------------------------------------- speech bubbles
-func callout(s, text: String) -> void:
+# text: the line, or a list of lines that mean the same thing: then one his voice has a recording of is
+# picked (the voices were recorded per side, and a line one side has can be missing for the other)
+func callout(s, text) -> void:
 	if s.callout_cd > 0.0 or s.zombie or Fog.hidden(s):
 		return
+	if text is Array:
+		text = G.audio.pick_line(s, text) if G.audio != null else str(G.pick(text))
 	if G.mode == "horde":
 		text = Modes.horde_say(text)
 	# text over heads switched off: they still shout (you hear it), you just don't see the words
@@ -1299,7 +1345,7 @@ func order_marker(p: Vector3) -> void:
 		tw.chain().tween_callback(r.queue_free)
 
 # a tongue of flame (flamethrowers, burning soldiers, burning hedges)
-var flame_mat: StandardMaterial3D = null
+var flame_mat: Material = null
 var flame_pool: Array = []
 var flame_i = 0
 
@@ -1309,6 +1355,7 @@ func flame_puff(pos: Vector3, vel: Vector3, size: float) -> void:
 		flame_mat = billboard_mat(Color(1, 1, 1, 1), true)
 		for k in range(40):
 			var p = CPUParticles3D.new()
+			p.local_coords = true     # (see _local_note in fx.gd)
 			p.emitting = false
 			p.one_shot = true
 			p.amount = 5
@@ -1316,7 +1363,7 @@ func flame_puff(pos: Vector3, vel: Vector3, size: float) -> void:
 			p.explosiveness = 0.6
 			p.spread = 20.0
 			p.gravity = Vector3(0, 3.0, 0)
-			p.mesh = QuadMesh.new()
+			p.mesh = puff_mesh()
 			p.material_override = flame_mat
 			var g = Gradient.new()
 			# (deep orange and thin, so a fire is tongues of flame: bright yellow at full strength, a dozen

@@ -73,6 +73,7 @@ var team_size = 10
 var team_caps: Array = []
 var factions = ["army", "army", "army", "army"]     # see Faction     # campaign battles: each side's own strength
 var reinforce = true
+var sb_end = true        # a sandbox with reinforcements off ends when one side is wiped out (Build._sandbox_out); off in the test tools
 var limit = 50
 var started = false
 var attract = false       # the little battle playing behind the title screen

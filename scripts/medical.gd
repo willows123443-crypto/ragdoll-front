@@ -56,7 +56,7 @@ static func bandage_tick(s) -> void:
 		if s.cls == "medic" and w.has_meta("leg_wound"):
 			w.remove_meta("leg_wound")
 		if w != s:
-			G.fx.callout(w, G.pick(["Thanks.", "Cheers, mate.", "That'll hold."]))
+			G.fx.callout(w, ["Thanks.", "Cheers, mate.", "That'll hold."])
 		elif s.is_player:
 			G.ui.message("Wound dressed (%d dressing%s left)" % [s.dressings, "" if s.dressings == 1 else "s"])
 
@@ -105,13 +105,13 @@ static func ai_tick(s) -> bool:
 			if cp != null and G.dist2d(cp.p, s.pos) < 18.0:
 				AI.release_cover(s)
 				AI.take_cover(s, cp)
-				G.fx.callout(s, G.pick(["I'm hit! Getting into cover!", "Hit! Need to patch this!", "I'm bleeding, moving to cover!"]))
+				G.fx.callout(s, ["I'm hit! Getting into cover!", "Hit! Need to patch this!", "I'm bleeding, moving to cover!"])
 			elif s.vis_t == null or s.supp < 1.2:
 				# nothing near: go flat and dress it where he lies
 				AI.stop_move(s)
 				s.prone_t = true
 				start(s, null, SELF_T * 1.3)
-				G.fx.callout(s, G.pick(["Hit! Dressing it!", "I'm bleeding!"]))
+				G.fx.callout(s, ["Hit! Dressing it!", "I'm bleeding!"])
 				return true
 		return false
 	# somebody close by bleeding worse than me?
@@ -119,12 +119,12 @@ static func ai_tick(s) -> bool:
 		for o in G.soldiers_near(s.pos):
 			if o != s and o.team == s.team and o.state == "alive" and o.bleed > 0.25 and o.bandage_t <= 0.0 and o.bleed > s.bleed and G.dist2d(o.pos, s.pos) < 2.0:
 				start(s, o, BUDDY_T)
-				G.fx.callout(s, G.pick(["Hold still, I've got you.", "Let me get that.", "Pressure on it!"]))
+				G.fx.callout(s, ["Hold still, I've got you.", "Let me get that.", "Pressure on it!"])
 				return true
 	if s.bleed > 0.12:
 		start(s, null, SELF_T)
 		if randf() < 0.5:
-			G.fx.callout(s, G.pick(["I'm bleeding, patching up!", "Hit! Dressing it!", "Need a second, I'm hit!"]))
+			G.fx.callout(s, ["I'm bleeding, patching up!", "Hit! Dressing it!", "Need a second, I'm hit!"])
 		return true
 	return false
 
@@ -233,7 +233,7 @@ static func hospitals_tick(dt: float) -> void:
 			if G.dist2d(front, p) < 20.0:
 				front = AI.objective_for(n)
 			AI.go_to(n, front + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4)), 4.6)
-			G.fx.callout(n, G.pick(["Patched up. Back to it.", "Thanks, doc.", "I'm good to go."]))
+			G.fx.callout(n, ["Patched up. Back to it.", "Thanks, doc.", "I'm good to go."])
 			G.ui.radio(r["team"], "%s is back on his feet and returning to the line" % r["name"])
 
 # called when a soldier dies: close to a field hospital with blood, he's saved and comes back later

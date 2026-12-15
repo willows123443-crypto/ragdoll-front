@@ -1268,6 +1268,12 @@ func bark(s, text: String) -> void:
 	if speech != null:
 		speech.bark(s, text)
 
+# one of a list of lines that mean the same, preferring one this man's voice has a recording of
+func pick_line(s, lines: Array) -> String:
+	if lines.is_empty():
+		return ""
+	return speech.pick_line(s, lines) if speech != null else str(G.pick(lines))
+
 func _man_pitch(s) -> float:
 	return 0.9 + fmod(absf(s.seed_) * 7.31, 1.0) * 0.22
 

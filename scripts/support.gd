@@ -107,7 +107,7 @@ static func fire_mission(team: int, target: Vector3, caller, shells: int, spread
 		if team < arty_next.size():
 			arty_next[team] = maxf(arty_next[team], G.sim_time + 15.0)
 		if caller != null and is_instance_valid(caller) and randf() < 0.5:
-			G.fx.callout(caller, G.pick(["Nothing but noise on the net!", "They're jamming us!", "Can't get through - all static!"]))
+			G.fx.callout(caller, ["Nothing but noise on the net!", "They're jamming us!", "Can't get through - all static!"])
 		if team == 0 and G.sim_time - float(jam_said) > 20.0:
 			jam_said = G.sim_time
 			G.ui.radio(0, "Fire mission jammed: all static on the net%s" % (" - their jamming truck is at %s" % AI.grid_ref(jm.pos) if jm.has_meta("jam_seen_0") else ""))
@@ -207,7 +207,7 @@ static func _step_missions(dt: float) -> void:
 				m["t"] = 6.5
 			3:
 				if has_eyes:
-					G.fx.callout(c, G.pick(["On target! Fire for effect!", "Good hit, fire for effect!"]))
+					G.fx.callout(c, ["On target! Fire for effect!", "Good hit, fire for effect!"])
 				G.ui.radio(m["team"], "Fire for effect on %s!" % AI.grid_ref(tgt))
 				G.audio.speech.announce("arty", 1, 25.0)
 				for k in range(m["shells"]):

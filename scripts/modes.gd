@@ -217,7 +217,7 @@ static func escort_target(v, m: Dictionary):
 			m["detour"] = _clear_spot(v.pos + side * 12.0 + f * 10.0, 3.5)
 			m["detour_t"] = m["go_t"] + 8.0
 			if v.driver() != null:
-				G.fx.callout(v.driver(), G.pick(["Road's blocked, going round!", "Find another way!", "Back up, back up!"]))
+				G.fx.callout(v.driver(), ["Road's blocked, going round!", "Find another way!", "Back up, back up!"])
 		m["chk_t"] = m["go_t"] + 6.0
 		m["chk_p"] = v.pos
 	m["held"] = false
@@ -410,7 +410,7 @@ static func _general_check() -> void:
 			var to = _hideout(t, lo, maxf(lo + 0.12, _frac(t, g.pos) - 0.02), g.pos)
 			g.order = {"mode": "move", "point": to}
 			g.set_meta("hide_at", to)
-			G.fx.callout(g, G.pick(["Fall back! Move!", "We're leaving, now!", "Get me out of here!"]))
+			G.fx.callout(g, ["Fall back! Move!", "We're leaving, now!", "Get me out of here!"])
 		elif g.has_meta("hide_at") and G.dist2d(g.pos, g.get_meta("hide_at")) < 3.0:
 			g.order = {"mode": "hold", "point": g.pos}
 			g.remove_meta("hide_at")
@@ -553,13 +553,13 @@ static func _rescue_check() -> void:
 			if s.team == 1 and s.state == "alive" and G.dist2d(s.pos, pilot.pos) < (28.0 if not rescued else 60.0):
 				if not G.blocked(s.head_pos(), head, true):
 					if G.sim_time > pilot_known_t:
-						G.fx.callout(s, G.pick(["There's the pilot!", "Found him!", "Pilot spotted!"]))
+						G.fx.callout(s, ["There's the pilot!", "Found him!", "Pilot spotted!"])
 						G.ui.radio(1, "Pilot spotted, converge on him!")
 					pilot_known_t = G.sim_time + 20.0
 					break
 	if not rescued:
 		if randf() < 0.08:
-			G.fx.callout(pilot, G.pick(["Over here!", "I'm hurt, over here!", "Anyone out there?"]))
+			G.fx.callout(pilot, ["Over here!", "I'm hurt, over here!", "Anyone out there?"])
 		for s in G.soldiers_near(pilot.pos):
 			if s.team == 1 and s.state == "alive" and G.dist2d(s.pos, pilot.pos) < 2.0:
 				G.fx.callout(s, "Got the pilot! He's ours!")
@@ -1305,7 +1305,7 @@ static func _step_drops(dt: float) -> void:
 		else:
 			Support.points[0] += 6
 			extra = ", and 6 points more"
-		G.fx.callout(who, G.pick(["Got it!", "Supplies! Over here!", "Crate's ours!"]))
+		G.fx.callout(who, ["Got it!", "Supplies! Over here!", "Crate's ours!"])
 		G.ui.message("Supply drop recovered: +8 points, %d men restocked%s" % [near, extra])
 
 # between waves the keep is where men rest: anyone inside it mends slowly and fills his pouches
@@ -1795,7 +1795,7 @@ static func step_spits(dt: float) -> void:
 					if v.hp <= 0.0:
 						Combat.kill(v, v.last_attacker, false)
 					elif v.state == "alive" and not v.is_player:
-						G.fx.callout(v, G.pick(["Argh, it burns!", "Acid!", "Get it off me!"]))
+						G.fx.callout(v, ["Argh, it burns!", "Acid!", "Get it off me!"])
 		sp["p"] = np
 		if is_instance_valid(sp["m"]):
 			sp["m"].global_position = np
@@ -1913,7 +1913,7 @@ static func shop(k: String, p: Vector3) -> String:
 			Support.points[0] -= c
 			for i in range(mini(want, men.size())):
 				men[i].set_weapon(k)
-				G.fx.callout(men[i], G.pick(["Now we're talking!", "Got it!", "Let them come!"]))
+				G.fx.callout(men[i], ["Now we're talking!", "Got it!", "Let them come!"])
 			return "%s handed out" % SHOP[k]["name"]
 		"ammo":
 			Support.points[0] -= c
@@ -2257,7 +2257,7 @@ static func fort_tick(s) -> void:
 		_board(f)
 		job_ends["done"] = int(job_ends.get("done", 0)) + 1
 		if f["kind"] == "door":
-			G.fx.callout(s, G.pick(["Door's shut!", "That'll hold them a while!", "Door's boarded!"]))
+			G.fx.callout(s, ["Door's shut!", "That'll hold them a while!", "Door's boarded!"])
 	_job_end(j)
 
 # The planks themselves: three across a window, more across a door. What stops anyone is one sheet the
@@ -3529,7 +3529,7 @@ static func _rise_tick(dt: float) -> void:
 					Combat.hit_soldier(b, 2, hp3, dir3, 10.0, m, 2.0)
 					made_sure += 1
 					if randf() < 0.35:
-						G.fx.callout(m, G.pick(["Making sure.", "He's not getting up.", "Sorry, mate.", "Stay down."]))
+						G.fx.callout(m, ["Making sure.", "He's not getting up.", "Sorry, mate.", "Stay down."])
 					break
 			continue
 		# (not while they are still at him)
@@ -3710,7 +3710,7 @@ static func _grab(z, t, sure: bool = false) -> bool:
 	z.zhold_t = 0.3
 	grabs += 1
 	if randf() < 0.5:
-		G.fx.callout(t, G.pick(["It's got me!", "Get it off me!", "Get off! Get off!", "Help me here!"]))
+		G.fx.callout(t, ["It's got me!", "Get it off me!", "Get off! Get off!", "Help me here!"])
 	return true
 
 static func _grab_end(s) -> void:
@@ -3810,7 +3810,7 @@ static func rescue(s) -> bool:
 				_grab_end(h)
 				G.ui.message("%s hauled it off you" % s.sname)
 			if randf() < 0.6:
-				G.fx.callout(s, G.pick(["Got it! You're clear!", "I've got it, go!", "Off him!"]))
+				G.fx.callout(s, ["Got it! You're clear!", "I've got it, go!", "Off him!"])
 			return true
 		return true
 	return false
@@ -3852,11 +3852,11 @@ static func grab_tick(s) -> void:
 		z.melee_t = 1.5
 		if friend != null and randf() < 0.6:
 			pulled += 1
-			G.fx.callout(friend, G.pick(["Got it! You're clear!", "I've got it, go!", "Off him!"]))
+			G.fx.callout(friend, ["Got it! You're clear!", "I've got it, go!", "Off him!"])
 		else:
 			shoved += 1
 			if randf() < 0.5:
-				G.fx.callout(s, G.pick(["Get OFF!", "Off me!", "Not today!"]))
+				G.fx.callout(s, ["Get OFF!", "Off me!", "Not today!"])
 	else:
 		dragged += 1
 		s.hp -= randf_range(8.0, 14.0)

@@ -57,7 +57,7 @@ static func step(s) -> bool:
 					AI.release_cover(best)
 					events["loader"] = int(events.get("loader", 0)) + 1
 					if randf() < 0.5:
-						G.fx.callout(best, G.pick(["I'll feed the gun!", "On the gun with you!", "I've got your belts!"]))
+						G.fx.callout(best, ["I'll feed the gun!", "On the gun with you!", "I've got your belts!"])
 	if s.grenades <= 0 and s.vis_t == null and not s.broken and s.task in [null, "", "hold", "advance", "post", "clear"] and G.mode != "horde" \
 			and G.sim_time > float(s.get_meta("nade_look_cd", 0.0)):
 		s.set_meta("nade_look_cd", G.sim_time + 4.0)
@@ -106,8 +106,8 @@ static func step(s) -> bool:
 			AI.go_to(best, s.pos + G.flat(best.pos - s.pos).normalized() * 0.9, 4.8)
 			s.set_meta("bearer", best)
 			events["asked"] += 1
-			G.fx.callout(s, G.pick(["Belt! I need a belt over here!", "Ammo for the gun!", "I'm nearly out, bring me ammo!"]))
-			G.fx.callout(best, G.pick(["Bringing ammo up!", "Coming, hold on!", "Belts on the way!"]))
+			G.fx.callout(s, ["Belt! I need a belt over here!", "Ammo for the gun!", "I'm nearly out, bring me ammo!"])
+			G.fx.callout(best, ["Bringing ammo up!", "Coming, hold on!", "Belts on the way!"])
 		return false
 	# anyone else, dry: a mate close by throws him a magazine (dry counts a man whose rifle is empty and who's
 	# fighting on with his pistol: the pistol had rounds, so he never asked)
@@ -126,8 +126,8 @@ static func step(s) -> bool:
 				giver = m
 		if giver != null:
 			_give(giver, s)
-			G.fx.callout(s, G.pick(["I'm out! Ammo!", "Magazine! Anyone!", "I'm dry, need a mag!"]))
-			G.fx.callout(giver, G.pick(["Here, catch!", "Mag coming!", "Take this!"]))
+			G.fx.callout(s, ["I'm out! Ammo!", "Magazine! Anyone!", "I'm dry, need a mag!"])
+			G.fx.callout(giver, ["Here, catch!", "Mag coming!", "Take this!"])
 			return false
 		# nobody close enough to throw one: he goes over to the nearest mate within 30 m who has some
 		var far = null
@@ -150,7 +150,7 @@ static func step(s) -> bool:
 			s.set_meta("mag_t", G.sim_time)
 			AI.go_to(s, far.pos, 4.8)
 			events["walk"] = int(events.get("walk", 0)) + 1
-			G.fx.callout(s, G.pick(["I'm dry, coming to you for a mag!", "Out of ammo, moving to you!", "Need a mag, I'm coming over!"]))
+			G.fx.callout(s, ["I'm dry, coming to you for a mag!", "Out of ammo, moving to you!", "Need a mag, I'm coming over!"])
 			return false
 	return _gun_hunt(s)
 
@@ -249,7 +249,7 @@ static func _loader(s) -> bool:
 			g.mag = 0
 			g.reserve = 0
 			events["took_gun"] = int(events.get("took_gun", 0)) + 1
-			G.fx.callout(s, G.pick(["Gunner's down! I've got the gun!", "I'm on the gun!", "Taking the gun, keep moving!"]))
+			G.fx.callout(s, ["Gunner's down! I've got the gun!", "I'm on the gun!", "Taking the gun, keep moving!"])
 		_loader_done(s)
 		return false
 	# beside the gun, a step to the side and a little back, as low as he is
@@ -298,7 +298,7 @@ static func _nade_fetch(s) -> bool:
 			s.grenades += n
 			events["nade_pick"] = int(events.get("nade_pick", 0)) + 1
 			if randf() < 0.3:
-				G.fx.callout(s, G.pick(["Got his grenades.", "Taking these.", "He won't need these."]))
+				G.fx.callout(s, ["Got his grenades.", "Taking these.", "He won't need these."])
 			_nade_done(s)
 			return false
 		return true
@@ -338,7 +338,7 @@ static func _fetch(s) -> bool:
 		return false
 	if G.dist2d(s.pos, m.pos) < 3.0:
 		_give(m, s)
-		G.fx.callout(m, G.pick(["Here.", "Take two, make them count.", "There you go."]))
+		G.fx.callout(m, ["Here.", "Take two, make them count.", "There you go."])
 		s.task = null
 		s.remove_meta("mag_from")
 		s.decide_t = 0.0
@@ -349,7 +349,7 @@ static func _fetch(s) -> bool:
 	if not m.is_player:
 		m.set_meta("halt_t", G.sim_time + 2.5)
 		if randf() < 0.05:
-			G.fx.callout(m, G.pick(["Over here, I've got one!", "Come on, I'll wait!"]))
+			G.fx.callout(m, ["Over here, I've got one!", "Come on, I'll wait!"])
 	if s.move_target == null and s.route == null or (s.move_target is Vector3 and G.dist2d(s.move_target, m.pos) > 4.0):
 		AI.go_to(s, m.pos, 5.4)
 	return true
@@ -374,7 +374,7 @@ static func _carry(s) -> bool:
 		mg.reserve = mini(mg.reserve + int(mg.W["mag"]) * n, int(mg.W["mag"]) * int(mg.W["mags"]))
 		s.reserve = maxi(0, s.reserve - int(s.W["mag"]) * n)
 		events["belt"] += 1
-		G.fx.callout(mg, G.pick(["Got it, thanks!", "Loading!", "Back in business!"]))
+		G.fx.callout(mg, ["Got it, thanks!", "Loading!", "Back in business!"])
 		_done(s)
 		return false
 	# (the gunner waits for him, as a mate waits for a man walking over for a magazine: in the test one carrier

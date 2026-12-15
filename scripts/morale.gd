@@ -36,7 +36,7 @@ static func on_death(dead, attacker) -> void:
 				shock(o, 16.0)
 				if not said and o.is_up():
 					said = true
-					G.fx.callout(o, G.pick(["The sarge is down!", "We lost the lieutenant!", "Who's in charge now?!"]))
+					G.fx.callout(o, ["The sarge is down!", "We lost the lieutenant!", "Who's in charge now?!"])
 		elif attacker != null and o == attacker:
 			boost(o, 9.0)
 		elif d < 30.0:
@@ -64,7 +64,7 @@ static func tick(s, dt: float) -> void:
 			best.set_leader(true)
 			best.flares = maxi(best.flares, 2)
 			boost(best, 15.0)
-			G.fx.callout(best, G.pick(["I'm taking command! On me!", "I've got the squad, follow me!", "Listen up, I'm in charge now!"]))
+			G.fx.callout(best, ["I'm taking command! On me!", "I've got the squad, follow me!", "Listen up, I'm in charge now!"])
 			G.ui.radio(best.team, "%s taking command of the squad" % best.sname)
 	# A sniper or spotter keeping watch from a high window doesn't lead a squad: the men under him stood
 	# about below his window, 180 m behind the fight (a valley assault's attackers, half of them at the
@@ -142,7 +142,7 @@ static func tick(s, dt: float) -> void:
 		s.broken = false
 		s.task = null
 		s.decide_t = 0.0
-		G.fx.callout(s, G.pick(["Okay... okay, I'm good.", "Getting back in it!", "Alright, let's go again."]))
+		G.fx.callout(s, ["Okay... okay, I'm good.", "Getting back in it!", "Alright, let's go again."])
 	if is_leader(s):
 		_leader_aura(s)
 
@@ -158,7 +158,7 @@ static func _leader_aura(s) -> void:
 			rallied = true
 	if rallied:
 		s.rally_cd = 12.0
-		G.fx.callout(s, G.pick(["Rally on me!", "Hold together, men!", "On me! Form up!"]))
+		G.fx.callout(s, ["Rally on me!", "Hold together, men!", "On me! Form up!"])
 
 # who steps up to lead: the steadiest man, but not a sniper or spotter (they go off to a high window
 # and stay there), nor one sitting in a vehicle

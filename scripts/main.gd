@@ -254,6 +254,8 @@ func _ready() -> void:
 			_wander_test()
 		if a.begins_with("--arc="):
 			Vehicle.ARC_DRIVER = a.substr(6) == "1"
+		if a.begins_with("--arcprog="):
+			Vehicle.ARC_PROG = a.substr(10) == "1"
 		if a.begins_with("--plant="):
 			Soldier.PLANT = a.substr(8) == "1"
 		if a.begins_with("--walkshot="):
@@ -341,6 +343,17 @@ func _ready() -> void:
 			_recrew_test()
 		if a == "--wintest":
 			_win_test()
+		if a == "--ferrytest":
+			_ferry_test()
+		if a.begins_with("--camshot="):
+			_cam_shot(a.substr(10))
+		if a == "--pathbench":
+			if _arg("crowd", "") == "1":
+				_crowd_bench()
+			elif _arg("veh", "") == "1":
+				_veh_bench()
+			else:
+				_path_bench()
 		if a == "--guntest":
 			_gun_test()
 		if a == "--jittertest":
@@ -10872,7 +10885,30 @@ func _stuck_run() -> void:
 		var m = maps[i % maps.size()]
 		start_game({"map": m, "mode": _arg("mode", "commander"), "size": int(_arg("size", "12")), "limit": 999, "reinforce": true, "armor": _arg("armor", "light"), "reinf_mode": "truck", "teams": 2})
 		StuckLog.reset()
-		await _wait(float(_arg("secs", "240")))
+		AI.stuck_events = 0
+		AI.stuck_hard = 0
+		var blocked = 0.0
+		var moving = 0.0
+		var spots = {}
+		var tt = 0.0
+		while tt < float(_arg("secs", "240")):
+			await _wait(0.5)
+			tt += 0.5
+			for s in G.soldiers:
+				if s.state != "alive" or s.vehicle != null or s.is_player or s.move_target == null:
+					continue
+				if s.want.length() > 0.8:
+					moving += 0.5
+					if Vector2(s.vel.x, s.vel.z).length() < 0.3 and s.vault == null and s.scramble == null:
+						blocked += 0.5
+						var key = "%d,%d" % [int(s.pos.x / 4.0), int(s.pos.z / 4.0)]
+						spots[key] = spots.get(key, 0.0) + 0.5
+		var sk = spots.keys()
+		sk.sort_custom(func(a, b): return spots[a] > spots[b])
+		print("BLOCKED battle %d %s: %.0f of %.0f man-seconds of walking spent pushing and not moving (%.1f%%), stuck %d, stuck hard %d | worst spots %s" % [i, m, blocked, moving, 100.0 * blocked / maxf(1.0, moving), AI.stuck_events, AI.stuck_hard,
+			" ".join(sk.slice(0, 5).map(func(k): return "(%d,%d)=%.0fs" % [int(k.split(",")[0]) * 4, int(k.split(",")[1]) * 4, spots[k]]))])
+		total["blocked"] = total.get("blocked", 0) + int(blocked)
+		total["walking"] = total.get("walking", 0) + int(moving)
 		print("PLAN %s styles=%s phases=%s" % [str(Commander.events), str(Commander.style), str(Commander.plans.map(func(p): return (p["phase"] + "/" + p["res"]) if p != null else "-"))])
 		print("STUCKRUN battle %d %s: %s | trail=%d tank_inf=%d rooms=%d/%d" % [i, m, StuckLog.summary(), Squad.events.get("trail", 0), Tactics.events.get("tank_inf", 0), Tactics.events.get("room_clear", 0), Tactics.events.get("room_stack", 0)])
 		for k in StuckLog.counts:
@@ -12584,6 +12620,626 @@ func _gun_test() -> void:
 	var took = int(AmmoShare.events.get("enemy_gun", 0))
 	print("GUNTEST RESULT: %s (%d enemy guns taken)" % ["PASS" if took > 0 or bodies == 0 else "FAIL", took])
 	get_tree().quit()
+
+# --pathbench [--maps=a,b] [--n=24] [--seed=1] [--show=8]: how well men find their way. On each map, walks
+# between random spots on open ground, in and out of buildings, and up and down floors where a map has
+# them, a dozen at a time with nobody else on the map and nothing to do but walk. For each: did he get
+# there, how long it took against the shortest way at his pace, how long he stood still on the way, how
+# often he had to clamber out of a spot he was wedged in, and how many moments he was inside a wall.
+func _path_bench() -> void:
+	await _wait(0.5)
+	var maps = _arg("maps", "town,field,forest,valley,river,city,factory,office,trenches,beach,pass,front").split(",")
+	var nper = int(_arg("n", "24"))
+	var speed = 3.5
+	var all_r = []
+	var grand = {"n": 0, "got": 0, "stand": 0.0, "scr": 0, "clip": 0}
+	for m in maps:
+		seed(int(_arg("seed", "1")) * 1000 + maps.find(m))
+		start_game({"map": m, "mode": "sandbox", "size": 0, "limit": 999, "reinforce": false, "armor": "none", "teams": 2, "armies": false})
+		await _wait(0.5)
+		var W = G.world
+		var b: Rect2 = W.bounds
+		var pairs = []
+		var tries = 0
+		while pairs.size() < nper and tries < 4000:
+			tries += 1
+			var kind = ["open", "open", "open", "in", "out"][pairs.size() % 5]
+			if W.buildings.is_empty() or tries > 2500:
+				kind = "open"
+			var a = _bench_spot(kind == "out")
+			var t = _bench_spot(kind == "in")
+			if a == null or t == null:
+				continue
+			var d = G.dist2d(a, t)
+			if d < 15.0 or d > 160.0:
+				continue
+			var ideal = _bench_len(a, t)
+			if ideal < 0.0:
+				continue
+			pairs.append([a, t, ideal, kind])
+		# upstairs, where the map has floors
+		if Levels.on:
+			var up = 0
+			for k in range(400):
+				if up >= nper / 4:
+					break
+				var lk = randi_range(1, Levels.grids.size() - 1)
+				if lk < 1:
+					break
+				var q = Levels.free_near(Vector3(randf_range(b.position.x, b.end.x), Levels.floor_y(lk), randf_range(b.position.y, b.end.y)))
+				if q == null or Levels.level_of(q) < 1:
+					continue
+				var a = _bench_spot(false)
+				if a == null or G.dist2d(a, q) > 120.0:
+					continue
+				var lp_: Array = Levels.path(a, q)
+				var ln_ = 0.0
+				var pv_ = a
+				for w in lp_:
+					ln_ += pv_.distance_to(w)
+					pv_ = w
+				pairs.append([a, q, ln_ if ln_ > 1.0 else G.dist2d(a, q) * 1.4, "up"])
+				up += 1
+		if _arg("terrain", "") == "1":
+			# where the ground the bodies stand on and the ground everything else uses disagree
+			var bad = 0
+			var n = 0
+			var worst = 0.0
+			var wp = Vector3.ZERO
+			var bb: Rect2 = W.bounds
+			var x = bb.position.x + 2.0
+			while x < bb.end.x - 2.0:
+				var z = bb.position.y + 2.0
+				while z < bb.end.y - 2.0:
+					var g = W.ground_y(x, z)
+					var hit = G.ray(Vector3(x, g + 30.0, z), Vector3(x, g - 30.0, z), G.L_WORLD)
+					if not hit.is_empty() and hit.collider == W.terrain_body:
+						n += 1
+						var dd = hit.position.y - g
+						if absf(dd) > 0.4:
+							bad += 1
+							if absf(dd) > absf(worst):
+								worst = dd
+								wp = Vector3(x, g, z)
+					z += 3.0
+				x += 3.0
+			print("TERRAIN %-9s %d of %d open spots where the solid ground is over 0.4 m off the height used for walking; worst %.2f m at (%.0f,%.0f)" % [m, bad, n, worst, wp.x, wp.z])
+			continue
+		if _arg("probe", "") != "":
+			var pc = _arg("probe", "").split(",")
+			for dx in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+				var x = float(pc[0]) + dx
+				var z = float(pc[1])
+				var hit = G.ray(Vector3(x, 8.0, z), Vector3(x, -5.0, z), G.L_WORLD)
+				var who = ""
+				if not hit.is_empty():
+					var c = hit.collider
+					who = "%s %s parent %s" % [c.name, c.get_class(), c.get_parent().name if c.get_parent() else "-"]
+					for sh in c.get_children():
+						if sh is CollisionShape3D and sh.shape is BoxShape3D:
+							who += " box %s at %s" % [str(sh.shape.size), str(sh.global_position)]
+				print("PROBE (%.1f,%.1f) ground %.2f surface(from 1.2) %.2f surface(from 2.4) %.2f ray hit %s %s solid %s inside %s" % [x, z, W.ground_y(x, z), W.surface_y(x, z, 1.2), W.surface_y(x, z, 2.4),
+					"%.2f" % hit.position.y if not hit.is_empty() else "-", who, str(W.astar.is_point_solid(W.nav_cell(x, z))), str(W.inside_any(x, z, 0.3, 1.2))])
+		if _arg("case", "") != "":
+			# one walk, traced: --case=ax,az,bx,bz
+			var cc = _arg("case", "").split(",")
+			var a = Vector3(float(cc[0]), 0, float(cc[1]))
+			var t = Vector3(float(cc[2]), 0, float(cc[3]))
+			a.y = W.ground_y(a.x, a.z)
+			t.y = W.ground_y(t.x, t.z)
+			if cc.size() > 4:
+				t.y = Levels.floor_y(int(cc[4]))
+				t = Levels.free_near(t)
+			pairs = [[a, t, _bench_len(a, t), "case"]]
+			print("PATHBENCH case shortest %.0f m" % pairs[0][2])
+		var res = []
+		var i0 = 0
+		while i0 < pairs.size():
+			var batch = pairs.slice(i0, i0 + 12)
+			i0 += 12
+			var men = []
+			var tmax = 0.0
+			for p in batch:
+				var s = spawn_soldier(0, p[0].x, p[0].z, "rifle")
+				s.set_meta("bench", true)
+				s.set_meta("bench_to", p[1])
+				s.set_meta("odo", 0.0)
+				s.set_meta("stand", 0.0)
+				s.set_meta("scr", 0)
+				s.set_meta("clip", 0)
+				s.set_meta("lp", s.pos)
+				AI.go_to(s, p[1], speed)
+				men.append([s, p, G.sim_time])
+				tmax = maxf(tmax, p[2] / speed * 3.0 + 15.0)
+			var t0 = G.sim_time
+			while G.sim_time - t0 < tmax:
+				await _wait(0.25)
+				var left = 0
+				for e in men:
+					var s = e[0]
+					if not is_instance_valid(s) or s.has_meta("bench_got"):
+						continue
+					left += 1
+					var lp: Vector3 = s.get_meta("lp")
+					var mv = G.dist2d(s.pos, lp)
+					s.set_meta("odo", float(s.get_meta("odo")) + mv)
+					s.set_meta("lp", s.pos)
+					if mv < 0.25 * 0.3:
+						s.set_meta("stand", float(s.get_meta("stand")) + 0.25)
+					if s.scramble != null and not s.has_meta("in_scr"):
+						s.set_meta("scr", int(s.get_meta("scr")) + 1)
+						s.set_meta("in_scr", true)
+					elif s.scramble == null:
+						s.remove_meta("in_scr")
+					if s.vault == null and s.climb == null and W.inside_any(s.pos.x, s.pos.z, 0.12, s.pos.y + 0.3) and Doors.building_at(s.pos) < 0:
+						s.set_meta("clip", int(s.get_meta("clip")) + 1)
+						if _arg("clipwhy", "") == "1":
+							var hit = G.ray(Vector3(s.pos.x, s.pos.y + 3.0, s.pos.z), Vector3(s.pos.x, s.pos.y - 0.5, s.pos.z), G.L_WORLD)
+							print("CLIPWHY %s at (%.1f,%.2f,%.1f) ground %.2f vault %s scramble %s climb %s | above him: %s" % [m, s.pos.x, s.pos.y, s.pos.z, W.ground_y(s.pos.x, s.pos.z), str(s.vault != null), str(s.scramble != null), str(s.climb != null),
+								("%.2f %s" % [hit.position.y, str(hit.collider.get_meta("kind", hit.collider.name))]) if not hit.is_empty() else "-"])
+				if _arg("case", "") != "" and int((G.sim_time - t0) * 4) % 4 == 0:
+					var s = men[0][0]
+					var pts = []
+					for q in s.path.slice(s.path_i, s.path_i + 6):
+						pts.append("(%.1f,%.1f,%.1f)" % [q.x, q.y, q.z])
+					print("  t%.0f lvl %d->%d pos (%.1f,%.1f,%.1f) %s partial %s path %d/%d %s want %.1f vel %.1f stuck %d unstick %.1f vault %s swim %s cell solid %s" % [G.sim_time - t0, Levels.level_of(s.pos), Levels.level_of(s.move_target) if s.move_target != null else -1, s.pos.x, s.pos.y, s.pos.z, str(s.get_meta("bench_fr", "")), str(s.partial),
+						s.path_i, s.path.size(), " ".join(pts), s.want.length(), s.vel.length(), s.stuck_n, s.unstick_t, str(s.vault != null), str(s.get("swim") if "swim" in s else "-"), str(W.astar.is_point_solid(W.nav_cell(s.pos.x, s.pos.z)))])
+				if left == 0:
+					break
+			for e in men:
+				var s = e[0]
+				var p = e[1]
+				var got = s.get_meta("bench_got") if s.has_meta("bench_got") else -1.0
+				var tt = (got - e[2]) if got > 0.0 else -1.0
+				var r = {"map": m, "kind": p[3], "a": p[0], "t": p[1], "ideal": p[2], "time": tt, "ratio": (tt / (p[2] / speed)) if tt > 0.0 else 99.0,
+					"left": G.dist2d(s.pos, p[1]), "odo": float(s.get_meta("odo")), "stand": float(s.get_meta("stand")), "scr": int(s.get_meta("scr")), "clip": int(s.get_meta("clip")),
+					"at": s.pos, "stuck_hard": 0, "falls": int(s.get_meta("falls", 0)), "fall_at": s.get_meta("fall_at", [])}
+				res.append(r)
+				s.remove_meta("bench")
+				s.queue_free()
+				G.soldiers.erase(s)
+			await _wait(0.2)
+		var got = res.filter(func(r): return r["time"] > 0.0)
+		var ratios = got.map(func(r): return r["ratio"])
+		ratios.sort()
+		var med = ratios[ratios.size() / 2] if not ratios.is_empty() else 0.0
+		var p90 = ratios[int(ratios.size() * 0.9)] if not ratios.is_empty() else 0.0
+		var stand = res.reduce(func(acc, r): return acc + r["stand"], 0.0)
+		var scr = res.reduce(func(acc, r): return acc + r["scr"], 0)
+		var clip = res.reduce(func(acc, r): return acc + r["clip"], 0)
+		var falls = res.reduce(func(acc, r): return acc + r["falls"], 0)
+		var fat = []
+		for r in res:
+			for q in r["fall_at"]:
+				fat.append("(%.0f,%.1f,%.0f)" % [q.x, q.y, q.z])
+		var kinds = {}
+		for r in res:
+			var kk = r["kind"]
+			if not kinds.has(kk):
+				kinds[kk] = [0, 0]
+			kinds[kk][0] += 1
+			if r["time"] > 0.0:
+				kinds[kk][1] += 1
+		print("PATHBENCH %-9s got there %2d/%2d (%s) | time vs shortest: median %.2f, worst tenth %.2f | stood still %4.0f s | clambered out %d | in a wall %d | fell %d %s" % [m, got.size(), res.size(),
+			" ".join(kinds.keys().map(func(k): return "%s %d/%d" % [k, kinds[k][1], kinds[k][0]])), med, p90, stand, scr, clip, falls, " ".join(fat.slice(0, 8))])
+		grand["falls"] = int(grand.get("falls", 0)) + falls
+		res.sort_custom(func(x, y): return x["ratio"] > y["ratio"])
+		for r in res.slice(0, int(_arg("show", "4"))):
+			if r["ratio"] < 1.6 and r["time"] > 0.0:
+				break
+			print("PATHBENCH   %s %s (%.0f,%.0f)->(%.0f,%.0f%s) shortest %.0f m: %s, walked %.0f m, stood %.0f s, clambered %d, in a wall %d, ended %.0f m off at (%.0f,%.0f)" % [m, r["kind"], r["a"].x, r["a"].z, r["t"].x, r["t"].z,
+				", floor %d" % Levels.level_of(r["t"]) if r["kind"] == "up" else "", r["ideal"], ("%.0f s, %.1fx" % [r["time"], r["ratio"]]) if r["time"] > 0.0 else "DIDN'T GET THERE",
+				r["odo"], r["stand"], r["scr"], r["clip"], r["left"], r["at"].x, r["at"].z])
+		grand["n"] += res.size()
+		grand["got"] += got.size()
+		grand["stand"] += stand
+		grand["scr"] += scr
+		grand["clip"] += clip
+		all_r.append_array(res)
+	var allg = all_r.filter(func(r): return r["time"] > 0.0).map(func(r): return r["ratio"])
+	allg.sort()
+	print("PATHBENCH ALL got there %d/%d | median %.2f, worst tenth %.2f | stood still %.0f s | clambered %d | in a wall %d | fell %d" % [grand["got"], grand["n"],
+		allg[allg.size() / 2] if not allg.is_empty() else 0.0, allg[int(allg.size() * 0.9)] if not allg.is_empty() else 0.0, grand["stand"], grand["scr"], grand["clip"], int(grand.get("falls", 0))])
+	get_tree().quit()
+
+# --camshot=x,y,z,lx,ly,lz --map=m [--out=file.png]: an empty map seen from a camera put there, looking at
+# the second point (for checking how a place looks)
+func _cam_shot(spec: String) -> void:
+	await _wait(0.5)
+	start_game({"map": _arg("map", "beach"), "mode": "sandbox", "size": 0, "limit": 999, "reinforce": false, "armor": "none", "teams": 2, "armies": false})
+	await _wait(1.0)
+	var c = spec.split(",")
+	var cam = Camera3D.new()
+	add_child(cam)
+	cam.position = Vector3(float(c[0]), float(c[1]), float(c[2]))
+	cam.look_at(Vector3(float(c[3]), float(c[4]), float(c[5])))
+	cam.fov = 60.0
+	cam.far = 900.0
+	cam.make_current()
+	for k in range(6):
+		await get_tree().process_frame
+	var img = get_viewport().get_texture().get_image()
+	img.save_png(_arg("out", "/tmp/camshot.png"))
+	print("CAMSHOT saved")
+	get_tree().quit()
+
+# --ferrytest [--secs=120]: a river battle, watching the men told to get in the assault boats: how many
+# get in, how many give up, and the ones stood pushing at a boat they can't get into, and why
+func _ferry_test() -> void:
+	await _wait(0.5)
+	G.settings["ai_side"] = true
+	seed(int(_arg("seed", "4")))
+	start_game({"map": "river", "mode": "capture", "size": int(_arg("size", "16")), "limit": 999, "reinforce": true, "armor": "light", "reinf_mode": "truck", "teams": 2})
+	await _wait(0.5)
+	var told = {}
+	var got_in = 0
+	var blocked = {}
+	var t = 0.0
+	while t < float(_arg("secs", "120")):
+		await _wait(0.5)
+		t += 0.5
+		for s in G.soldiers:
+			if s.state == "dead" or s.state == "wounded":
+				continue
+			var id = s.get_instance_id()
+			if s.vehicle != null and is_instance_valid(s.vehicle) and s.vehicle.kind == "dinghy":
+				if not s.has_meta("ferried"):
+					s.set_meta("ferried", true)
+					got_in += 1
+				told.erase(id)
+				continue
+			if s.task == "board" and s.board_target != null and is_instance_valid(s.board_target) and s.board_target.kind == "dinghy":
+				told[id] = s.board_target
+				var v = s.board_target
+				if told.keys()[0] == id and int(t * 2) % 4 == 0:
+					print("FERRYMAN t%.0f (%.1f,%.2f,%.1f) %.1f m from boat at (%.1f,%.1f) [mount within %.1f] water %s swim %s vel %.1f want %.1f move_target %s path %d/%d stuck %d decide %.1f" % [t, s.pos.x, s.pos.y, s.pos.z, G.dist2d(s.pos, v.pos), v.pos.x, v.pos.z,
+						v.spec["len"] * 0.5 + 1.5, str(G.world.in_water(s.pos.x, s.pos.z)), str(s.swim), s.vel.length(), s.want.length(), ("(%.1f,%.1f)" % [s.move_target.x, s.move_target.z]) if s.move_target != null else "-", s.path_i, s.path.size(), s.stuck_n, s.decide_t])
+				if Vector2(s.vel.x, s.vel.z).length() < 0.3 and s.want.length() > 0.8:
+					blocked[id] = blocked.get(id, 0.0) + 0.5
+					if int(blocked[id] * 2) % 6 == 0:
+						var hit = G.ray(s.pos + Vector3(0, 1.0, 0), s.pos + Vector3(0, 1.0, 0) + G.flat(s.want).normalized() * 1.2, G.L_WORLD | G.L_VEH)
+						print("FERRY t%.0f man (%.1f,%.2f,%.1f) %.1f m from his boat at (%.1f,%.2f,%.1f) len %.1f, water %s swim %s, path %d/%d move_target %s, want %.1f, boat speed %.1f, boat seats free %d, in front of him: %s" % [t, s.pos.x, s.pos.y, s.pos.z,
+							G.dist2d(s.pos, v.pos), v.pos.x, v.pos.y, v.pos.z, v.spec["len"], str(G.world.in_water(s.pos.x, s.pos.z)), str(s.swim), s.path_i, s.path.size(),
+							("(%.1f,%.1f)" % [s.move_target.x, s.move_target.z]) if s.move_target != null else "-", s.want.length(), v.speed, v.free_seat() + 1,
+							(str(hit.collider.name) + " at %.1f m" % hit.position.distance_to(s.pos + Vector3(0, 1.0, 0))) if not hit.is_empty() else "nothing"])
+			elif told.has(id) and s.vehicle != null and s.vehicle.kind == "dinghy":
+				got_in += 1
+				told.erase(id)
+			elif told.has(id) and s.task != "board":
+				print("FERRY t%.0f a man stopped heading for the boat %.1f m from it: task now %s" % [t, G.dist2d(s.pos, told[id].pos) if is_instance_valid(told[id]) else -1.0, str(s.task)])
+				told.erase(id)
+	var bl = 0.0
+	for k in blocked:
+		bl += blocked[k]
+	var across = 0
+	for s in G.soldiers:
+		if s.has_meta("ferried") and s.state == "alive" and s.vehicle == null:
+			across += 1
+	print("FERRY got out on the far side and still alive: %d" % across)
+	print("FERRY told to board %d, got in %d, pushing and not moving %.0f man-seconds" % [told.size() + got_in, got_in, bl])
+	get_tree().quit()
+
+# --pathbench --crowd=1 [--maps=..] [--n=6]: men in numbers. A squad of 12 moving 40-90 m to stand in a
+# loose block at the far end; and two squads of 10 swapping places, one inside a building and one outside,
+# through its doors at the same moment. How long the last man takes against the shortest way, how much
+# of the walking was spent pushing and not moving, and who never got there.
+func _crowd_bench() -> void:
+	await _wait(0.5)
+	var maps = _arg("maps", "town,city,office,factory,field,beach").split(",")
+	var speed = 3.5
+	var tot = {"runs": 0, "men": 0, "got": 0, "blocked": 0.0, "walk": 0.0, "ratios": []}
+	for m in maps:
+		seed(int(_arg("seed", "1")) * 777 + maps.find(m))
+		start_game({"map": m, "mode": "sandbox", "size": 0, "limit": 999, "reinforce": false, "armor": "none", "teams": 2, "armies": false})
+		await _wait(0.5)
+		var W = G.world
+		var line = []
+		for run in range(int(_arg("n", "6"))):
+			var kind = "squad" if run % 2 == 0 or W.buildings.is_empty() else "swap"
+			var groups = []      # [from slots, to slots]
+			if kind == "squad":
+				var a = null
+				var b = null
+				for k in range(300):
+					a = _bench_spot(false)
+					b = _bench_spot(false)
+					if a != null and b != null and G.dist2d(a, b) > 40.0 and G.dist2d(a, b) < 90.0 and _bench_len(a, b) > 0.0:
+						break
+					a = null
+				if a == null:
+					continue
+				var sa = _bench_slots(a, 12, false)
+				var sb = _bench_slots(b, 12, false)
+				if sa.size() < 12 or sb.size() < 12:
+					continue
+				groups.append([sa, sb])
+			else:
+				var a = null
+				var b = null
+				for k in range(300):
+					a = _bench_spot(true)
+					b = _bench_spot(false)
+					if a != null and b != null and G.dist2d(a, b) > 20.0 and G.dist2d(a, b) < 45.0 and _bench_len(a, b) > 0.0:
+						break
+					a = null
+				if a == null:
+					continue
+				var sa = _bench_slots(a, 10, true)
+				var sb = _bench_slots(b, 10, false)
+				if sa.size() < 6 or sb.size() < 6:
+					continue
+				var nn = mini(sa.size(), sb.size())
+				groups.append([sa.slice(0, nn), sb.slice(0, nn)])
+				groups.append([sb.slice(0, nn), sa.slice(0, nn)])
+			var men = []
+			var ideal = 0.0
+			for g in groups:
+				for i in range(g[0].size()):
+					var s = spawn_soldier(0, g[0][i].x, g[0][i].z, "rifle")
+					s.set_meta("bench", true)
+					s.set_meta("bench_to", g[1][i])
+					men.append([s, g[1][i], G.sim_time])
+					ideal = maxf(ideal, _bench_len(g[0][i], g[1][i]))
+			await _wait(0.3)
+			for e in men:
+				AI.go_to(e[0], e[1], speed)
+			var t0 = G.sim_time
+			var blocked = 0.0
+			var walk = 0.0
+			var lim = ideal / speed * 3.0 + 20.0
+			while G.sim_time - t0 < lim:
+				await _wait(0.25)
+				var left = 0
+				for e in men:
+					var s = e[0]
+					if s.has_meta("bench_got"):
+						continue
+					left += 1
+					walk += 0.25
+					if Vector2(s.vel.x, s.vel.z).length() < 0.3 and s.vault == null and s.scramble == null:
+						blocked += 0.25
+				if left == 0:
+					break
+			var got = men.filter(func(e): return e[0].has_meta("bench_got"))
+			var last = 0.0
+			for e in got:
+				last = maxf(last, float(e[0].get_meta("bench_got")) - t0)
+			var ratio = last / maxf(1.0, ideal / speed) if got.size() == men.size() else 99.0
+			line.append("%s %d/%d %.2fx blocked %.0f%%" % [kind, got.size(), men.size(), ratio, 100.0 * blocked / maxf(1.0, walk)])
+			if got.size() < men.size() and _arg("show", "") != "":
+				for e in men:
+					if not e[0].has_meta("bench_got"):
+						print("CROWD   %s %s: one never got there, ended %.1f m off at (%.1f,%.1f) heading for (%.1f,%.1f)" % [m, kind, G.dist2d(e[0].pos, e[1]), e[0].pos.x, e[0].pos.z, e[1].x, e[1].z])
+			tot["runs"] += 1
+			tot["men"] += men.size()
+			tot["got"] += got.size()
+			tot["blocked"] += blocked
+			tot["walk"] += walk
+			if ratio < 50.0:
+				tot["ratios"].append(ratio)
+			for e in men:
+				e[0].remove_meta("bench")
+				e[0].queue_free()
+				G.soldiers.erase(e[0])
+			await _wait(0.2)
+		print("CROWD %-8s %s" % [m, " | ".join(line)])
+	var rs: Array = tot["ratios"]
+	rs.sort()
+	print("CROWD ALL %d runs, %d of %d men got there, last man median %.2fx of the shortest, worst %.2fx; %.1f%% of the walking spent pushing and not moving" % [tot["runs"], tot["got"], tot["men"],
+		rs[rs.size() / 2] if not rs.is_empty() else 0.0, rs[rs.size() - 1] if not rs.is_empty() else 0.0, 100.0 * tot["blocked"] / maxf(1.0, tot["walk"])])
+	get_tree().quit()
+
+# --pathbench --veh=1 [--maps=..] [--kinds=jeep,truck,halftrack,tank] [--n=8]: vehicles finding their
+# way. Each kind, four at a time, sent from one random spot a vehicle can stand on to another 40-150 m
+# off. Did it get there; its time against the shortest way on its grid at its top speed; how long it
+# spent reversing, and stopped or crawling while it still had somewhere to go; and walls it hit.
+func _veh_bench() -> void:
+	await _wait(0.5)
+	var maps = _arg("maps", "town,field,forest,valley,river,city,factory,beach,front").split(",")
+	var kinds = _arg("kinds", "jeep,truck,halftrack,tank").split(",")
+	var nper = int(_arg("n", "8"))
+	var grand = {}
+	for m in maps:
+		seed(int(_arg("seed", "1")) * 31 + maps.find(m))
+		var line = []
+		for k in kinds:
+			start_game({"map": m, "mode": "sandbox", "size": 0, "limit": 999, "reinforce": false, "armor": "none", "teams": 2, "armies": false})
+			await _wait(0.4)
+			var W = G.world
+			var tracked = bool(Vehicle.SPECS[k].get("tracked", false))
+			var g: AStarGrid2D = W.tastar if tracked else W.vastar
+			var res = []
+			var done = 0
+			while done < nper:
+				var batch = []
+				var tries = 0
+				if _arg("vcase", "") != "":
+					var cc = _arg("vcase", "").split(",")
+					var a = Vector3(float(cc[0]), 0, float(cc[1]))
+					var b = Vector3(float(cc[2]), 0, float(cc[3]))
+					a.y = W.ground_y(a.x, a.z)
+					b.y = W.ground_y(b.x, b.z)
+					var pts: PackedVector2Array = g.get_point_path(W.vnav_cell(a.x, a.z), W.vnav_cell(b.x, b.z), false)
+					var ln = 0.0
+					for i in range(1, pts.size()):
+						ln += pts[i].distance_to(pts[i - 1])
+					batch.append([a, b, ln * W.VCS])
+					tries = 99999
+					done = nper - 1
+				while batch.size() < mini(4, nper - done) and tries < 2000:
+					tries += 1
+					var a = _bench_spot(false)
+					var b = _bench_spot(false)
+					if a == null or b == null:
+						continue
+					var d = G.dist2d(a, b)
+					if d < 40.0 or d > 150.0:
+						continue
+					var ca = W.vnav_cell(a.x, a.z)
+					var cb = W.vnav_cell(b.x, b.z)
+					if g.is_point_solid(ca) or g.is_point_solid(cb) or W.veh_blocked_at(a.x, a.z, 2.0, g) or W.veh_blocked_at(b.x, b.z, 2.0, g):
+						continue
+					var clash = false
+					for o in batch:
+						if G.dist2d(o[0], a) < 25.0 or G.dist2d(o[1], b) < 15.0:
+							clash = true
+					if clash:
+						continue
+					var pts: PackedVector2Array = g.get_point_path(ca, cb, false)
+					if pts.size() < 2:
+						continue
+					var ln = 0.0
+					for i in range(1, pts.size()):
+						ln += pts[i].distance_to(pts[i - 1])
+					ln *= W.VCS
+					batch.append([a, b, ln])
+				if batch.is_empty():
+					break
+				var vs = []
+				for p in batch:
+					var yaw = randf() * TAU
+					if _arg("vcase", "") != "" and _arg("vcase", "").split(",").size() > 4:
+						yaw = deg_to_rad(float(_arg("vcase", "").split(",")[4]))
+					var v = spawn_vehicle(k, 0, p[0], yaw, true)
+					vs.append([v, p, 0.0, 0.0, 0.0, 0.0, -1.0, v.pos])     # v, pair, odo, reverse s, stopped s, hits, got, last pos
+				await _wait(0.8)
+				for e in vs:
+					e[0].command(e[1][1])
+				if _arg("vcase", "") != "":
+					StuckLog.dump = true
+				var t0 = G.sim_time
+				var lim = 0.0
+				for p in batch:
+					lim = maxf(lim, p[2] / float(vs[0][0].spec["speed"]) * 3.5 + 25.0)
+				while G.sim_time - t0 < lim:
+					await _wait(0.25)
+					var left = 0
+					if _arg("vcase", "") != "" and int((G.sim_time - t0) * 4) % 4 == 0:
+						var v = vs[0][0]
+						var pts = []
+						for q in v.path.slice(v.path_i, v.path_i + 5):
+							pts.append("(%.0f,%.0f)" % [q.x, q.z])
+						print("  t%.0f pos (%.1f,%.1f) yaw %.0f speed %.1f why %s path %d/%d %s goal (%.0f,%.0f) detour %s arc %s" % [G.sim_time - t0, v.pos.x, v.pos.z, rad_to_deg(v.yaw), v.speed, str(v.why), v.path_i, v.path.size(), " ".join(pts),
+							v.goal.x, v.goal.z, ("(%.0f,%.0f)" % [v.detour.x, v.detour.z]) if v.detour != null and G.sim_time < v.detour_t else "-", str(v.get_meta("arc_dbg", ""))])
+					for e in vs:
+						var v = e[0]
+						if e[6] >= 0.0 or not is_instance_valid(v) or v.dead:
+							continue
+						left += 1
+						var r = 4.5 + v.spec["len"] * 0.35
+						e[2] += G.dist2d(v.pos, e[7])
+						e[7] = v.pos
+						if v.speed < -0.3:
+							e[3] += 0.25
+						if absf(v.speed) < 0.6:
+							e[4] += 0.25
+						if G.dist2d(v.pos, e[1][1]) < r:
+							e[6] = G.sim_time - t0
+					if left == 0:
+						break
+				for e in vs:
+					var v = e[0]
+					var p = e[1]
+					var ideal_t = p[2] / float(v.spec["speed"])
+					res.append({"got": e[6], "ratio": (e[6] / maxf(1.0, ideal_t)) if e[6] >= 0.0 else 99.0, "rev": e[3], "stop": e[4], "odo": e[2], "a": p[0], "b": p[1], "ln": p[2],
+						"at": v.pos if is_instance_valid(v) else Vector3.ZERO, "hp": (1.0 - v.hp / float(v.spec["hp"])) if is_instance_valid(v) else 0.0})
+					if is_instance_valid(v):
+						var crew = v.seats.filter(func(sd): return sd != null and is_instance_valid(sd))
+						v.remove()
+						for sd in crew:
+							sd.queue_free()
+							G.soldiers.erase(sd)
+				done += batch.size()
+				await _wait(0.3)
+			var got = res.filter(func(r): return r["got"] >= 0.0)
+			var rs = got.map(func(r): return r["ratio"])
+			rs.sort()
+			var rev = res.reduce(func(a, r): return a + r["rev"], 0.0)
+			var stop = res.reduce(func(a, r): return a + r["stop"], 0.0)
+			var dmg = res.reduce(func(a, r): return a + r["hp"], 0.0)
+			var dn = res.filter(func(r): return r["hp"] > 0.03).size()
+			line.append("%s %d/%d med %.2fx worst %.2fx rev %.0fs stopped %.0fs" % [k, got.size(), res.size(), rs[rs.size() / 2] if not rs.is_empty() else 0.0, rs[rs.size() - 1] if not rs.is_empty() else 0.0, rev, stop])
+			var gk = grand.get(k, {"n": 0, "got": 0, "rs": [], "rev": 0.0, "stop": 0.0})
+			gk["n"] += res.size()
+			gk["got"] += got.size()
+			gk["rs"].append_array(rs)
+			gk["rev"] += rev
+			gk["stop"] += stop
+			gk["dmg"] = float(gk.get("dmg", 0.0)) + dmg
+			gk["dn"] = int(gk.get("dn", 0)) + dn
+			grand[k] = gk
+			res.sort_custom(func(x, y): return x["ratio"] > y["ratio"])
+			for r in res.slice(0, int(_arg("show", "2"))):
+				if r["ratio"] < 1.8:
+					break
+				print("VEHBENCH   %s %s (%.0f,%.0f)->(%.0f,%.0f) shortest %.0f m: %s, drove %.0f m, reversing %.0f s, stopped %.0f s, ended %.0f m off at (%.0f,%.0f), damage %.0f%%" % [m, k, r["a"].x, r["a"].z, r["b"].x, r["b"].z, r["ln"],
+					("%.0f s, %.1fx" % [r["got"], r["ratio"]]) if r["got"] >= 0.0 else "DIDN'T GET THERE", r["odo"], r["rev"], r["stop"], G.dist2d(r["at"], r["b"]), r["at"].x, r["at"].z, r["hp"] * 100.0])
+		print("VEHBENCH %-8s %s" % [m, " | ".join(line)])
+	print("VEHBENCH driver thinking: %.1f us a tick on average over %d ticks" % [float(Vehicle.arc_us) / maxf(1.0, Vehicle.arc_n), Vehicle.arc_n])
+	for k in grand:
+		var gk = grand[k]
+		var rs: Array = gk["rs"]
+		rs.sort()
+		print("VEHBENCH ALL %-9s got there %d/%d, median %.2fx, worst tenth %.2fx, reversing %.0f s, stopped %.0f s, damaged on %d trips (%.0f%% of a vehicle's worth in all)" % [k, gk["got"], gk["n"], rs[rs.size() / 2] if not rs.is_empty() else 0.0, rs[int(rs.size() * 0.9)] if not rs.is_empty() else 0.0, gk["rev"], gk["stop"], int(gk.get("dn", 0)), float(gk.get("dmg", 0.0)) * 100.0])
+	get_tree().quit()
+
+# up to n standing places 1.6 m apart round a spot (on its building's ground floor, with inside)
+func _bench_slots(c: Vector3, n: int, inside: bool) -> Array:
+	var W = G.world
+	var bi = Doors.building_at(c)
+	var cands = []
+	for ix in range(-4, 5):
+		for iz in range(-4, 5):
+			var p = c + Vector3(ix * 1.6, 0, iz * 1.6)
+			var cl = W.nav_cell(p.x, p.z)
+			if W.astar.is_point_solid(cl) or W.in_water(p.x, p.z) or W.inside_any(p.x, p.z, 0.4):
+				continue
+			if inside and Doors.building_at(p) != bi:
+				continue
+			if not inside and Doors.building_at(p) >= 0:
+				continue
+			p.y = W.ground_y(p.x, p.z)
+			cands.append(p)
+	cands.sort_custom(func(a, b): return G.dist2d(a, c) < G.dist2d(b, c))
+	return cands.slice(0, n)
+
+# a random spot on open ground (or, with inside, on the ground floor of a building) a man can stand on
+func _bench_spot(inside: bool):
+	var W = G.world
+	var b: Rect2 = W.bounds
+	for k in range(200):
+		var p: Vector3
+		if inside:
+			if W.buildings.is_empty():
+				return null
+			var bd = W.buildings[randi() % W.buildings.size()]
+			p = Vector3(float(bd["x"]) + randf_range(-4, 4), 0, float(bd["z"]) + randf_range(-4, 4))
+			if Doors.building_at(p) < 0:
+				continue
+		else:
+			p = Vector3(randf_range(b.position.x + 8, b.end.x - 8), 0, randf_range(b.position.y + 8, b.end.y - 8))
+			if Doors.building_at(p) >= 0:
+				continue
+		var c = W.nav_cell(p.x, p.z)
+		if W.astar.is_point_solid(c) or W.in_water(p.x, p.z) or W.inside_any(p.x, p.z, 0.45):
+			continue
+		p = W.nav_pos(c)
+		p.y = W.ground_y(p.x, p.z)
+		return p
+	return null
+
+# the shortest way on the walking grid, in metres (-1: there's none)
+func _bench_len(a: Vector3, t: Vector3) -> float:
+	var W = G.world
+	var ca = W.nav_cell(a.x, a.z)
+	var ct = W.nav_cell(t.x, t.z)
+	var pts: PackedVector2Array = W.astar.get_point_path(ca, ct, false)
+	if pts.size() < 2:
+		return -1.0
+	var ln = 0.0
+	for i in range(1, pts.size()):
+		ln += pts[i].distance_to(pts[i - 1])
+	return ln * W.NCS
 
 func _map_test() -> void:
 	await _wait(0.5)

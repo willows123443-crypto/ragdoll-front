@@ -64,7 +64,14 @@ static func _recruit(b: Dictionary) -> void:
 			break
 		if s.team != v.team or s.state != "alive" or s.is_player or s.vehicle != null or s.task in ["board", "medic", "build", "carry"]:
 			continue
-		if s.vis_t != null or s.dragging != null or s.carrying != null or s.cls in ["engineer"] and s.build_site != null:
+		if s.dragging != null or s.carrying != null or s.cls in ["engineer"] and s.build_site != null:
+			continue
+		if s.vis_t != null and is_instance_valid(s.vis_t) and G.dist2d(s.vis_t.pos, s.pos) < 40.0:
+			continue
+		# (one who's just given up on a boat isn't called straight back to it)
+		if G.sim_time - float(s.get_meta("board_quit_t", -99.0)) < 20.0 or s.has_meta("scout"):
+			continue
+		if s.has_meta("bench"):
 			continue
 		if G.dist2d(s.pos, b["home"]) > 60.0:
 			continue

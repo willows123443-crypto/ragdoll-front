@@ -3315,6 +3315,11 @@ func fall(t: float = -1.0) -> void:
 		return
 	if state == "alive":
 		fell_at = pos
+		if has_meta("bench"):
+			set_meta("falls", int(get_meta("falls", 0)) + 1)
+			var fl: Array = get_meta("fall_at", [])
+			fl.append(pos)
+			set_meta("fall_at", fl)
 	if climb != null:
 		climb = null
 		release_ladder_gun(false)
@@ -4342,6 +4347,13 @@ func _tick_alive() -> void:
 		var e = Vector2(ex, ez).length()
 		var ey = tp.y - pel.y
 		if e > 0.65 or ey > 0.45 or parts[2].global_position.y - pos.y < 0.45:
+			if has_meta("bench") and OS.get_cmdline_user_args().has("--fallwhy"):
+				print("FALLWHY at (%.1f,%.2f,%.1f) e %.2f ey %.2f chest-feet %.2f | ground here %.2f, 0.6 m ahead %.2f | speed %.1f vel.y %.2f | pelvis y %.2f target y %.2f | stun %.2f stumble %.2f" % [pos.x, pos.y, pos.z, e, ey,
+					parts[2].global_position.y - pos.y, G.world.ground_y(pos.x, pos.z), G.world.ground_y(pos.x + vel.normalized().x * 0.6, pos.z + vel.normalized().z * 0.6),
+					Vector2(vel.x, vel.z).length(), vel.y, pel.y, tp.y, stun, stumble])
+				var hit = G.ray(Vector3(pos.x, pos.y + 0.75, pos.z), Vector3(pos.x, pos.y - 8.0, pos.z), G.L_WORLD)
+				print("   ray down from him: %s  feet parts y %.2f %.2f  map %s" % [("%.2f on %s (%s)" % [hit.position.y, hit.collider.name, hit.collider.get_parent().name]) if not hit.is_empty() else "nothing",
+					parts[4].global_position.y if parts.size() > 4 else -1.0, parts[5].global_position.y if parts.size() > 5 else -1.0, G.map_id])
 			fall()
 			return
 		if e > 0.17:

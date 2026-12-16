@@ -4843,6 +4843,11 @@ func build_beach() -> void:
 	for i in range(18):
 		hill(rnd(0, W2), rnd(-D2, D2), rnd(10, 20), rnd(1.0, 2.5))
 	flatten_rect(W2 - 60.0, -24.0, W2 - 20.0, 24.0, 6.0)
+	# (the village levels the ground under its houses, so it's laid out before the ground is built: done
+	# after, the ground you saw and the ground men stood on were the old one, up to 3 m off the ground
+	# they walked at, and they tripped and fell over and over in the streets)
+	village(W2 - 90.0, 0.0, 26.0, 40.0, 7, 2)
+	var vil = return_village
 	build_terrain(MAPS["beach"]["ground"])
 	add_water(-W2 - 1300.0, -W2 + 70.0, -D2 - 1300.0, D2 + 1300.0, -0.4, Color(0.2, 0.36, 0.45, 0.88))
 	for i in range(40):
@@ -4858,8 +4863,7 @@ func build_beach() -> void:
 		for k in range(5):
 			add_box(x, 0.0, z + k * 1.4 - 2.8, 0.08, 0.9, 0.08, Color(0.23, 0.2, 0.17), {"collide": false})
 		add_box(x, 0.4, z, 0.04, 0.04, 6.0, Color(0.33, 0.31, 0.29), {"collide": false})
-	village(W2 - 90.0, 0.0, 26.0, 40.0, 7, 2)
-	_village_build(return_village, 2)
+	_village_build(vil, 2)
 	var objs = [Vector3(-W2 + 110.0, 0, 0), Vector3(-W2 + 175.0, 0, -25), Vector3(W2 - 90.0, 0, 0)]
 	objectives = []
 	for i in range(3):

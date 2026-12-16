@@ -208,13 +208,12 @@ static func fav_map() -> String:
 
 # ---------------------------------------------------------------- what's new
 # (shown once when the game has changed since you last opened it, and any time from the title screen)
-const VERSION = "2026.12.24"
+const VERSION = "2026.12.25"
 const NEWS = [
-	"Explosions finally show their fire, smoke and dust: they were never drawn in the renderer the game uses. Smoke now rises from burning wrecks and houses, and smoke screens show",
-	"A clearer, brighter day: deeper blue sky, warmer sun lower in the sky with longer shadows, less grey haze in the distance",
-	"Every man's shout picks a line his own voice has recorded, and about a hundred more lines were recorded: shouts with no voice are down from one in seven to one in fourteen",
-	"Machine-gun nests and vehicle guns wait until the barrel is on the man before firing, and at long range they fire short bursts at men lying down or behind cover",
-	"A sandbox with reinforcements off now ends when one side is wiped out (six seconds after its last man falls, in case you're putting more in)",
+	"Vehicles drive their route at speed: jeeps, lorries and tanks no longer crawl down clear streets, get where they're sent sooner, and back and fill less",
+	"Beach map: the village's houses no longer stand half-buried in the sand, and men no longer trip and fall over and over in its streets",
+	"Men running for a lorry, a half-track or an assault boat only turn back for an enemy close by, not one far off: the river's boats now carry about twice as many men across",
+	"A man who can't quite get onto the spot he was sent to (a desk or the corner of a wall in the way) stops a step short instead of circling it for a minute",
 ]
 
 static func news_due() -> bool:

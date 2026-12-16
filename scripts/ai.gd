@@ -709,6 +709,9 @@ static var MARCH = true           # (--moveprobe --march=0: the old cover-to-cov
 static var shot_log = null        # (--rangetest: every AI shot: [side, gun, range, at a man he can see, how]
 static var pace_dbg = false       # (--pacetest: who sent each man where)
 static func go_to(s, point: Vector3, speed: float) -> void:
+	if s.has_meta("bench") and point != s.get_meta("bench_to", point) and not s.has_meta("bench_said"):
+		s.set_meta("bench_said", true)
+		print("BENCHGOTO sent to (%.1f,%.1f,%.1f) at %.1f from (%.1f,%.1f): %s" % [point.x, point.y, point.z, speed, s.pos.x, s.pos.z, str(get_stack().slice(1, 5))])
 	if pace_dbg:
 		var st = get_stack()
 		var who = ""
@@ -890,6 +893,13 @@ static func follow_path(s) -> String:
 		var moved = G.dist2d(s.pos, s.prog_p)
 		s.prog_p = s.pos
 		s.prog_t = 0.0
+		if moved < 0.35 and s.vault == null and last and d < 1.0:
+			# (within a step of the spot but something's in the way of the last bit of it - a desk, the corner
+			# of a wall: that's there. The tests found a man circling a spot 40 cm off for a minute and more,
+			# backing off and coming round at it again each time he found he couldn't get onto it)
+			s.stuck_n = 0
+			s.want = Vector3.ZERO
+			return "arrived"
 		if moved < 0.35 and s.vault == null:
 			s.stuck_n += 1
 			stuck_events += 1
@@ -2600,6 +2610,16 @@ static func _off_the_roof(s) -> bool:
 static var pf = {}
 
 static func update(s) -> void:
+	# (--pathbench: a man who only walks where he's sent, nothing else)
+	if s.has_meta("bench"):
+		if s.move_target == null and not s.has_meta("bench_got"):
+			go_to(s, s.get_meta("bench_to"), 3.5)
+		var fr = follow_path(s)
+		s.set_meta("bench_fr", fr)
+		if fr == "arrived":
+			s.set_meta("bench_got", G.sim_time)
+			stop_move(s)
+		return
 	if s.zombie:
 		Modes.zombie_tick(s)
 		return
@@ -2708,7 +2728,14 @@ static func update(s) -> void:
 		var board_long = G.sim_time - float(s.get_meta("board_t0", G.sim_time)) > 40.0
 		if board_long and v != null and is_instance_valid(v):
 			BugBox.note("unstick", "%s gives up boarding the %s" % [BugBox.who(s), v.kind])
-		if v == null or not is_instance_valid(v) or v.dead or v.free_seat() < 0 or s.vis_t != null or board_long:
+		# (an enemy in sight makes him think again only if he's close: anyone at all in view, however far off,
+		# had men give up on the lorry or the half-track they were running for, and on the river - where the
+		# far bank is always in view - about half of those the assault boats called turned back, over and
+		# over, as the boat called them again: 19 got in over two test battles, 37 with this)
+		var foe_close = s.vis_t != null and is_instance_valid(s.vis_t) and G.dist2d(s.vis_t.pos, s.pos) < 40.0
+		if v == null or not is_instance_valid(v) or v.dead or v.free_seat() < 0 or foe_close or board_long:
+			if v != null and is_instance_valid(v) and not v.dead:
+				s.set_meta("board_quit_t", G.sim_time)
 			s.task = null
 			s.board_target = null
 			s.remove_meta("board_t0")

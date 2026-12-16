@@ -2713,6 +2713,9 @@ func _ai_drive(dt: float) -> Array:
 # turning circle. Any that would hit a wall, a wreck, another vehicle or one of his own men are thrown
 # out; of the rest he takes the one that ends up nearest to where he's going, pointing the right way.
 static var ARC_DRIVER = true
+static var ARC_PROG = true
+static var arc_us = 0           # (for the tests: time spent in the driver's thinking, and how many times)
+static var arc_n = 0      # judge each way by how far along the path it gets (--arcprog=0: by a point down it, as before)
 var arc_t = 0.0
 
 # ---------------------------------------------------------------- supply lorries keep to their line
@@ -2875,7 +2878,10 @@ func _arc_wrap(aim: Vector3, final: Vector3, dt: float) -> Array:
 		bump_t = 0.0
 		zr = 2613
 		return _rail_drive(final, dt)
+	var t_us = Time.get_ticks_usec()
 	var r = _arc_drive(aim, final, dt)
+	arc_us += Time.get_ticks_usec() - t_us
+	arc_n += 1
 	# with infantry, in close country: wait for them to come up, then go in at their pace
 	if r[0] > 0.0:
 		if G.sim_time < float(get_meta("inf_wait", 0.0)):
@@ -3082,6 +3088,36 @@ func _arc_drive(aim: Vector3, final: Vector3, dt: float) -> Array:
 			aim = W.lane_point(aim, tf, half_w)
 			lane = W.lane_of(pos, tf, half_w)
 	var lane_x: bool = lane[0] if not lane.is_empty() else true
+	# the path ahead as a string of points a metre and a half apart, each with how far along it is and which
+	# way the path runs there. Each way it might drive is judged by the furthest point along this it ends up
+	# beside, less how far off to the side of it it is. (It was judged by how near it came to one point a
+	# little way down the path - cut back to one it could see, which in a street could be 4 m off - and how
+	# well it pointed at that point at the end. Flat out, every way went past that point and finished
+	# facing away from it, so a crawl scored best: lorries and tanks went down open streets at a walk, and
+	# took two and more times as long as they needed to get anywhere)
+	var pp: Array = []
+	if ARC_PROG and path_i < path.size():
+		var reach = spec["speed"] * 2.4 + 8.0
+		var prev = pos
+		var acc = 0.0
+		var carry = 0.0
+		for i in range(path_i, path.size()):
+			var q: Vector3 = path[i]
+			var seg = G.dist2d(prev, q)
+			if seg < 0.01:
+				continue
+			var dirq = G.flat(q - prev) / seg
+			var s = carry
+			while s < seg and acc + s <= reach:
+				pp.append([prev + dirq * s, acc + s, dirq])
+				s += 1.5
+			carry = s - seg
+			acc += seg
+			prev = q
+			if acc > reach:
+				break
+		if acc <= reach and not pp.is_empty():
+			pp.append([prev, acc, pp[pp.size() - 1][2]])
 	var d0 = G.dist2d(far, pos)
 	var to0 = G.flat(far - pos)
 	var herr = absf(wrapf(atan2(to0.x, to0.z) - yaw, -PI, PI))
@@ -3121,6 +3157,10 @@ func _arc_drive(aim: Vector3, final: Vector3, dt: float) -> Array:
 		var tmin = 0.0
 		var nmin = 1e9
 		var trav = 0.0
+		var pbest = -1e9       # the most made along the path at any moment on the way (less how far off it)
+		var phead = 1.0        # and how it was pointing then
+		var pk = 0
+		var npp = pp.size() if thr > 0.0 else 0
 		for i in range(8):
 			var tgt = thr * top
 			if signf(tgt) != signf(sp) and absf(sp) > 0.3:
@@ -3174,6 +3214,23 @@ func _arc_drive(aim: Vector3, final: Vector3, dt: float) -> Array:
 				break
 			if i == 2:
 				lat_e = p.z if lane_x else p.x
+			if npp >= 2 and i % 2 == 1:
+				# (the nearest of the points along the path, looked for a little way either side of the last one;
+				# every other step is plenty)
+				var db = 1e9
+				var kb = pk
+				for k in range(maxi(0, pk - 3), mini(npp, pk + 9)):
+					var q: Vector3 = pp[k][0]
+					var dd = (q.x - p.x) * (q.x - p.x) + (q.z - p.z) * (q.z - p.z)
+					if dd < db:
+						db = dd
+						kb = k
+				pk = kb
+				var pv = float(pp[kb][1]) - sqrt(db) - (i + 1) * H * 0.3
+				if pv > pbest:
+					pbest = pv
+					var tdir: Vector3 = pp[kb][2]
+					phead = cos(wrapf(atan2(tdir.x, tdir.z) - y, -PI, PI))
 			var df = G.dist2d(far, p)
 			if df < dmin - 0.01:
 				dmin = df
@@ -3199,6 +3256,8 @@ func _arc_drive(aim: Vector3, final: Vector3, dt: float) -> Array:
 		var to_far = G.flat(far - p)
 		var head = cos(wrapf(atan2(to_far.x, to_far.z) - y, -PI, PI)) if to_far.length() > 2.0 else 1.0
 		var sc = (d0 - dmin) - tmin * 0.3 + head * 3.0 - minf(nmin, 8.0) * 0.4 - (2.4 - free) * 2.0
+		if npp >= 2 and pbest > -1e8:
+			sc = pbest * 0.6 + phead * 3.0 - (2.4 - free) * 2.0
 		if not lane.is_empty() and thr > 0.0:
 			# (judged a second in, not at the end: a small pull to the right now, straightened up after)
 			sc -= minf(absf(lat_e - lane[1]), 6.0) * 1.4
